@@ -73,24 +73,29 @@ describe('blockchainService', () => {
   })
 
   describe('estimateGas', () => {
-    it('should return fallback gas estimate on error', async () => {
-      // This will fail because there's no actual provider configured in tests
+    // Note: In test environment without a real RPC connection, estimateGas
+    // will fallback to returning '0.001' as the default estimate.
+    // This is expected behavior - real gas estimation requires provider connection.
+    
+    it('should return fallback gas estimate when provider unavailable', async () => {
       const gasEstimate = await estimateGas('POL', '1.0', '0x742d35Cc6634C0532925a3b8D4C9E5d4b2C1a8F1')
       
-      // Should return the fallback value
+      // Should return the fallback value since no real provider is available in tests
       expect(gasEstimate).toBe('0.001')
     })
 
-    it('should handle POL token', async () => {
+    it('should return string value for POL token', async () => {
       const gasEstimate = await estimateGas('POL', '1.0', '0x742d35Cc6634C0532925a3b8D4C9E5d4b2C1a8F1')
       expect(typeof gasEstimate).toBe('string')
-      expect(parseFloat(gasEstimate)).toBeGreaterThan(0)
+      // In test env, falls back to '0.001'
+      expect(gasEstimate).toBe('0.001')
     })
 
-    it('should handle ERC20 tokens', async () => {
+    it('should return string value for ERC20 tokens', async () => {
       const gasEstimate = await estimateGas('USDC', '100', '0x742d35Cc6634C0532925a3b8D4C9E5d4b2C1a8F1')
       expect(typeof gasEstimate).toBe('string')
-      expect(parseFloat(gasEstimate)).toBeGreaterThan(0)
+      // In test env, falls back to '0.001'
+      expect(gasEstimate).toBe('0.001')
     })
   })
 
