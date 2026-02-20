@@ -1,0 +1,153 @@
+import React, { useEffect } from 'react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { Toaster } from 'react-hot-toast'
+import { useWalletStore } from '@/store/walletStore'
+import { useWalletDataSync } from '@/hooks'
+import { hasPin, verifyPin } from '@/services/securityService'
+import { CSS_VARS, T } from '@/components/ui/tokens'
+import { PinScreen } from '@/components/ui/PinScreen'
+import { NavBar, type TabId } from '@/components/ui/AssetIcon'
+
+// ── LAZY SCREENS ───────────────────────────────────────────
+const HomeScreen      = React.lazy(() => import('./screens/HomeScreen'))
+const PortfolioScreen = React.lazy(() => import('./screens/PortfolioScreen'))
+const SwapScreen      = React.lazy(() => import('./screens/SwapScreen'))
+const OffRampScreen   = React.lazy(() => import('./screens/OffRampScreen'))
+const ProfileScreen   = React.lazy(() => import('./screens/ProfileScreen'))
+const SendScreen      = React.lazy(() => import('./screens/SendScreen'))
+const ReceiveScreen   = React.lazy(() => import('./screens/ReceiveScreen'))
+
+// ── QUERY CLIENT ───────────────────────────────────────────
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      retry:              2,
+      refetchOnWindowFocus: false,
+      throwOnError:       false,
+    },
+  },
+})
+
+// ── PHONE SHELL (dev only) ─────────────────────────────────
+const PhoneShell: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <div style={{ display:'flex', justifyContent:'center', alignItems:'center', minHeight:'100vh', background:'#000' }}>
+    <div style={{
+      width:390, height:844, background:T.bg, borderRadius:44,
+      border:'2.5px solid #1a1a1a', overflow:'hidden', position:'relative',
+      display:'flex', flexDirection:'column',
+      boxShadow:'0 0 0 1px #0a0a0a, 0 40px 100px rgba(0,0,0,0.9)',
+      animation:'pulse-glow 8s ease-in-out infinite',
+    }}>
+      {/* Dynamic Island */}
+      <div style={{ position:'absolute', top:8, left:'50%', transform:'translateX(-50%)', width:126, height:36, background:'#000', borderRadius:20, zIndex:50 }}/>
+      <div style={{ paddingTop:48, flex:1, display:'flex', flexDirection:'column', overflow:'hidden' }}>
+        {children}
+      </div>
+    </div>
+  </div>
+)
+
+// ── ROUTER STATE ───────────────────────────────────────────
+type ScreenId = TabId | 'send' | 'receive' | 'onboarding'
+
+// ── WALLET APP ─────────────────────────────────────────────
+const WalletApp: React.FC = () => {
+  const isLocked      = useWalletStore(s => s.isLocked)
+  const isInitialized = useWalletStore(s => s.isInitialized)
+  const setUser       = useWalletStore(s => s.setUser)
+  const unlock        = useWalletStore(s => s.unlock)
+  const unreadCount   = useWalletStore(s => s.unreadCount)
+
+  const [screen, setScreen] = React.useState<ScreenId>('home')
+
+  // Bootstrap — mock user for dev, replace with real auth (Privy/Web3Auth)
+  useEffect(() => {
+    if (!isInitialized) {
+      setUser({
+        id:           'user-001',
+        address:      '0x742d35Cc6634C0532925a3b8D4C9E5d4b2C1a8F1',
+        username:     '@juanpablo.ctg',
+        displayName:  'Juan Pablo Valderrama',
+        kycStatus:    'verified',
+        ecosystemRole: 'CEO · CTG One Corporation',
+        createdAt:    Date.now(),
+      })
+    }
+  }, [isInitialized, setUser])
+
+  // Sync all data
+  useWalletDataSync()
+
+  const navTabs: TabId[] = ['home','portfolio','swap','offramp','profile']
+  const activeTab = navTabs.includes(screen as TabId) ? screen as TabId : 'home'
+
+  const navigate = (s: ScreenId) => setScreen(s)
+
+  // ── LOCK SCREEN ───────────────────────────────────────────
+  if (isLocked) {
+    return (
+      <PinScreen
+        title="Bienvenido de vuelta"
+        subtitle="Ingresa tu PIN para continuar"
+        overlay={false}
+        onConfirm={async (pin) => {
+          // First time: no PIN set → auto-unlock (demo)
+          if (!hasPin()) { unlock(); return true }
+          const valid = await verifyPin(pin)
+          if (valid) unlock()
+          return valid
+        }}
+      />
+    )
+  }
+
+  const screenProps = { onNavigate: navigate }
+
+  return (
+    <>
+      <div style={{ flex:1, overflowY:'auto', overflowX:'hidden' }}>
+        <React.Suspense fallback={
+          <div style={{ flex:1, display:'flex', alignItems:'center', justifyContent:'center' }}>
+            <span className="spin" style={{ width:28, height:28, border:`2px solid ${T.gold}30`, borderTopColor:T.gold, borderRadius:'50%', display:'inline-block' }}/>
+          </div>
+        }>
+          {screen === 'home'       && <HomeScreen      {...screenProps}/>}
+          {screen === 'portfolio'  && <PortfolioScreen {...screenProps}/>}
+          {screen === 'swap'       && <SwapScreen      {...screenProps}/>}
+          {screen === 'offramp'    && <OffRampScreen   {...screenProps}/>}
+          {screen === 'profile'    && <ProfileScreen   {...screenProps}/>}
+          {screen === 'send'       && <SendScreen      onBack={() => navigate('home')}/>}
+          {screen === 'receive'    && <ReceiveScreen   onBack={() => navigate('home')}/>}
+        </React.Suspense>
+      </div>
+
+      {navTabs.includes(screen as TabId) && (
+        <NavBar
+          active={activeTab}
+          onNavigate={(id) => navigate(id)}
+          unreadCount={unreadCount}
+        />
+      )}
+    </>
+  )
+}
+
+// ── ROOT ───────────────────────────────────────────────────
+export default function App() {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <style>{CSS_VARS}</style>
+      <Toaster
+        position="top-center"
+        toastOptions={{
+          style: { background:T.bg3, color:T.w, border:`1px solid ${T.brd}`, borderRadius:'12px', fontSize:'13px' },
+          success: { iconTheme: { primary:T.green, secondary:T.bg } },
+          error:   { iconTheme: { primary:T.red,   secondary:T.bg } },
+        }}
+      />
+      <PhoneShell>
+        <WalletApp/>
+      </PhoneShell>
+    </QueryClientProvider>
+  )
+}
