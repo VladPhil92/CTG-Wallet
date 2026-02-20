@@ -6,7 +6,7 @@
 
 import { ethers, BrowserProvider, JsonRpcProvider, Contract, parseUnits, formatUnits } from 'ethers'
 import { ASSETS, ASSET_SYMBOLS, POLYGON_CONFIG, POLYGON_ADDRESS_REGEX } from '@/constants'
-import type { AssetSymbol, Transaction, TxStatus } from '@/types'
+import type { AssetSymbol, TxStatus } from '@/types'
 
 // Minimal ERC-20 ABI (only what we need)
 const ERC20_ABI = [
@@ -135,7 +135,7 @@ export async function getTransactionStatus(txHash: string): Promise<TxStatus> {
 }
 
 // ── GAS ESTIMATION ─────────────────────────────────────────
-export async function estimateGas(symbol: AssetSymbol, amount: string, to: string): Promise<string> {
+export async function estimateGas(symbol: AssetSymbol, _amount: string, _to: string): Promise<string> {
   const provider = getProvider()
   try {
     const feeData = await provider.getFeeData()

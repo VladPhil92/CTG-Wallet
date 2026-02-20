@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import { useState } from 'react'
 import { AreaChart, Area, ResponsiveContainer } from 'recharts'
 import { useWalletStore } from '@/store/walletStore'
 import { AssetIcon, TxRow } from '@/components/ui/AssetIcon'
@@ -6,7 +6,6 @@ import { SectionHeader, PctChange } from '@/components/ui/primitives'
 import { T, fs, br } from '@/components/ui/tokens'
 import { ASSETS, ASSET_SYMBOLS } from '@/constants'
 import { fmtFiat, fmtCrypto, shortenAddress } from '@/utils'
-import type { TabId } from '@/components/ui/AssetIcon'
 
 interface Props { onNavigate: (s: string) => void }
 

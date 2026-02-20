@@ -24,9 +24,10 @@ export const ASSETS: Record<AssetSymbol, Asset> = {
     decimals:        18,
     network:         'Polygon',
     contractAddress: import.meta.env.VITE_CTG_TOKEN_ADDRESS ?? '0x0000000000000000000000000000000000000000',
-    coingeckoId:     'ctg-one-token',   // register once live on CoinGecko
+    coingeckoId:     'ctg-one-token',
     isStable:        false,
     phase:           1,
+    priceUSD:        0.12,  // fallback price
   },
   USDC: {
     symbol:          'USDC',
@@ -35,10 +36,11 @@ export const ASSETS: Record<AssetSymbol, Asset> = {
     bgColor:         'rgba(39,117,202,0.15)',
     decimals:        6,
     network:         'Polygon',
-    contractAddress: '0x2791Bca1f2de4661ED88A30C99A7a9449Aa84174', // USDC.e on Polygon
+    contractAddress: '0x2791Bca1f2de4661ED88A30C99A7a9449Aa84174',
     coingeckoId:     'usd-coin',
     isStable:        true,
     phase:           1,
+    priceUSD:        1.00,
   },
   USDT: {
     symbol:          'USDT',
@@ -51,6 +53,7 @@ export const ASSETS: Record<AssetSymbol, Asset> = {
     coingeckoId:     'tether',
     isStable:        true,
     phase:           1,
+    priceUSD:        1.00,
   },
   POL: {
     symbol:          'POL',
@@ -59,10 +62,11 @@ export const ASSETS: Record<AssetSymbol, Asset> = {
     bgColor:         'rgba(130,71,229,0.15)',
     decimals:        18,
     network:         'Polygon',
-    contractAddress: '0x0000000000000000000000000000000000001010', // native
+    contractAddress: '0x0000000000000000000000000000000000001010',
     coingeckoId:     'matic-network',
     isStable:        false,
     phase:           1,
+    priceUSD:        0.41,
   },
   WETH: {
     symbol:          'WETH',
@@ -75,6 +79,7 @@ export const ASSETS: Record<AssetSymbol, Asset> = {
     coingeckoId:     'weth',
     isStable:        false,
     phase:           2,
+    priceUSD:        2500,
   },
   WBTC: {
     symbol:          'WBTC',
@@ -87,6 +92,7 @@ export const ASSETS: Record<AssetSymbol, Asset> = {
     coingeckoId:     'wrapped-bitcoin',
     isStable:        false,
     phase:           2,
+    priceUSD:        42000,
   },
 }
 

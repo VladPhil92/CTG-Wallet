@@ -1,13 +1,13 @@
-import React, { useState, useMemo } from 'react'
+import { useState } from 'react'
 import { useWalletStore } from '@/store/walletStore'
 import { AssetIcon } from '@/components/ui/AssetIcon'
-import { Button, Row, ScreenHeader, Badge, InfoBox } from '@/components/ui/primitives'
+import { Button, Row, ScreenHeader, Badge } from '@/components/ui/primitives'
 import { ConfirmTxModal } from '@/components/ui/PinScreen'
-import { T, br, fs } from '@/components/ui/tokens'
+import { T, fs } from '@/components/ui/tokens'
 import { ASSETS, ASSET_SYMBOLS } from '@/constants'
 import { verifyPin } from '@/services/securityService'
 import { fmtCrypto, fmtUSD, generateTxId } from '@/utils'
-import type { AssetSymbol, Transaction } from '@/types'
+import type { AssetSymbol } from '@/types'
 import toast from 'react-hot-toast'
 
 interface Props { onNavigate: (s: string) => void }

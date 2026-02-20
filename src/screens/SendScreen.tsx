@@ -1,14 +1,13 @@
-// ── SEND SCREEN ────────────────────────────────────────────
-import React, { useState } from 'react'
+// ── SEND SCREEN ────────────────────────────────────────
+import { useState } from 'react'
 import { useWalletStore } from '@/store/walletStore'
-import { AssetIcon } from '@/components/ui/AssetIcon'
 import { Button, Row, ScreenHeader, InfoBox } from '@/components/ui/primitives'
 import { ConfirmTxModal } from '@/components/ui/PinScreen'
 import { T, br, fs } from '@/components/ui/tokens'
-import { ASSETS, ASSET_SYMBOLS, POLYGON_ADDRESS_REGEX } from '@/constants'
+import { ASSETS, ASSET_SYMBOLS } from '@/constants'
 import { verifyPin } from '@/services/securityService'
 import { fmtCrypto, generateTxId, isValidAddress } from '@/utils'
-import type { AssetSymbol, Transaction } from '@/types'
+import type { AssetSymbol } from '@/types'
 import toast from 'react-hot-toast'
 
 export const SendScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {

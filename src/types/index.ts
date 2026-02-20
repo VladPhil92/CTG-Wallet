@@ -17,6 +17,7 @@ export interface Asset {
   coingeckoId:  string      // for price feeds
   isStable:     boolean
   phase:        1 | 2       // 1 = launch, 2 = phase 2
+  priceUSD?:    number      // optional static price for fallback
 }
 
 export interface AssetBalance {

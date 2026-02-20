@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom'
-import { expect, afterEach, vi } from 'vitest'
+import { afterEach, vi } from 'vitest'
 import { cleanup } from '@testing-library/react'
 
 // Cleanup after each test
@@ -42,7 +42,7 @@ Object.defineProperty(global, 'crypto', {
       return arr
     },
     subtle: {
-      digest: vi.fn().mockImplementation(async (algorithm: string, data: BufferSource) => {
+      digest: vi.fn().mockImplementation(async (_algorithm: string, data: BufferSource) => {
         // Create a unique hash based on the input data
         const text = new TextDecoder().decode(data)
         let hash = 0

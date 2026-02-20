@@ -1,6 +1,5 @@
 import React from 'react'
-import { T, br, fs } from './tokens'
-import { Badge } from './primitives'
+import { T, fs } from './tokens'
 import { ASSETS } from '@/constants'
 import type { AssetSymbol, Transaction, FiatCurrency } from '@/types'
 import { fmtCrypto, fmtFiat, fmtDate, txLabel, txSign } from '@/utils'
@@ -64,7 +63,7 @@ export const TxRow: React.FC<TxRowProps> = ({ tx, currency, fiatRate, prices, on
   const sign     = txSign(tx.type)
   const assetP   = prices[tx.asset] ?? 0
   const fiatVal  = (tx.amountUSD || parseFloat(tx.amount) * assetP) * fiatRate
-  const statusColors: Record<string, string> = { pending:T.amber, confirmed:T.green, failed:T.red }
+  // statusColors available for future use: { pending:T.amber, confirmed:T.green, failed:T.red }
 
   return (
     <div

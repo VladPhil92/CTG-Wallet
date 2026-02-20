@@ -1,14 +1,13 @@
 // ── RECEIVE SCREEN ─────────────────────────────────────────
-import React, { useState } from 'react'
+import { useState } from 'react'
 import { useWalletStore } from '@/store/walletStore'
 import { AssetIcon } from '@/components/ui/AssetIcon'
-import { Button, Badge, SectionHeader, ScreenHeader, Divider } from '@/components/ui/primitives'
+import { Button, SectionHeader, ScreenHeader, Divider, Badge } from '@/components/ui/primitives'
 import { T, br, fs } from '@/components/ui/tokens'
-import { ASSETS, ASSET_SYMBOLS } from '@/constants'
+import { ASSETS, ASSET_SYMBOLS, FIAT_CURRENCIES } from '@/constants'
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts'
-import { fmtCrypto, fmtFiat, fmtUSD, shortenAddress } from '@/utils'
+import { fmtCrypto, fmtUSD, shortenAddress } from '@/utils'
 import type { AssetSymbol } from '@/types'
-import { FIAT_CURRENCIES } from '@/constants'
 import toast from 'react-hot-toast'
 
 // ── RECEIVE ────────────────────────────────────────────────
@@ -65,9 +64,8 @@ export const ReceiveScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
 }
 
 // ── PORTFOLIO ──────────────────────────────────────────────
-export const PortfolioScreen: React.FC<{ onNavigate: (s:string)=>void }> = ({ onNavigate }) => {
+export const PortfolioScreen: React.FC<{ onNavigate: (s:string)=>void }> = ({ onNavigate: _onNavigate }) => {
   const balances   = useWalletStore(s => s.balances)
-  const prices     = useWalletStore(s => s.prices)
   const history    = useWalletStore(s => s.priceHistory)
   const currency   = useWalletStore(s => s.currency)
   const fiatRates  = useWalletStore(s => s.fiatRates)
@@ -149,12 +147,10 @@ export default PortfolioScreen
 export { default as SwapScreen } from './SwapScreen'
 
 // ── PROFILE ────────────────────────────────────────────────
-export const ProfileScreen: React.FC<{ onNavigate: (s:string)=>void }> = ({ onNavigate }) => {
+export const ProfileScreen: React.FC<{ onNavigate: (s:string)=>void }> = ({ onNavigate: _onNavigate }) => {
   const user       = useWalletStore(s => s.user)
   const balances   = useWalletStore(s => s.balances)
-  const prices     = useWalletStore(s => s.prices)
   const currency   = useWalletStore(s => s.currency)
-  const fiatRates  = useWalletStore(s => s.fiatRates)
   const totalFiat  = useWalletStore(s => s.totalFiat())
   const lock       = useWalletStore(s => s.lock)
   const unreadCount= useWalletStore(s => s.unreadCount)

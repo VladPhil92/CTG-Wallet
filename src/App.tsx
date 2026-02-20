@@ -101,7 +101,8 @@ const WalletApp: React.FC = () => {
     )
   }
 
-  const screenProps = { onNavigate: navigate }
+// Cast navigate to string handler for screen compatibility
+  const screenProps = { onNavigate: navigate as (s: string) => void }
 
   return (
     <>

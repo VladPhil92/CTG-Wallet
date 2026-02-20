@@ -4,7 +4,7 @@
  * Components stay clean — they only call hooks.
  */
 
-import { useEffect, useCallback, useRef } from 'react'
+import { useEffect, useCallback } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useWalletStore } from '@/store/walletStore'
 import { fetchPrices, fetchPriceHistory } from '@/services/priceService'
@@ -12,7 +12,7 @@ import { fetchAllBalances, waitForTransaction } from '@/services/blockchainServi
 import { fetchFiatRates, calculateOffRampQuote, fetchBankAccounts } from '@/services/offRampService'
 import { getSwapQuote } from '@/services/swapService'
 import { verifyPin, startAutoLock, hasPin } from '@/services/securityService'
-import type { AssetSymbol, FiatCurrency, OffRampQuote, SwapQuote, Transaction } from '@/types'
+import type { AssetSymbol, FiatCurrency, OffRampQuote, Transaction } from '@/types'
 import { ASSET_SYMBOLS } from '@/constants'
 import toast from 'react-hot-toast'
 
