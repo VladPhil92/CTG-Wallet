@@ -4,6 +4,8 @@ import { Toaster } from 'react-hot-toast'
 import { useWalletStore } from '@/store/walletStore'
 import { useWalletDataSync } from '@/hooks'
 import { hasPin, verifyPin } from '@/services/securityService'
+import { useAuth } from '@/services/authService'
+import { PrivyProvider } from '@/providers/PrivyProvider'
 import { CSS_VARS, T } from '@/components/ui/tokens'
 import { PinScreen } from '@/components/ui/PinScreen'
 import { NavBar, type TabId } from '@/components/ui/AssetIcon'
@@ -16,6 +18,7 @@ const OffRampScreen   = React.lazy(() => import('./screens/OffRampScreen'))
 const ProfileScreen   = React.lazy(() => import('./screens/ProfileScreen'))
 const SendScreen      = React.lazy(() => import('./screens/SendScreen'))
 const ReceiveScreen   = React.lazy(() => import('./screens/ReceiveScreen'))
+const WelcomeScreen   = React.lazy(() => import('./screens/WelcomeScreen'))
 
 // ── QUERY CLIENT ───────────────────────────────────────────
 const queryClient = new QueryClient({
@@ -53,35 +56,52 @@ type ScreenId = TabId | 'send' | 'receive' | 'onboarding'
 // ── WALLET APP ─────────────────────────────────────────────
 const WalletApp: React.FC = () => {
   const isLocked      = useWalletStore(s => s.isLocked)
-  const isInitialized = useWalletStore(s => s.isInitialized)
   const setUser       = useWalletStore(s => s.setUser)
   const unlock        = useWalletStore(s => s.unlock)
   const unreadCount   = useWalletStore(s => s.unreadCount)
 
+  // Privy authentication
+  const { isAuthenticated, isLoading: authLoading, user: privyUser } = useAuth()
+
   const [screen, setScreen] = React.useState<ScreenId>('home')
 
-  // Bootstrap — mock user for dev, replace with real auth (Privy/Web3Auth)
+  // Sync Privy user to wallet store when authenticated
   useEffect(() => {
-    if (!isInitialized) {
-      setUser({
-        id:           'user-001',
-        address:      '0x742d35Cc6634C0532925a3b8D4C9E5d4b2C1a8F1',
-        username:     '@juanpablo.ctg',
-        displayName:  'Juan Pablo Valderrama',
-        kycStatus:    'verified',
-        ecosystemRole: 'CEO · CTG One Corporation',
-        createdAt:    Date.now(),
-      })
+    if (isAuthenticated && privyUser) {
+      setUser(privyUser)
     }
-  }, [isInitialized, setUser])
+  }, [isAuthenticated, privyUser, setUser])
 
-  // Sync all data
+  // Sync all data (only when authenticated)
   useWalletDataSync()
 
   const navTabs: TabId[] = ['home','portfolio','swap','offramp','profile']
   const activeTab = navTabs.includes(screen as TabId) ? screen as TabId : 'home'
 
   const navigate = (s: ScreenId) => setScreen(s)
+
+  // ── LOADING STATE ──────────────────────────────────────────
+  if (authLoading) {
+    return (
+      <div style={{ flex:1, display:'flex', alignItems:'center', justifyContent:'center', flexDirection:'column', gap:16 }}>
+        <span className="spin" style={{ width:32, height:32, border:`2px solid ${T.gold}30`, borderTopColor:T.gold, borderRadius:'50%', display:'inline-block' }}/>
+        <p style={{ fontSize:13, color:T.w40 }}>Cargando...</p>
+      </div>
+    )
+  }
+
+  // ── WELCOME/ONBOARDING SCREEN ──────────────────────────────
+  if (!isAuthenticated) {
+    return (
+      <React.Suspense fallback={
+        <div style={{ flex:1, display:'flex', alignItems:'center', justifyContent:'center' }}>
+          <span className="spin" style={{ width:28, height:28, border:`2px solid ${T.gold}30`, borderTopColor:T.gold, borderRadius:'50%', display:'inline-block' }}/>
+        </div>
+      }>
+        <WelcomeScreen onComplete={() => {}} />
+      </React.Suspense>
+    )
+  }
 
   // ── LOCK SCREEN ───────────────────────────────────────────
   if (isLocked) {
@@ -136,19 +156,21 @@ const WalletApp: React.FC = () => {
 // ── ROOT ───────────────────────────────────────────────────
 export default function App() {
   return (
-    <QueryClientProvider client={queryClient}>
-      <style>{CSS_VARS}</style>
-      <Toaster
-        position="top-center"
-        toastOptions={{
-          style: { background:T.bg3, color:T.w, border:`1px solid ${T.brd}`, borderRadius:'12px', fontSize:'13px' },
-          success: { iconTheme: { primary:T.green, secondary:T.bg } },
-          error:   { iconTheme: { primary:T.red,   secondary:T.bg } },
-        }}
-      />
-      <PhoneShell>
-        <WalletApp/>
-      </PhoneShell>
-    </QueryClientProvider>
+    <PrivyProvider>
+      <QueryClientProvider client={queryClient}>
+        <style>{CSS_VARS}</style>
+        <Toaster
+          position="top-center"
+          toastOptions={{
+            style: { background:T.bg3, color:T.w, border:`1px solid ${T.brd}`, borderRadius:'12px', fontSize:'13px' },
+            success: { iconTheme: { primary:T.green, secondary:T.bg } },
+            error:   { iconTheme: { primary:T.red,   secondary:T.bg } },
+          }}
+        />
+        <PhoneShell>
+          <WalletApp/>
+        </PhoneShell>
+      </QueryClientProvider>
+    </PrivyProvider>
   )
 }
