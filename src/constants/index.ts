@@ -2,7 +2,7 @@ import type { Asset, AssetSymbol } from '@/types'
 
 // ── NETWORK ────────────────────────────────────────────────
 export const POLYGON_CHAIN_ID = 137
-export const POLYGON_TESTNET_CHAIN_ID = 80001
+export const POLYGON_TESTNET_CHAIN_ID = 80002 // Amoy testnet
 
 export const POLYGON_CONFIG = {
   chainId:    POLYGON_CHAIN_ID,
@@ -18,16 +18,16 @@ export const POLYGON_CONFIG = {
 export const ASSETS: Record<AssetSymbol, Asset> = {
   CTG: {
     symbol:          'CTG',
-    name:            'CTG One Token',
+    name:            'CTG One',
     color:           '#C9A94E',
     bgColor:         'rgba(201,169,78,0.15)',
     decimals:        18,
     network:         'Polygon',
-    contractAddress: import.meta.env.VITE_CTG_TOKEN_ADDRESS ?? '0x0000000000000000000000000000000000000000',
+    contractAddress: '0xe4200d6beD0DB8E720Cbb840c572182676515132', // CTGOneV3 proxy — Polygon Mainnet
     coingeckoId:     'ctg-one-token',
     isStable:        false,
     phase:           1,
-    priceUSD:        0.12,  // fallback price
+    priceUSD:        0.12,  // fallback price — update when listed on CoinGecko
   },
   USDC: {
     symbol:          'USDC',
@@ -115,11 +115,26 @@ export const FEES = {
 }
 
 // ── STAKING ────────────────────────────────────────────────
+// Matches on-chain CTGStaking pools
 export const STAKING_TIERS = [
+  { days: 0,   apy: 5,  label: 'Flexible' },
   { days: 30,  apy: 8,  label: '30 días' },
   { days: 90,  apy: 14, label: '3 meses' },
   { days: 180, apy: 22, label: '6 meses' },
 ]
+
+// ── CTG ECOSYSTEM CONTRACTS (Polygon Mainnet) ──────────────
+// Deployed 2026-02-12 — see CTG-one-token/deployments/
+export const CTG_ECOSYSTEM = {
+  token:       '0xe4200d6beD0DB8E720Cbb840c572182676515132', // CTGOneV3 (UUPS proxy)
+  rewards:     '0x2A44D82C3C6CdA9859039498669A803e544F0148', // CTGRewards
+  accounting:  '0xfc65eAcF3d1226bAe2EeF82eed3981061F332d1B', // CTGAccounting
+  staking:     '0x53c6549CC822CfBD1Dc7E31119F78FCe13bd75b8', // CTGStaking
+  booking:     '0x8A1190F69b2B232881bf94500B6D12023faDEd4F', // CTGBooking
+  timelock:    '0x716C59FC3243085Cb2cb44deB07772F2F9eD336C', // Timelock (48h delay)
+  emergency:   '0x4E27cFe6C68E1178F594C1bb641e28026Ac22151', // EmergencyController
+  deployer:    '0x0c041D358f98c7059c1635D32a3E4b728cab6534',
+} as const
 
 // ── VALIDATION ─────────────────────────────────────────────
 export const POLYGON_ADDRESS_REGEX = /^0x[0-9a-fA-F]{40}$/
