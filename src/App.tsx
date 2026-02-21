@@ -9,6 +9,7 @@ import { PrivyProvider } from '@/providers/PrivyProvider'
 import { CSS_VARS, T } from '@/components/ui/tokens'
 import { PinScreen } from '@/components/ui/PinScreen'
 import { NavBar, type TabId } from '@/components/ui/AssetIcon'
+import { ErrorBoundary } from '@/components/ErrorBoundary'
 
 // ── LAZY SCREENS ───────────────────────────────────────────
 const HomeScreen      = React.lazy(() => import('./screens/HomeScreen'))
@@ -127,19 +128,21 @@ const WalletApp: React.FC = () => {
   return (
     <>
       <div style={{ flex:1, overflowY:'auto', overflowX:'hidden' }}>
-        <React.Suspense fallback={
-          <div style={{ flex:1, display:'flex', alignItems:'center', justifyContent:'center' }}>
-            <span className="spin" style={{ width:28, height:28, border:`2px solid ${T.gold}30`, borderTopColor:T.gold, borderRadius:'50%', display:'inline-block' }}/>
-          </div>
-        }>
-          {screen === 'home'       && <HomeScreen      {...screenProps}/>}
-          {screen === 'portfolio'  && <PortfolioScreen {...screenProps}/>}
-          {screen === 'swap'       && <SwapScreen      {...screenProps}/>}
-          {screen === 'offramp'    && <OffRampScreen   {...screenProps}/>}
-          {screen === 'profile'    && <ProfileScreen   {...screenProps}/>}
-          {screen === 'send'       && <SendScreen      onBack={() => navigate('home')}/>}
-          {screen === 'receive'    && <ReceiveScreen   onBack={() => navigate('home')}/>}
-        </React.Suspense>
+        <ErrorBoundary context={screen}>
+          <React.Suspense fallback={
+            <div style={{ flex:1, display:'flex', alignItems:'center', justifyContent:'center' }}>
+              <span className="spin" style={{ width:28, height:28, border:`2px solid ${T.gold}30`, borderTopColor:T.gold, borderRadius:'50%', display:'inline-block' }}/>
+            </div>
+          }>
+            {screen === 'home'       && <HomeScreen      {...screenProps}/>}
+            {screen === 'portfolio'  && <PortfolioScreen {...screenProps}/>}
+            {screen === 'swap'       && <SwapScreen      {...screenProps}/>}
+            {screen === 'offramp'    && <OffRampScreen   {...screenProps}/>}
+            {screen === 'profile'    && <ProfileScreen   {...screenProps}/>}
+            {screen === 'send'       && <SendScreen      onBack={() => navigate('home')}/>}
+            {screen === 'receive'    && <ReceiveScreen   onBack={() => navigate('home')}/>}
+          </React.Suspense>
+        </ErrorBoundary>
       </div>
 
       {navTabs.includes(screen as TabId) && (

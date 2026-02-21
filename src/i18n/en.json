@@ -1,0 +1,118 @@
+{
+  "common": {
+    "loading": "Loading...",
+    "retry": "Retry",
+    "cancel": "Cancel",
+    "confirm": "Confirm",
+    "save": "Save",
+    "send": "Send",
+    "receive": "Receive",
+    "back": "Back",
+    "close": "Close",
+    "copy": "Copy",
+    "copied": "Copied",
+    "search": "Search",
+    "noResults": "No results",
+    "error": "Error",
+    "success": "Success"
+  },
+  "auth": {
+    "welcome": "CTG Wallet",
+    "subtitle": "Your crypto wallet for the CTG One ecosystem on Polygon",
+    "getStarted": "Get Started",
+    "loginLoading": "Loading...",
+    "pinTitle": "Welcome back",
+    "pinSubtitle": "Enter your PIN to continue",
+    "termsPrefix": "By continuing, you agree to the",
+    "termsLink": "Terms of Service",
+    "privacyLink": "Privacy Policy",
+    "and": "and the"
+  },
+  "home": {
+    "portfolio": "Total Portfolio",
+    "send": "Send",
+    "receive": "Receive",
+    "assets": "Assets",
+    "recentActivity": "Recent Activity",
+    "noTransactions": "No transactions yet",
+    "viewAll": "View all"
+  },
+  "send": {
+    "title": "Send",
+    "recipient": "Recipient address",
+    "amount": "Amount",
+    "max": "Max",
+    "fee": "Network fee",
+    "total": "Total",
+    "confirm": "Confirm send",
+    "invalidAddress": "Invalid address",
+    "insufficientBalance": "Insufficient balance"
+  },
+  "receive": {
+    "title": "Receive",
+    "yourAddress": "Your address",
+    "scanQR": "Scan this QR code",
+    "shareAddress": "Share address",
+    "copyAddress": "Copy address"
+  },
+  "swap": {
+    "title": "Swap",
+    "from": "From",
+    "to": "To",
+    "rate": "Exchange rate",
+    "priceImpact": "Price impact",
+    "slippage": "Slippage tolerance",
+    "confirm": "Confirm swap",
+    "getQuote": "Get quote",
+    "noQuote": "No quote available"
+  },
+  "offramp": {
+    "title": "Withdraw to bank",
+    "selectAsset": "Select asset",
+    "selectBank": "Select bank",
+    "amount": "Amount to withdraw",
+    "youReceive": "You receive",
+    "fee": "Fee",
+    "estimatedTime": "Estimated time",
+    "confirm": "Confirm withdrawal",
+    "noBanks": "No banks registered"
+  },
+  "profile": {
+    "title": "Profile",
+    "security": "Security",
+    "changePin": "Change PIN",
+    "biometrics": "Biometric authentication",
+    "currency": "Preferred currency",
+    "banks": "Bank accounts",
+    "about": "About",
+    "version": "Version",
+    "logout": "Log out",
+    "logoutConfirm": "Are you sure you want to log out?"
+  },
+  "errors": {
+    "generic": "An unexpected error occurred. Please try again.",
+    "network": "Connection error. Check your internet and try again.",
+    "insufficientFunds": "Insufficient balance to complete the operation.",
+    "userRejected": "Operation cancelled by the user.",
+    "invalidAddress": "Invalid destination address.",
+    "gasError": "Not enough POL to pay for transaction gas.",
+    "reverted": "Transaction was reverted by the contract. Check the parameters.",
+    "rateLimit": "Too many requests. Please wait a moment and try again.",
+    "nonce": "Transaction sequence error. Try again in a few seconds.",
+    "somethingWentWrong": "Something went wrong",
+    "tryAgain": "Try again or contact support if the problem persists."
+  },
+  "features": {
+    "security": "MPC Security — no seed phrase",
+    "fast": "Fast transactions on Polygon",
+    "swap": "Swap and withdraw to Colombian banks",
+    "tokens": "CTG, USDC, USDT, POL and more"
+  },
+  "nav": {
+    "home": "Home",
+    "portfolio": "Portfolio",
+    "swap": "Swap",
+    "offramp": "Withdraw",
+    "profile": "Profile"
+  }
+}
