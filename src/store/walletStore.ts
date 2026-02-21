@@ -35,6 +35,7 @@ interface WalletStore extends WalletState {
   setUser:       (user: WalletUser | null) => void
   lock:          () => void
   unlock:        () => void
+  logout:        () => void  // Clear all state on sign out
 
   // Actions — Balances
   setBalances:   (balances: Record<AssetSymbol, AssetBalance>) => void
@@ -109,6 +110,20 @@ export const useWalletStore = create<WalletStore>()(
         setUser: (user) => set({ user, isInitialized: true }),
         lock:    () => set({ isLocked: true }),
         unlock:  () => set({ isLocked: false }),
+        logout:  () => set({
+          user: null,
+          isInitialized: false,
+          isLocked: true,
+          balances: emptyBalances(),
+          prices: {} as Record<AssetSymbol, number>,
+          priceHistory: {} as Record<AssetSymbol, PricePoint[]>,
+          transactions: [],
+          bankAccounts: [],
+          stakingPositions: [],
+          notifications: [],
+          unreadCount: 0,
+          lastSynced: 0,
+        }),
 
         // ── Balances ──────────────────────────────────────
         setBalances: (balances) => set({ balances, lastSynced: Date.now() }),
