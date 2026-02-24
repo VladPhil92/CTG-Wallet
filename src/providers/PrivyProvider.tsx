@@ -1,14 +1,11 @@
 /**
  * Auth Provider
- * 
- * Uses the authAdapter which supports two modes:
- * - DEMO MODE: Mock auth (current — no @privy-io/react-auth needed)
- * - PRIVY MODE: Real Privy SDK (future — swap imports in authAdapter.ts)
- * 
- * Chain configuration is preserved here for when Privy is connected.
+ *
+ * Wraps the app with the real @privy-io/react-auth PrivyProvider.
+ * Requires VITE_PRIVY_APP_ID in .env.local.
  */
 
-import { DemoPrivyProvider } from '@/services/authAdapter'
+import { PrivyProvider as PrivyProviderBase } from '@privy-io/react-auth'
 import type { ReactNode } from 'react'
 
 // ── Chain configs (used by Privy when connected) ────────────
@@ -47,7 +44,24 @@ interface PrivyProviderProps {
 }
 
 export function PrivyProvider({ children }: PrivyProviderProps) {
-  // TODO: When @privy-io/react-auth is installed, replace DemoPrivyProvider
-  // with real PrivyProviderBase and pass appId + config
-  return <DemoPrivyProvider>{children}</DemoPrivyProvider>
+  return (
+    <PrivyProviderBase
+      appId={import.meta.env.VITE_PRIVY_APP_ID as string}
+      config={{
+        loginMethods: ['email', 'google', 'apple', 'wallet'],
+        appearance: {
+          theme: 'dark',
+          accentColor: '#00B4A6',
+          logo: '/logo-ctg.png',
+        },
+        defaultChain: polygonMainnet,
+        supportedChains: [polygonMainnet, polygonAmoy],
+        embeddedWallets: {
+          ethereum: { createOnLogin: 'users-without-wallets' },
+        },
+      }}
+    >
+      {children}
+    </PrivyProviderBase>
+  )
 }
