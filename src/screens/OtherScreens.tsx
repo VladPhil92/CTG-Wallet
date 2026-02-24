@@ -1,5 +1,6 @@
 // ── RECEIVE SCREEN ─────────────────────────────────────────
 import { useState } from 'react'
+import QRCode from 'qrcode.react'
 import { useWalletStore } from '@/store/walletStore'
 import { AssetIcon } from '@/components/ui/AssetIcon'
 import { Button, SectionHeader, ScreenHeader, Divider, Badge } from '@/components/ui/primitives'
@@ -9,6 +10,7 @@ import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, 
 import { fmtCrypto, fmtUSD, shortenAddress } from '@/utils'
 import type { AssetSymbol } from '@/types'
 import toast from 'react-hot-toast'
+import { LanguageSelector } from '@/components/LanguageSelector'
 
 // ── RECEIVE ────────────────────────────────────────────────
 export const ReceiveScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
@@ -28,13 +30,8 @@ export const ReceiveScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
       <ScreenHeader title="Recibir" onBack={onBack}/>
       <div style={{ flex:1, padding:'16px 20px', display:'flex', flexDirection:'column', alignItems:'center' }}>
         <p style={{ fontSize: fs.sm, color:T.w40, margin:'0 0 20px', textAlign:'center' }}>Comparte tu dirección Polygon para recibir tokens</p>
-        {/* QR placeholder — in production import QrCode from primitives */}
-        <div style={{ width:200, height:200, background:T.bg3, borderRadius:br.lg, border:`1px solid ${T.brd}`, display:'flex', alignItems:'center', justifyContent:'center', marginBottom:20 }}>
-          <div style={{ width:160, height:160, background:'white', borderRadius:8, display:'grid', gridTemplateColumns:'repeat(8,1fr)', padding:8, gap:2 }}>
-            {Array.from({length:64}).map((_,i) => (
-              <div key={i} style={{ borderRadius:1, background: Math.random()>0.5?'#0D1B2A':'transparent' }}/>
-            ))}
-          </div>
+        <div style={{ width:200, height:200, background:'white', borderRadius:br.lg, border:`1px solid ${T.brd}`, display:'flex', alignItems:'center', justifyContent:'center', marginBottom:20, padding:10 }}>
+          <QRCode value={addr} size={180} bgColor="#ffffff" fgColor="#0D1B2A" level="M" />
         </div>
         <div style={{ background:T.bg3, borderRadius:12, padding:'12px 16px', border:`1px solid ${T.brd}`, width:'100%', marginBottom:14 }}>
           <p style={{ fontSize:9, color:T.w25, margin:'0 0 4px', textTransform:'uppercase', letterSpacing:'0.1em' }}>Tu dirección Polygon (ERC-20)</p>
@@ -147,7 +144,7 @@ export default PortfolioScreen
 export { default as SwapScreen } from './SwapScreen'
 
 // ── PROFILE ────────────────────────────────────────────────
-export const ProfileScreen: React.FC<{ onNavigate: (s:string)=>void }> = ({ onNavigate: _onNavigate }) => {
+export const ProfileScreen: React.FC<{ onNavigate: (s:string)=>void }> = ({ onNavigate }) => {
   const user       = useWalletStore(s => s.user)
   const balances   = useWalletStore(s => s.balances)
   const currency   = useWalletStore(s => s.currency)
@@ -201,12 +198,13 @@ export const ProfileScreen: React.FC<{ onNavigate: (s:string)=>void }> = ({ onNa
         </div>
         {/* Settings */}
         {[
-          { label:'Seguridad y PIN',      sub:'2FA · Biométrico · PIN activo',     icon:'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z' },
-          { label:'Cuentas bancarias',    sub:'Gestionar cuentas para retiro',      icon:'M3 21h18M3 10h18m-9-7-9 7h18z' },
-          { label:'Notificaciones',       sub:'Push · Email · Precio',              icon:'M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9' },
-          { label:'Red y configuración',  sub:'Polygon · Testnet · Gas',            icon:'M12 12m-10 0a10 10 0 1 0 20 0a10 10 0 1 0 -20 0' },
+          { label:'Ecosistema CTG One',  sub:'Staking · Rewards · Bookings',       icon:'M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5', screen:'ecosystem' },
+          { label:'Seguridad y PIN',      sub:'2FA · Biométrico · PIN activo',     icon:'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z', screen:'' },
+          { label:'Cuentas bancarias',    sub:'Gestionar cuentas para retiro',      icon:'M3 21h18M3 10h18m-9-7-9 7h18z', screen:'' },
+          { label:'Notificaciones',       sub:'Push · Email · Precio',              icon:'M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9', screen:'notifications' },
+          { label:'Red y configuración',  sub:'Polygon · Testnet · Gas',            icon:'M12 12m-10 0a10 10 0 1 0 20 0a10 10 0 1 0 -20 0', screen:'' },
         ].map((item,i) => (
-          <div key={i} style={{ display:'flex', alignItems:'center', justifyContent:'space-between', padding:'14px 0', borderBottom:`1px solid ${T.w04}`, cursor:'pointer' }}>
+          <div key={i} onClick={() => item.screen && onNavigate(item.screen)} style={{ display:'flex', alignItems:'center', justifyContent:'space-between', padding:'14px 0', borderBottom:`1px solid ${T.w04}`, cursor:'pointer' }}>
             <div style={{ display:'flex', alignItems:'center', gap:12 }}>
               <div style={{ width:38, height:38, borderRadius:'50%', background:T.w04, border:`1px solid ${T.brd}`, display:'flex', alignItems:'center', justifyContent:'center' }}>
                 <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke={T.gold} strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round"><path d={item.icon}/></svg>
@@ -219,6 +217,11 @@ export const ProfileScreen: React.FC<{ onNavigate: (s:string)=>void }> = ({ onNa
             <svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke={T.w15} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><path d="M9 18l6-6-6-6"/></svg>
           </div>
         ))}
+        {/* Idioma */}
+        <div style={{ background:T.bg3, borderRadius:16, padding:16, border:`1px solid ${T.brd}`, marginBottom:14 }}>
+          <p style={{ fontSize:11, fontWeight:700, color:T.w40, textTransform:'uppercase', letterSpacing:'0.1em', margin:'0 0 12px' }}>Idioma / Language</p>
+          <LanguageSelector />
+        </div>
         <div style={{ marginTop:14 }}>
           <Button label="Bloquear Wallet" onClick={lock} variant="ghost"/>
         </div>

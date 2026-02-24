@@ -1,82 +1,65 @@
 /**
- * Internationalization (i18n) Setup
- * 
- * Lightweight i18n that works without react-i18next.
- * When react-i18next is installed, this can be replaced with the standard setup.
- * 
+ * Internationalization (i18n) Setup — powered by i18next + react-i18next
+ *
  * Supports: Español (es) and English (en)
- * Default: Español
+ * Default: Español (fallback)
+ *
+ * Usage in components:
+ *   import { useTranslation } from 'react-i18next'
+ *   const { t } = useTranslation()
+ *   <p>{t('common.loading')}</p>
+ *
+ * Legacy `t()` function is re-exported for non-React code.
  */
+
+import i18n from 'i18next'
+import { initReactI18next } from 'react-i18next'
+import LanguageDetector from 'i18next-browser-languagedetector'
 
 import es from './es.json'
 import en from './en.json'
 
-type Lang = 'es' | 'en'
-type Translations = typeof es
+export type Lang = 'es' | 'en'
 
-const translations: Record<Lang, Translations> = { es, en }
+i18n
+  .use(LanguageDetector)
+  .use(initReactI18next)
+  .init({
+    resources: {
+      es: { translation: es },
+      en: { translation: en },
+    },
+    fallbackLng: 'es',
+    supportedLngs: ['es', 'en'],
+    interpolation: { escapeValue: false }, // React already escapes
+    detection: {
+      order: ['localStorage', 'navigator'],
+      lookupLocalStorage: 'ctg_lang',
+      caches: ['localStorage'],
+    },
+  })
 
-// Detect language from localStorage or browser
-function detectLanguage(): Lang {
-  const stored = localStorage.getItem('ctg_lang')
-  if (stored === 'es' || stored === 'en') return stored
+export default i18n
 
-  const browserLang = navigator.language.slice(0, 2)
-  return browserLang === 'en' ? 'en' : 'es' // Default to Spanish
-}
+// ── Convenience helpers (backwards-compatible) ─────────────
 
-let currentLang: Lang = detectLanguage()
-
-/**
- * Get current language
- */
+/** Get current language */
 export function getLang(): Lang {
-  return currentLang
+  return (i18n.language?.slice(0, 2) === 'en' ? 'en' : 'es') as Lang
 }
 
-/**
- * Set language and persist
- */
+/** Set language and persist */
 export function setLang(lang: Lang) {
-  currentLang = lang
-  localStorage.setItem('ctg_lang', lang)
+  i18n.changeLanguage(lang)
 }
 
-/**
- * Translate a key path like "common.loading" or "errors.network"
- */
+/** Translate a key — for non-React code. In components use useTranslation() instead. */
 export function t(key: string): string {
-  const parts = key.split('.')
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  let result: any = translations[currentLang]
-
-  for (const part of parts) {
-    if (result && typeof result === 'object' && part in result) {
-      result = result[part]
-    } else {
-      // Fallback to Spanish if key not found in current lang
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      let fallback: any = translations['es']
-      for (const p of parts) {
-        if (fallback && typeof fallback === 'object' && p in fallback) {
-          fallback = fallback[p]
-        } else {
-          return key // Key not found anywhere
-        }
-      }
-      return typeof fallback === 'string' ? fallback : key
-    }
-  }
-
-  return typeof result === 'string' ? result : key
+  return i18n.t(key)
 }
 
-/**
- * Available languages
- */
-export const LANGUAGES: { code: Lang; label: string }[] = [
-  { code: 'es', label: 'Español' },
-  { code: 'en', label: 'English' },
+/** Available languages */
+export const LANGUAGES: { code: Lang; label: string; flag: string }[] = [
+  { code: 'es', label: 'Español', flag: '🇪🇸' },
+  { code: 'en', label: 'English', flag: '🇺🇸' },
 ]
-
-export type { Lang }

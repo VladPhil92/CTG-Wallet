@@ -8,7 +8,7 @@ import { useEffect, useCallback } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useWalletStore } from '@/store/walletStore'
 import { fetchPrices, fetchPriceHistory } from '@/services/priceService'
-import { fetchAllBalances, waitForTransaction } from '@/services/blockchainService'
+import { fetchAllBalances, waitForTransaction, sendToken } from '@/services/blockchainService'
 import { fetchFiatRates, calculateOffRampQuote, fetchBankAccounts } from '@/services/offRampService'
 import { getSwapQuote } from '@/services/swapService'
 import { verifyPin, startAutoLock, hasPin } from '@/services/securityService'
@@ -167,7 +167,6 @@ export function useSendTransaction() {
     mutationFn: async ({
       symbol, to, amount, signer
     }: { symbol: AssetSymbol; to: string; amount: string; signer: import('ethers').Signer }) => {
-      const { sendToken } = await import('@/services/blockchainService')
       const hash = await sendToken(signer, symbol, to, amount)
       return hash
     },
@@ -254,6 +253,130 @@ export function useTotalValue() {
   }, [])
 
   return { totalFiat, totalUSD, currency, fiatRates, fmt }
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//                CTG ECOSYSTEM HOOKS
+// ═══════════════════════════════════════════════════════════════════
+
+import {
+  getMemberProfile,
+  getUserStakingInfo,
+  getTotalPendingRewards,
+  getUserTravelBenefits,
+  getAllActivePools,
+  getAllTierConfigs,
+  getStakingGlobalStats,
+  getUserBookings,
+  getEcosystemOverview,
+  getTokenVersion,
+  isTokenPaused,
+} from '@/services/ctgEcosystemService'
+
+// ── REWARDS PROFILE ────────────────────────────────────────
+export function useRewardsProfile() {
+  const user = useWalletStore(s => s.user)
+
+  return useQuery({
+    queryKey: ['ctg-rewards-profile', user?.address],
+    queryFn:  () => getMemberProfile(user!.address),
+    enabled:  !!user?.address,
+    staleTime: 60_000,      // 1 min
+    retry:     1,
+  })
+}
+
+// ── STAKING INFO ───────────────────────────────────────────
+export function useStakingInfo() {
+  const user = useWalletStore(s => s.user)
+
+  return useQuery({
+    queryKey: ['ctg-staking-info', user?.address],
+    queryFn: async () => {
+      const [info, pendingRewards, benefits] = await Promise.all([
+        getUserStakingInfo(user!.address),
+        getTotalPendingRewards(user!.address),
+        getUserTravelBenefits(user!.address),
+      ])
+      return { ...info, pendingRewards, benefits }
+    },
+    enabled:         !!user?.address,
+    staleTime:       30_000,
+    refetchInterval: 60_000, // rewards accrue over time
+    retry:           1,
+  })
+}
+
+// ── STAKING POOLS ──────────────────────────────────────────
+export function useStakingPools() {
+  return useQuery({
+    queryKey: ['ctg-staking-pools'],
+    queryFn:  getAllActivePools,
+    staleTime: 5 * 60_000,  // pools don't change often
+    retry:     1,
+  })
+}
+
+// ── STAKING GLOBAL STATS ───────────────────────────────────
+export function useStakingStats() {
+  return useQuery({
+    queryKey: ['ctg-staking-stats'],
+    queryFn:  getStakingGlobalStats,
+    staleTime: 60_000,
+    retry:     1,
+  })
+}
+
+// ── TIER CONFIGS ───────────────────────────────────────────
+export function useTierConfigs() {
+  return useQuery({
+    queryKey: ['ctg-tier-configs'],
+    queryFn:  getAllTierConfigs,
+    staleTime: 10 * 60_000, // static config, rarely changes
+    retry:     1,
+  })
+}
+
+// ── USER BOOKINGS ──────────────────────────────────────────
+export function useUserBookings() {
+  const user = useWalletStore(s => s.user)
+
+  return useQuery({
+    queryKey: ['ctg-bookings', user?.address],
+    queryFn:  () => getUserBookings(user!.address),
+    enabled:  !!user?.address,
+    staleTime: 2 * 60_000,
+    retry:     1,
+  })
+}
+
+// ── ECOSYSTEM OVERVIEW (dashboard) ─────────────────────────
+export function useEcosystemOverview() {
+  const user = useWalletStore(s => s.user)
+
+  return useQuery({
+    queryKey: ['ctg-ecosystem-overview', user?.address],
+    queryFn:  () => getEcosystemOverview(user!.address),
+    enabled:  !!user?.address,
+    staleTime: 30_000,
+    retry:     1,
+  })
+}
+
+// ── TOKEN STATUS ───────────────────────────────────────────
+export function useTokenStatus() {
+  return useQuery({
+    queryKey: ['ctg-token-status'],
+    queryFn: async () => {
+      const [version, paused] = await Promise.all([
+        getTokenVersion(),
+        isTokenPaused(),
+      ])
+      return { version, paused }
+    },
+    staleTime: 5 * 60_000,
+    retry:     1,
+  })
 }
 
 // ── POLLING ORCHESTRATOR ───────────────────────────────────

@@ -17,9 +17,12 @@ const PortfolioScreen = React.lazy(() => import('./screens/PortfolioScreen'))
 const SwapScreen      = React.lazy(() => import('./screens/SwapScreen'))
 const OffRampScreen   = React.lazy(() => import('./screens/OffRampScreen'))
 const ProfileScreen   = React.lazy(() => import('./screens/ProfileScreen'))
-const SendScreen      = React.lazy(() => import('./screens/SendScreen'))
-const ReceiveScreen   = React.lazy(() => import('./screens/ReceiveScreen'))
-const WelcomeScreen   = React.lazy(() => import('./screens/WelcomeScreen'))
+const SendScreen          = React.lazy(() => import('./screens/SendScreen'))
+const ReceiveScreen       = React.lazy(() => import('./screens/ReceiveScreen'))
+const WelcomeScreen       = React.lazy(() => import('./screens/WelcomeScreen'))
+const NotificationsScreen = React.lazy(() => import('./screens/NotificationsScreen'))
+const HistoryScreen       = React.lazy(() => import('./screens/HistoryScreen'))
+const EcosystemScreen     = React.lazy(() => import('./screens/EcosystemScreen'))
 
 // ── QUERY CLIENT ───────────────────────────────────────────
 const queryClient = new QueryClient({
@@ -52,7 +55,7 @@ const PhoneShell: React.FC<{ children: React.ReactNode }> = ({ children }) => (
 )
 
 // ── ROUTER STATE ───────────────────────────────────────────
-type ScreenId = TabId | 'send' | 'receive' | 'onboarding'
+type ScreenId = TabId | 'send' | 'receive' | 'onboarding' | 'notifications' | 'history' | 'ecosystem'
 
 // ── WALLET APP ─────────────────────────────────────────────
 const WalletApp: React.FC = () => {
@@ -139,8 +142,11 @@ const WalletApp: React.FC = () => {
             {screen === 'swap'       && <SwapScreen      {...screenProps}/>}
             {screen === 'offramp'    && <OffRampScreen   {...screenProps}/>}
             {screen === 'profile'    && <ProfileScreen   {...screenProps}/>}
-            {screen === 'send'       && <SendScreen      onBack={() => navigate('home')}/>}
-            {screen === 'receive'    && <ReceiveScreen   onBack={() => navigate('home')}/>}
+            {screen === 'send'          && <SendScreen          onBack={() => navigate('home')}/>}
+            {screen === 'receive'        && <ReceiveScreen       onBack={() => navigate('home')}/>}
+            {screen === 'notifications'  && <NotificationsScreen onBack={() => navigate('home')}/>}
+            {screen === 'history'        && <HistoryScreen       onBack={() => navigate('home')}/>}
+            {screen === 'ecosystem'      && <EcosystemScreen     onBack={() => navigate('profile')}/>}
           </React.Suspense>
         </ErrorBoundary>
       </div>
