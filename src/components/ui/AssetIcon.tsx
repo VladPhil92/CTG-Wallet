@@ -5,20 +5,46 @@ import type { AssetSymbol, Transaction, FiatCurrency } from '@/types'
 import { fmtCrypto, fmtFiat, fmtDate, txLabel, txSign } from '@/utils'
 
 // ── ASSET ICON ─────────────────────────────────────────────
+// TrustWallet CDN — logos by contract address (Polygon)
+const TW = 'https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/polygon/assets'
+const TOKEN_LOGOS: Partial<Record<AssetSymbol, string>> = {
+  CTG:  '/logo-ctg.png',
+  USDC: `${TW}/0x2791Bca1f2de4661ED88A30C99A7a9449Aa84174/logo.png`,
+  USDT: `${TW}/0xc2132D05D31c914a87C6611C10748AEb04B58e8F/logo.png`,
+  WETH: `${TW}/0x7ceB23fD6bC0adD59E62ac25578270cFf1b9f619/logo.png`,
+  WBTC: `${TW}/0x1BFD67037B42Cf73acF2047067bd4F2C47D9BfD6/logo.png`,
+  POL:  'https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/polygon/info/logo.png',
+}
+
 export const AssetIcon: React.FC<{ symbol: AssetSymbol; size?: number }> = ({ symbol, size = 36 }) => {
   const asset = ASSETS[symbol]
-  const glyphs: Partial<Record<AssetSymbol, string>> = {
-    USDC: '$', USDT: '$', POL: '⬡', WETH: 'Ξ', WBTC: '₿',
-  }
+  const logoUrl = TOKEN_LOGOS[symbol]
 
-  if (symbol === 'CTG') {
+  if (logoUrl) {
     return (
-      <div style={{ width:size, height:size, borderRadius:'50%', overflow:'hidden', flexShrink:0, border:`1.5px solid ${T.gold}30`, background:'#000' }}>
-        <img src="/logo-ctg.png" alt="CTG" style={{ width:'100%', height:'100%', objectFit:'contain' }}/>
+      <div style={{ width:size, height:size, borderRadius:'50%', overflow:'hidden', flexShrink:0, border:`1.5px solid ${asset.color}30`, background:'#000', display:'flex', alignItems:'center', justifyContent:'center' }}>
+        <img
+          src={logoUrl}
+          alt={symbol}
+          style={{ width:'100%', height:'100%', objectFit:'contain' }}
+          onError={(e) => {
+            // fallback to colored initial if CDN fails
+            const el = e.currentTarget
+            el.style.display = 'none'
+            if (el.parentElement) {
+              el.parentElement.style.background = asset.bgColor
+              el.parentElement.innerHTML = `<span style="font-size:${size*0.38}px;font-weight:700;color:${asset.color}">${symbol[0]}</span>`
+            }
+          }}
+        />
       </div>
     )
   }
 
+  // Generic fallback (no logo URL)
+  const glyphs: Partial<Record<AssetSymbol, string>> = {
+    USDC: '$', USDT: '$', POL: '⬡', WETH: 'Ξ', WBTC: '₿',
+  }
   return (
     <div style={{
       width:size, height:size, borderRadius:'50%', background:asset.bgColor,
