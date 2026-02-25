@@ -30,20 +30,17 @@ export default function WelcomeScreen({ onComplete: _onComplete }: Props) {
       {/* Logo & Branding */}
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
         {/* CTG Logo */}
-        <div style={{
-          width: 100,
-          height: 100,
-          borderRadius: '50%',
-          background: T.goldD,
-          border: `3px solid ${T.gold}`,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          marginBottom: 24,
-          boxShadow: `0 0 60px ${T.gold}30`,
-        }}>
-          <span style={{ fontSize: 40, fontWeight: 700, color: T.gold }}>CTG</span>
-        </div>
+        <img
+          src="/logo-ctg.png"
+          alt="CTG One"
+          style={{
+            width: 120,
+            height: 120,
+            objectFit: 'contain',
+            marginBottom: 24,
+            filter: `drop-shadow(0 0 24px ${T.gold}60)`,
+          }}
+        />
 
         <h1 style={{
           fontSize: 28,
