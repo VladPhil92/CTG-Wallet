@@ -28,25 +28,9 @@ export default defineConfig({
         categories: ['finance', 'crypto'],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
-        runtimeCaching: [
-          {
-            urlPattern: /^https:\/\/raw\.githubusercontent\.com\/trustwallet/,
-            handler: 'CacheFirst',
-            options: {
-              cacheName: 'token-logos',
-              expiration: { maxEntries: 20, maxAgeSeconds: 60 * 60 * 24 * 30 },
-            },
-          },
-          {
-            urlPattern: /^https:\/\/api\.coingecko\.com/,
-            handler: 'NetworkFirst',
-            options: {
-              cacheName: 'price-data',
-              expiration: { maxEntries: 10, maxAgeSeconds: 60 * 5 },
-            },
-          },
-        ],
+        maximumFileSizeToCacheInBytes: 4 * 1024 * 1024, // 4 MiB
+        globPatterns: ['**/*.{js,css,html,ico,svg,woff2}'],
+        navigateFallback: null,
       },
     }),
   ],
