@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">CTG One Wallet</string>
+    <string name="title_activity_main">CTG One Wallet</string>
+    <string name="package_name">com.ctgone.wallet</string>
+    <string name="custom_url_scheme">com.ctgone.wallet</string>
+</resources>
