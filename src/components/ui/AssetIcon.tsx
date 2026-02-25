@@ -5,8 +5,6 @@ import type { AssetSymbol, Transaction, FiatCurrency } from '@/types'
 import { fmtCrypto, fmtFiat, fmtDate, txLabel, txSign } from '@/utils'
 
 // ── ASSET ICON ─────────────────────────────────────────────
-const CTG_LOGO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAMAAABg3Am1AAAAIGNIUk0AAHomAACAhAAA+gAAAIDoAAB1MAAA6mAAADqYAAAXcJy6UTwAAAEsUExURQAAAP/uZv/dZv/dVe7MZt27Vcy7VcyqVe67Ve7MVf/MVd3MVbuZRLuZM7uIM7uIIsyZRMyqRN27RO7MRP/MRO67RMyZIt2ZIt2qIt2qM8yIIt2qRP/ud6qIIruIEbt3Ebt3IsyqM+6qM+6qIsyIEcyZM//dd6p3It27Zt3MZplmIt2ZM8yqZu7dd93Md92qVcy7Zt27M5l3Iu67MwAAAIhmIu7Md7uqRJlmEap3EapmEe7dZndEEd27d5lVAKpmAIhVAP/dRP/MZohmEYhEAJlmAKqIM8yIM4hVEcyZVXdVEWZEAFUzAHdEAEQiALuZVTMiEYhVImYzAP///5l3MzMiImYiAKp3M0QRAKqIRFUiALuZIjMRAP+7RDMAAJl3Ef//dyIAABEAAGZVIjtzCNkAAAABdFJOUwBA5thmAAAAAWJLR0QAiAUdSAAAAOd0SU1FB+oCEQ0BD2gSTl0AAAQySURBVBjTYmBgZGJmYWVj5+Dk4ubh5eMXEBQSFhEVE5eQlJKWkZWTV1BUUlZRVVPX0NTS1tHV0zcwNDI2MTUzt7C0sraxtbN3cHRydnF1c/fw9PL28fXzDwgMCg4JDQuPiIyKjomNi09ITEpOSU1Lz8jMys7JzcsvKCwqLiktK6+orKquqW2ob2hobWvv6Ozq7unt6x8YHBoeGZ2YnJ6anV9YXFpeWd3Y3Nre2T84NDwyOjY+MTk1PTM7N7+wuLS8srq2vrG5tb2zu7d/cHh0fHJ6dn5xeXV9c3t3f/AAAAAAABsA/P/GDuEAAAAASUVORK5CYII='
-
 export const AssetIcon: React.FC<{ symbol: AssetSymbol; size?: number }> = ({ symbol, size = 36 }) => {
   const asset = ASSETS[symbol]
   const glyphs: Partial<Record<AssetSymbol, string>> = {
@@ -15,8 +13,8 @@ export const AssetIcon: React.FC<{ symbol: AssetSymbol; size?: number }> = ({ sy
 
   if (symbol === 'CTG') {
     return (
-      <div style={{ width:size, height:size, borderRadius:'50%', overflow:'hidden', flexShrink:0, border:`1.5px solid ${T.gold}30` }}>
-        <img src={CTG_LOGO} alt="CTG" style={{ width:'100%', height:'100%' }}/>
+      <div style={{ width:size, height:size, borderRadius:'50%', overflow:'hidden', flexShrink:0, border:`1.5px solid ${T.gold}30`, background:'#000' }}>
+        <img src="/logo-ctg.png" alt="CTG" style={{ width:'100%', height:'100%', objectFit:'contain' }}/>
       </div>
     )
   }
