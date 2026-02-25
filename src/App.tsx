@@ -10,6 +10,7 @@ import { CSS_VARS, T } from '@/components/ui/tokens'
 import { PinScreen } from '@/components/ui/PinScreen'
 import { NavBar, type TabId } from '@/components/ui/AssetIcon'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
+import { InstallBanner } from '@/components/ui/InstallBanner'
 
 // ── LAZY SCREENS ───────────────────────────────────────────
 const HomeScreen      = React.lazy(() => import('./screens/HomeScreen'))
@@ -130,6 +131,7 @@ const WalletApp: React.FC = () => {
 
   return (
     <>
+      <InstallBanner />
       <div style={{ flex:1, overflowY:'auto', overflowX:'hidden' }}>
         <ErrorBoundary context={screen}>
           <React.Suspense fallback={
