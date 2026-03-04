@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- CTG One Wallet — Splash Screen (fondo oscuro + logo centrado) -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Fondo oscuro CTG One #0D1B2A -->
+    <item>
+        <color android:color="#0D1B2A"/>
+    </item>
+    <!-- Logo CTG centrado (usa el ic_launcher ya actualizado) -->
+    <item
+        android:gravity="center"
+        android:width="180dp"
+        android:height="180dp">
+        <bitmap
+            android:src="@mipmap/ic_launcher"
+            android:gravity="center"/>
+    </item>
+</layer-list>
