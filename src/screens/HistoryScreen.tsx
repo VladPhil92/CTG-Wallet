@@ -1,6 +1,6 @@
 /**
  * History Screen
- * Full transaction history with filter by type and expandable detail.
+ * Full transaction history with grouping by date, subtotals, and CSV export.
  */
 
 import { useState } from 'react'
@@ -8,10 +8,38 @@ import { useWalletStore } from '@/store/walletStore'
 import { ScreenHeader } from '@/components/ui/primitives'
 import { T, fs } from '@/components/ui/tokens'
 import { ASSETS } from '@/constants'
-import { fmtCrypto, fmtUSD, shortenAddress } from '@/utils'
-import { formatDistanceToNow } from 'date-fns'
+import { fmtCrypto, fmtUSD, fmtDateGroup, shortenAddress, groupBy, txLabel } from '@/utils'
+import { formatDistanceToNow, format } from 'date-fns'
 import { es } from 'date-fns/locale'
-import type { Transaction } from '@/types'
+import type { Transaction, FiatCurrency } from '@/types'
+import toast from 'react-hot-toast'
+
+// ── CSV EXPORT ────────────────────────────────────────────
+function exportCSV(transactions: Transaction[], currency: FiatCurrency, rate: number) {
+  if (transactions.length === 0) { toast.error('Sin transacciones para exportar'); return }
+  const header = `Fecha,Tipo,Activo,Cantidad,USD,${currency},Hash,Estado`
+  const rows = transactions.map(tx => [
+    `"${format(new Date(tx.timestamp), 'yyyy-MM-dd HH:mm')}",`,
+    `"${txLabel(tx.type)}",`,
+    `"${tx.asset}",`,
+    `"${tx.amount}",`,
+    `"${(tx.amountUSD ?? 0).toFixed(2)}",`,
+    `"${((tx.amountUSD ?? 0) * rate).toFixed(2)}",`,
+    `"${tx.hash ?? ''}",`,
+    `"${tx.status}"`,
+  ].join(''))
+  const csv  = [header, ...rows].join('\n')
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
+  const url  = URL.createObjectURL(blob)
+  const a    = document.createElement('a')
+  a.href     = url
+  a.download = `ctg-wallet-historial-${format(new Date(), 'yyyyMMdd')}.csv`
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
+  URL.revokeObjectURL(url)
+  toast.success('CSV descargado')
+}
 
 interface Props { onBack: () => void }
 
@@ -105,6 +133,7 @@ export default function HistoryScreen({ onBack }: Props) {
   const [search,   setSearch]   = useState('')
 
   const rate = fiatRates[currency]?.rate ?? 1
+  const curSymbol = { COP: '$', USD: '$', EUR: '€', MXN: '$' }[currency] ?? '$'
 
   const filtered = transactions
     .filter(tx => filter === 'all' || tx.type === filter)
@@ -120,9 +149,38 @@ export default function HistoryScreen({ onBack }: Props) {
       )
     })
 
+  // Group by date label
+  const grouped = groupBy(filtered, tx => fmtDateGroup(tx.timestamp))
+  const groupOrder = ['Hoy', 'Ayer', 'Esta semana', 'Este mes']
+  const dateKeys = [
+    ...groupOrder.filter(k => k in grouped),
+    ...Object.keys(grouped).filter(k => !groupOrder.includes(k)),
+  ]
+
   return (
     <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
-      <ScreenHeader title="Historial" onBack={onBack} />
+      <ScreenHeader
+        title="Historial"
+        onBack={onBack}
+        right={
+          <div style={{ display: 'flex', gap: 6 }}>
+            <button
+              onClick={() => exportCSV(filtered, currency, rate)}
+              style={{ background: T.w04, border: `1px solid ${T.brd}`, borderRadius: 20, padding: '4px 10px', cursor: 'pointer', fontSize: fs.xs, fontWeight: 700, color: T.w40 }}
+              title="Exportar CSV"
+            >
+              CSV
+            </button>
+            <button
+              onClick={() => window.print()}
+              style={{ background: T.w04, border: `1px solid ${T.brd}`, borderRadius: 20, padding: '4px 10px', cursor: 'pointer', fontSize: fs.xs, fontWeight: 700, color: T.w40 }}
+              title="Imprimir / guardar PDF"
+            >
+              🖨️
+            </button>
+          </div>
+        }
+      />
 
       {/* Search input */}
       <div style={{ padding: '10px 20px 0', position: 'relative' }}>
@@ -179,7 +237,7 @@ export default function HistoryScreen({ onBack }: Props) {
         {filtered.length} transacci{filtered.length === 1 ? 'ón' : 'ones'}
       </p>
 
-      {/* List */}
+      {/* List grouped by date */}
       <div style={{ flex: 1, overflowY: 'auto', padding: '0 20px 20px' }}>
         {filtered.length === 0 ? (
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: 260, gap: 12 }}>
@@ -190,61 +248,66 @@ export default function HistoryScreen({ onBack }: Props) {
             </p>
           </div>
         ) : (
-          filtered.map((tx) => {
-            const meta      = TX_META[tx.type] ?? TX_META.send
-            const asset     = ASSETS[tx.asset]
-            const isExpanded = expanded === tx.id
-            const timeAgo   = formatDistanceToNow(new Date(tx.timestamp), { addSuffix: true, locale: es })
-            const localVal  = (tx.amountUSD ?? 0) * rate
-            const curSymbol = { COP: '$', USD: '$', EUR: '€', MXN: '$' }[currency] ?? '$'
+          dateKeys.map(dateKey => {
+            const group    = grouped[dateKey] ?? []
+            const dayUSD   = group.reduce((sum, tx) => sum + (tx.amountUSD ?? 0), 0)
+            const dayLocal = dayUSD * rate
 
             return (
-              <div
-                key={tx.id}
-                onClick={() => setExpanded(isExpanded ? null : (tx.id ?? null))}
-                style={{
-                  padding: '14px 0',
-                  borderBottom: `1px solid ${T.w04}`,
-                  cursor: 'pointer',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                  {/* Icon */}
-                  <div style={{
-                    width: 38, height: 38, borderRadius: '50%', flexShrink: 0,
-                    background: `${meta.color}15`, border: `1px solid ${meta.color}30`,
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    fontSize: 16, color: meta.color, fontWeight: 700,
-                  }}>
-                    {meta.icon}
-                  </div>
-
-                  {/* Info */}
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 3 }}>
-                      <span style={{ fontSize: fs.sm, fontWeight: 600, color: T.w }}>{meta.label}</span>
-                      <span style={{ fontSize: fs.sm, fontWeight: 600, color: meta.color }}>
-                        {tx.type === 'receive' ? '+' : '-'}{fmtCrypto(tx.amount, asset?.decimals ?? 18)} {tx.asset}
-                      </span>
-                    </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <span style={{ fontSize: fs.xs, color: T.w40 }}>{timeAgo}</span>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                        <span style={{ fontSize: fs.xs, color: T.w40 }}>{curSymbol}{Math.round(localVal).toLocaleString()}</span>
-                        <StatusBadge status={tx.status} />
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Chevron */}
-                  <svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke={T.w25} strokeWidth={2}
-                    strokeLinecap="round" strokeLinejoin="round"
-                    style={{ transform: isExpanded ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s', flexShrink: 0 }}>
-                    <path d="M6 9l6 6 6-6"/>
-                  </svg>
+              <div key={dateKey}>
+                {/* Date header + subtotal */}
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 0 6px', borderBottom: `1px solid ${T.brd}`, marginBottom: 2 }}>
+                  <span style={{ fontSize: fs.xs, fontWeight: 700, color: T.w40, textTransform: 'uppercase', letterSpacing: '0.1em' }}>{dateKey}</span>
+                  <span style={{ fontSize: fs.xs, color: T.w25 }}>{curSymbol}{Math.round(dayLocal).toLocaleString()} {currency}</span>
                 </div>
 
-                {isExpanded && <TxDetail tx={tx} />}
+                {group.map((tx) => {
+                  const meta       = TX_META[tx.type] ?? TX_META.send
+                  const asset      = ASSETS[tx.asset]
+                  const isExpanded = expanded === tx.id
+                  const timeAgo    = formatDistanceToNow(new Date(tx.timestamp), { addSuffix: true, locale: es })
+                  const localVal   = (tx.amountUSD ?? 0) * rate
+
+                  return (
+                    <div
+                      key={tx.id}
+                      onClick={() => setExpanded(isExpanded ? null : (tx.id ?? null))}
+                      style={{ padding: '13px 0', borderBottom: `1px solid ${T.w04}`, cursor: 'pointer' }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                        <div style={{
+                          width: 38, height: 38, borderRadius: '50%', flexShrink: 0,
+                          background: `${meta.color}15`, border: `1px solid ${meta.color}30`,
+                          display: 'flex', alignItems: 'center', justifyContent: 'center',
+                          fontSize: 16, color: meta.color, fontWeight: 700,
+                        }}>
+                          {meta.icon}
+                        </div>
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 3 }}>
+                            <span style={{ fontSize: fs.sm, fontWeight: 600, color: T.w }}>{meta.label}</span>
+                            <span style={{ fontSize: fs.sm, fontWeight: 600, color: meta.color }}>
+                              {tx.type === 'receive' ? '+' : '-'}{fmtCrypto(tx.amount, asset?.decimals ?? 18)} {tx.asset}
+                            </span>
+                          </div>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <span style={{ fontSize: fs.xs, color: T.w40 }}>{timeAgo}</span>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                              <span style={{ fontSize: fs.xs, color: T.w40 }}>{curSymbol}{Math.round(localVal).toLocaleString()}</span>
+                              <StatusBadge status={tx.status} />
+                            </div>
+                          </div>
+                        </div>
+                        <svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke={T.w25} strokeWidth={2}
+                          strokeLinecap="round" strokeLinejoin="round"
+                          style={{ transform: isExpanded ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s', flexShrink: 0 }}>
+                          <path d="M6 9l6 6 6-6"/>
+                        </svg>
+                      </div>
+                      {isExpanded && <TxDetail tx={tx} />}
+                    </div>
+                  )
+                })}
               </div>
             )
           })

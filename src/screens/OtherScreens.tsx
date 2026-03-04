@@ -3,7 +3,7 @@ import { useState } from 'react'
 import QRCode from 'qrcode.react'
 import { useWalletStore } from '@/store/walletStore'
 import { AssetIcon } from '@/components/ui/AssetIcon'
-import { Button, SectionHeader, ScreenHeader, Divider, Badge } from '@/components/ui/primitives'
+import { Button, SectionHeader, ScreenHeader, Badge } from '@/components/ui/primitives'
 import { T, br, fs } from '@/components/ui/tokens'
 import { ASSETS, ASSET_SYMBOLS, FIAT_CURRENCIES } from '@/constants'
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts'
@@ -12,48 +12,174 @@ import type { AssetSymbol } from '@/types'
 import toast from 'react-hot-toast'
 import { LanguageSelector } from '@/components/LanguageSelector'
 
-// ── RECEIVE ────────────────────────────────────────────────
+// ── RECEIVE ──────────────────────────────────────────────────
 export const ReceiveScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
-  const user     = useWalletStore(s => s.user)
-  const [copied, setCopied] = useState(false)
-  const addr = user?.address ?? '0x742d35Cc6634C0532925a3b8D4C9E5d4b2C1a8F1'
+  const user        = useWalletStore(s => s.user)
+  const activeChain = useWalletStore(s => s.activeChain)
+  const btcAddress  = useWalletStore(s => s.btcAddress)
 
-  const copy = () => {
-    navigator.clipboard.writeText(addr)
+  const [tab,      setTab]      = useState<'address' | 'request'>('address')
+  const [amount,   setAmount]   = useState('')
+  const [currency, setCurrency] = useState<'USD' | 'COP' | 'EUR' | 'MXN'>('USD')
+  const [copied,   setCopied]   = useState(false)
+
+  const isBtc = activeChain === 'bitcoin'
+  const evmAddr = user?.address ?? '0x742d35Cc6634C0532925a3b8D4C9E5d4b2C1a8F1'
+  const displayAddr = isBtc ? (btcAddress ?? '') : evmAddr
+
+  // Build QR data
+  const qrValue = (() => {
+    if (tab === 'address') {
+      return isBtc ? `bitcoin:${displayAddr}` : displayAddr
+    }
+    // Payment request
+    if (isBtc && btcAddress) {
+      return amount
+        ? `bitcoin:${btcAddress}?amount=${parseFloat(amount) / 100000}`  // USD → rough BTC
+        : `bitcoin:${btcAddress}`
+    }
+    const base = `ctgpay:${evmAddr}`
+    const params: string[] = []
+    if (amount)   params.push(`amount=${encodeURIComponent(amount)}`)
+    if (currency) params.push(`currency=${currency}`)
+    params.push(`chain=${activeChain}`)
+    return params.length ? `${base}?${params.join('&')}` : base
+  })()
+
+  const shareOrCopy = async () => {
+    const text = tab === 'request' && amount
+      ? `Págame ${amount} ${currency} con CTG Wallet:\n${qrValue}`
+      : `Mi dirección CTG Wallet (${isBtc ? 'Bitcoin' : activeChain}): ${displayAddr}`
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: 'CTG Wallet — Solicitud de pago', text })
+      } else {
+        await navigator.clipboard.writeText(text)
+        setCopied(true)
+        toast.success('Enlace copiado')
+        setTimeout(() => setCopied(false), 2000)
+      }
+    } catch { /* user cancelled */ }
+  }
+
+  const copyAddr = () => {
+    navigator.clipboard.writeText(displayAddr)
     setCopied(true)
     toast.success('Dirección copiada')
     setTimeout(() => setCopied(false), 2000)
   }
 
+  // Chain color
+  const CHAIN_COLORS: Record<string, string> = {
+    polygon: '#8247E5', ethereum: '#627EEA', bnb: '#F0B90B', bitcoin: '#F7931A'
+  }
+  const chainColor = CHAIN_COLORS[activeChain] ?? '#8247E5'
+  const chainName  = { polygon:'Polygon', ethereum:'Ethereum', bnb:'BNB Chain', bitcoin:'Bitcoin' }[activeChain]
+
   return (
     <div style={{ flex:1, display:'flex', flexDirection:'column' }}>
       <ScreenHeader title="Recibir" onBack={onBack}/>
-      <div style={{ flex:1, padding:'16px 20px', display:'flex', flexDirection:'column', alignItems:'center' }}>
-        <p style={{ fontSize: fs.sm, color:T.w40, margin:'0 0 20px', textAlign:'center' }}>Comparte tu dirección Polygon para recibir tokens</p>
-        <div style={{ width:200, height:200, background:'white', borderRadius:br.lg, border:`1px solid ${T.brd}`, display:'flex', alignItems:'center', justifyContent:'center', marginBottom:20, padding:10 }}>
-          <QRCode value={addr} size={180} bgColor="#ffffff" fgColor="#0D1B2A" level="M" />
+      <div style={{ flex:1, padding:'12px 20px 24px', display:'flex', flexDirection:'column', alignItems:'center', overflowY:'auto' }}>
+
+        {/* Tab toggle */}
+        <div style={{ display:'flex', gap:4, background:T.bg3, borderRadius:12, padding:4, border:`1px solid ${T.brd}`, marginBottom:18, width:'100%' }}>
+          {(['address','request'] as const).map(t => (
+            <button key={t} onClick={() => setTab(t)} style={{
+              flex:1, padding:'8px 0', borderRadius:10, border:'none', cursor:'pointer',
+              background: tab===t ? `${chainColor}20` : 'transparent',
+              color: tab===t ? chainColor : T.w40,
+              fontSize:fs.xs, fontWeight: tab===t ? 700 : 400, fontFamily:'inherit',
+              borderColor: tab===t ? `${chainColor}40` : 'transparent',
+              borderWidth: tab===t ? 1 : 0, borderStyle:'solid',
+            }}>
+              {t === 'address' ? 'Mi dirección' : '💰 Solicitar cobro'}
+            </button>
+          ))}
         </div>
-        <div style={{ background:T.bg3, borderRadius:12, padding:'12px 16px', border:`1px solid ${T.brd}`, width:'100%', marginBottom:14 }}>
-          <p style={{ fontSize:9, color:T.w25, margin:'0 0 4px', textTransform:'uppercase', letterSpacing:'0.1em' }}>Tu dirección Polygon (ERC-20)</p>
-          <p style={{ fontSize:11, color:T.w60, margin:0, fontFamily:'monospace', wordBreak:'break-all' as const }}>{addr}</p>
+
+        {/* Chain badge */}
+        <div style={{ display:'flex', alignItems:'center', gap:6, marginBottom:14 }}>
+          <div style={{ width:8, height:8, borderRadius:'50%', background:chainColor, boxShadow:`0 0 6px ${chainColor}` }}/>
+          <span style={{ fontSize:fs.xs, color:chainColor, fontWeight:600 }}>{chainName}</span>
         </div>
-        <Button label={copied ? '¡Copiado!' : 'Copiar dirección'} onClick={copy} variant={copied ? 'success' : 'gold'}/>
-        <Divider margin="16px 0"/>
+
+        {/* BTC no address warning */}
+        {isBtc && !btcAddress && (
+          <div style={{ background:`${T.amber}15`, borderRadius:12, padding:'12px 14px', border:`1px solid ${T.amber}30`, width:'100%', marginBottom:16 }}>
+            <p style={{ fontSize:fs.xs, color:T.amber, margin:0, textAlign:'center' }}>
+              ⚠ Agrega tu dirección Bitcoin en Inicio para ver el QR
+            </p>
+          </div>
+        )}
+
+        {/* Payment request fields */}
+        {tab === 'request' && (
+          <div style={{ width:'100%', marginBottom:14, display:'flex', flexDirection:'column', gap:8 }}>
+            <label style={{ fontSize:fs.xs, fontWeight:700, color:T.w40, textTransform:'uppercase', letterSpacing:'0.1em' }}>Monto a cobrar</label>
+            <div style={{ display:'flex', gap:8 }}>
+              <input
+                value={amount}
+                onChange={e => setAmount(e.target.value.replace(/[^0-9.]/g,''))}
+                placeholder="0.00"
+                style={{ flex:1, padding:'12px 14px', background:T.bg3, border:`1px solid ${T.brd}`, borderRadius:br.md, color:T.w, fontSize:18, fontWeight:300, outline:'none', fontFamily:'inherit' }}
+              />
+              <select
+                value={currency}
+                onChange={e => setCurrency(e.target.value as typeof currency)}
+                style={{ padding:'12px 10px', background:T.bg3, border:`1px solid ${T.brd}`, borderRadius:br.md, color:T.gold, fontSize:fs.sm, fontWeight:700, outline:'none', fontFamily:'inherit', cursor:'pointer' }}
+              >
+                <option value="USD">USD</option>
+                <option value="COP">COP</option>
+                <option value="EUR">EUR</option>
+                <option value="MXN">MXN</option>
+              </select>
+            </div>
+          </div>
+        )}
+
+        {/* QR code */}
+        {(!isBtc || btcAddress) && (
+          <div style={{ width:190, height:190, background:'white', borderRadius:br.lg, border:`2px solid ${chainColor}40`, display:'flex', alignItems:'center', justifyContent:'center', marginBottom:18, padding:10 }}>
+            <QRCode value={qrValue || evmAddr} size={168} bgColor="#ffffff" fgColor="#0D1B2A" level="M" />
+          </div>
+        )}
+
+        {/* Address display */}
+        {displayAddr && (
+          <div style={{ background:T.bg3, borderRadius:12, padding:'12px 16px', border:`1px solid ${T.brd}`, width:'100%', marginBottom:12 }}>
+            <p style={{ fontSize:9, color:T.w25, margin:'0 0 4px', textTransform:'uppercase', letterSpacing:'0.1em' }}>
+              {isBtc ? 'Dirección Bitcoin' : `Tu dirección ${chainName} (EVM)`}
+            </p>
+            <p style={{ fontSize:10, color:T.w60, margin:0, fontFamily:'monospace', wordBreak:'break-all' as const }}>{displayAddr}</p>
+          </div>
+        )}
+
+        {/* Action buttons */}
+        <div style={{ display:'flex', gap:8, width:'100%', marginBottom:14 }}>
+          {displayAddr && (
+            <Button
+              label={copied ? '¡Copiado!' : 'Copiar'}
+              onClick={copyAddr}
+              variant={copied ? 'success' : 'ghost'}
+              style={{ flex:1 }}
+            />
+          )}
+          <Button
+            label={typeof navigator.share === 'function' ? 'Compartir' : (copied ? '¡Copiado!' : 'Copiar enlace')}
+            onClick={shareOrCopy}
+            variant="gold"
+            style={{ flex:1 }}
+          />
+        </div>
+
+        {/* Warning */}
         <div style={{ background:`${T.amber}10`, borderRadius:12, padding:'10px 14px', border:`1px solid ${T.amber}25`, width:'100%' }}>
           <p style={{ fontSize: fs.xs, color:T.amber, margin:0, lineHeight:1.5 }}>
-            ⚠ Solo envía tokens de la red <strong>Polygon</strong> a esta dirección. Enviar desde otras redes puede resultar en pérdida permanente de fondos.
+            {isBtc
+              ? '⚠ Esta es una dirección de solo lectura. Solo comparte para recibir BTC.'
+              : <>⚠ Solo envía tokens de la red <strong>{chainName}</strong> a esta dirección.</>
+            }
           </p>
-        </div>
-        <div style={{ marginTop:16, width:'100%' }}>
-          <SectionHeader title="Activos compatibles"/>
-          <div style={{ display:'flex', gap:8, flexWrap:'wrap' as const }}>
-            {ASSET_SYMBOLS.map(sym => (
-              <div key={sym} style={{ display:'flex', alignItems:'center', gap:6, padding:'6px 12px', background:T.bg3, borderRadius:20, border:`1px solid ${T.brd}` }}>
-                <AssetIcon symbol={sym} size={16}/>
-                <span style={{ fontSize:10, fontWeight:600, color:T.w60 }}>{sym}</span>
-              </div>
-            ))}
-          </div>
         </div>
       </div>
     </div>
@@ -201,7 +327,7 @@ export const ProfileScreen: React.FC<{ onNavigate: (s:string)=>void }> = ({ onNa
           { label:'Ecosistema CTG One',  sub:'Staking · Rewards · Bookings',       icon:'M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5', screen:'ecosystem' },
           { label:'Seguridad y PIN',      sub:'Biométrico · PIN · Auto-bloqueo',   icon:'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z', screen:'security' },
           { label:'Alertas de precio',    sub:'Notifica cuando sube o baja',        icon:'M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9', screen:'alerts' },
-          { label:'Cuentas bancarias',    sub:'Gestionar cuentas para retiro',      icon:'M3 21h18M3 10h18m-9-7-9 7h18z', screen:'' },
+          { label:'Cuentas bancarias',    sub:'Gestionar cuentas para retiro',      icon:'M3 21h18M3 10h18m-9-7-9 7h18z', screen:'fiataccounts' },
           { label:'Notificaciones',       sub:'Historial · Confirmaciones',          icon:'M15 17h5l-1.405-1.405A2.032 2.032 0 0 1 18 14.158V11a6.002 6.002 0 0 0-4-5.659V5a2 2 0 1 0-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0a3 3 0 1 1-6 0', screen:'notifications' },
           { label:'Red y configuración',  sub:'Polygon · Testnet · Gas',            icon:'M12 12m-10 0a10 10 0 1 0 20 0a10 10 0 1 0 -20 0', screen:'' },
         ].map((item,i) => (

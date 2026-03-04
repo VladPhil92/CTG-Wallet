@@ -19,6 +19,22 @@ const P2P_DIRECTORY: Record<string, { address: string; name: string; avatar?: st
   'maria@ctgone.com':{ address: '0x617F2E2fD72FD9D5503197092AC168c91465E7f2', name: 'María L.' },
 }
 
+// ── RECENT CONTACTS ──────────────────────────────────────────
+const CONTACTS_KEY = 'ctg_contacts'
+const MAX_CONTACTS = 5
+
+interface RecentContact { query: string; name: string; address: string; lastUsed: number }
+
+function loadContacts(): RecentContact[] {
+  try { return JSON.parse(localStorage.getItem(CONTACTS_KEY) ?? '[]') } catch { return [] }
+}
+
+function saveContact(contact: RecentContact) {
+  const existing = loadContacts().filter(c => c.query !== contact.query)
+  const updated  = [{ ...contact, lastUsed: Date.now() }, ...existing].slice(0, MAX_CONTACTS)
+  localStorage.setItem(CONTACTS_KEY, JSON.stringify(updated))
+}
+
 export const SendScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
   const balances    = useWalletStore(s => s.balances)
   const prices      = useWalletStore(s => s.prices)
@@ -35,6 +51,7 @@ export const SendScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
   const [amount,      setAmount]      = useState('')
   const [showPin,     setShowPin]     = useState(false)
   const [done,        setDone]        = useState(false)
+  const [contacts,    setContacts]    = useState<RecentContact[]>(() => loadContacts())
 
   const resolvedTo = tab === 'p2p' ? (p2pResult?.address ?? '') : to
 
@@ -62,6 +79,11 @@ export const SendScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     const newBal = Math.max(0, maxBal - numAmt)
     setBalances({ ...balances, [asset]: { ...balances[asset], balance: String(newBal), balanceUSD: newBal * priceP } })
     addTx({ id: generateTxId(), type:'send', status:'confirmed', hash:'0x'+Math.random().toString(16).slice(2,18), asset, amount, amountUSD: numAmt*priceP, to: resolvedTo, fee:'0.001', feeUSD:0, timestamp:Date.now() })
+    // Save P2P contact if used
+    if (tab === 'p2p' && p2pResult && p2pQuery.trim()) {
+      saveContact({ query: p2pQuery.trim(), name: p2pResult.name, address: p2pResult.address, lastUsed: Date.now() })
+      setContacts(loadContacts())
+    }
     toast.success('Transacción enviada'); setDone(true); return true
   }
 
@@ -141,6 +163,35 @@ export const SendScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
         {/* P2P tab */}
         {tab === 'p2p' && (
           <div style={{ marginBottom:14 }}>
+            {/* Recent contacts chips */}
+            {contacts.length > 0 && (
+              <div style={{ marginBottom:10 }}>
+                <p style={{ fontSize:fs.xs, color:T.w25, margin:'0 0 6px', fontWeight:700, textTransform:'uppercase', letterSpacing:'0.1em' }}>Recientes</p>
+                <div style={{ display:'flex', gap:6, flexWrap:'wrap' as const }}>
+                  {contacts.map(c => (
+                    <button
+                      key={c.query}
+                      onClick={() => {
+                        setP2pQuery(c.query)
+                        setP2pResult({ address: c.address, name: c.name })
+                      }}
+                      style={{
+                        display:'flex', alignItems:'center', gap:5,
+                        padding:'5px 10px',
+                        background: p2pQuery===c.query ? T.goldD : T.bg3,
+                        border:`1px solid ${p2pQuery===c.query ? T.gold : T.brd}`,
+                        borderRadius:20, cursor:'pointer', fontFamily:'inherit',
+                      }}
+                    >
+                      <div style={{ width:18, height:18, borderRadius:'50%', background:T.goldD, border:`1px solid ${T.brd}`, display:'flex', alignItems:'center', justifyContent:'center', fontSize:9, fontWeight:700, color:T.gold }}>
+                        {c.name[0]}
+                      </div>
+                      <span style={{ fontSize:fs.xs, fontWeight:600, color: p2pQuery===c.query ? T.gold : T.w60 }}>{c.name}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
             <label style={{ fontSize:fs.xs, fontWeight:700, color:T.w40, textTransform:'uppercase', letterSpacing:'0.1em', display:'block', marginBottom:6 }}>Teléfono o Email</label>
             <div style={{ display:'flex', gap:8 }}>
               <input

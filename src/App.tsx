@@ -28,6 +28,7 @@ const OnboardingScreen    = React.lazy(() => import('./screens/OnboardingScreen'
 const BuyScreen           = React.lazy(() => import('./screens/BuyScreen'))
 const SecurityScreen      = React.lazy(() => import('./screens/SecurityScreen'))
 const PriceAlertsScreen   = React.lazy(() => import('./screens/PriceAlertsScreen'))
+const FiatAccountsScreen  = React.lazy(() => import('./screens/FiatAccountsScreen'))
 
 // ── QUERY CLIENT ───────────────────────────────────────────
 const queryClient = new QueryClient({
@@ -60,7 +61,7 @@ const PhoneShell: React.FC<{ children: React.ReactNode }> = ({ children }) => (
 )
 
 // ── ROUTER STATE ───────────────────────────────────────────
-type ScreenId = TabId | 'send' | 'receive' | 'onboarding' | 'notifications' | 'history' | 'ecosystem' | 'buy' | 'security' | 'alerts'
+type ScreenId = TabId | 'send' | 'receive' | 'onboarding' | 'notifications' | 'history' | 'ecosystem' | 'buy' | 'security' | 'alerts' | 'fiataccounts'
 
 // ── WALLET APP ─────────────────────────────────────────────
 const WalletApp: React.FC = () => {
@@ -194,6 +195,7 @@ const WalletApp: React.FC = () => {
             {screen === 'buy'             && <BuyScreen           onBack={() => navigate('home')}/>}
             {screen === 'security'        && <SecurityScreen      onBack={() => navigate('profile')}/>}
             {screen === 'alerts'          && <PriceAlertsScreen   onBack={() => navigate('profile')}/>}
+            {screen === 'fiataccounts'    && <FiatAccountsScreen  onBack={() => navigate('profile')} onNavigate={navigate as (s: string) => void}/>}
           </React.Suspense>
         </ErrorBoundary>
       </div>
