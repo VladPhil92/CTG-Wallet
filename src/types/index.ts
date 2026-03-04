@@ -4,7 +4,10 @@
 // ============================================================
 
 // ── ASSETS ────────────────────────────────────────────────
-export type AssetSymbol = 'CTG' | 'USDC' | 'USDT' | 'POL' | 'WETH' | 'WBTC'
+/** Phase 3: supported blockchain networks */
+export type ChainId = 'polygon' | 'ethereum' | 'bnb' | 'bitcoin'
+
+export type AssetSymbol = 'CTG' | 'USDC' | 'USDT' | 'POL' | 'WETH' | 'WBTC' | 'ETH' | 'BNB' | 'BTC'
 
 export interface Asset {
   symbol:       AssetSymbol
@@ -12,12 +15,24 @@ export interface Asset {
   color:        string
   bgColor:      string
   decimals:     number
-  network:      'Polygon'
-  contractAddress: string   // ERC-20 contract address on Polygon
-  coingeckoId:  string      // for price feeds
+  network:      'Polygon' | 'Ethereum' | 'BNB Chain' | 'Bitcoin'
+  chainId:      ChainId        // Phase 3: which chain this asset lives on
+  contractAddress: string      // ERC-20 address ('0x0' for native coins, '' for Bitcoin)
+  coingeckoId:  string         // for price feeds
   isStable:     boolean
-  phase:        1 | 2       // 1 = launch, 2 = phase 2
-  priceUSD?:    number      // optional static price for fallback
+  phase:        1 | 2          // 1 = launch, 2 = phase 2
+  priceUSD?:    number         // optional static price for fallback
+}
+
+/** Phase 3: chain metadata for NetworkSelector UI */
+export interface ChainConfig {
+  name:         string
+  color:        string
+  icon:         string
+  rpcUrl?:      string
+  explorerUrl:  string
+  nativeSymbol: AssetSymbol
+  chainIdNum?:  number
 }
 
 export interface AssetBalance {

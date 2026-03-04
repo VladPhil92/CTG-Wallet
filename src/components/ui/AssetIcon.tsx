@@ -4,16 +4,23 @@ import { ASSETS } from '@/constants'
 import type { AssetSymbol, Transaction, FiatCurrency } from '@/types'
 import { fmtCrypto, fmtFiat, fmtDate, txLabel, txSign } from '@/utils'
 
-// ── ASSET ICON ─────────────────────────────────────────────
-// TrustWallet CDN — logos by contract address (Polygon)
-const TW = 'https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/polygon/assets'
+// ── ASSET ICON ───────────────────────────────────────────────────
+// TrustWallet CDN — logos by contract address or chain info
+const TW_POL = 'https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/polygon/assets'
+const TW_ETH = 'https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/ethereum'
+const TW_BNB = 'https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/smartchain'
+const TW_BTC = 'https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/bitcoin'
 const TOKEN_LOGOS: Partial<Record<AssetSymbol, string>> = {
   CTG:  '/logo-ctg.png',
-  USDC: `${TW}/0x2791Bca1f2de4661ED88A30C99A7a9449Aa84174/logo.png`,
-  USDT: `${TW}/0xc2132D05D31c914a87C6611C10748AEb04B58e8F/logo.png`,
-  WETH: `${TW}/0x7ceB23fD6bC0adD59E62ac25578270cFf1b9f619/logo.png`,
-  WBTC: `${TW}/0x1BFD67037B42Cf73acF2047067bd4F2C47D9BfD6/logo.png`,
+  USDC: `${TW_POL}/0x2791Bca1f2de4661ED88A30C99A7a9449Aa84174/logo.png`,
+  USDT: `${TW_POL}/0xc2132D05D31c914a87C6611C10748AEb04B58e8F/logo.png`,
+  WETH: `${TW_POL}/0x7ceB23fD6bC0adD59E62ac25578270cFf1b9f619/logo.png`,
+  WBTC: `${TW_POL}/0x1BFD67037B42Cf73acF2047067bd4F2C47D9BfD6/logo.png`,
   POL:  'https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/polygon/info/logo.png',
+  // Phase 3: native chain assets
+  ETH:  `${TW_ETH}/info/logo.png`,
+  BNB:  `${TW_BNB}/info/logo.png`,
+  BTC:  `${TW_BTC}/info/logo.png`,
 }
 
 export const AssetIcon: React.FC<{ symbol: AssetSymbol; size?: number }> = ({ symbol, size = 36 }) => {
@@ -44,6 +51,7 @@ export const AssetIcon: React.FC<{ symbol: AssetSymbol; size?: number }> = ({ sy
   // Generic fallback (no logo URL)
   const glyphs: Partial<Record<AssetSymbol, string>> = {
     USDC: '$', USDT: '$', POL: '⬡', WETH: 'Ξ', WBTC: '₿',
+    ETH: 'Ξ', BNB: '◆', BTC: '₿',
   }
   return (
     <div style={{

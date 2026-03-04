@@ -9,7 +9,7 @@ import { persist, subscribeWithSelector } from 'zustand/middleware'
 import type {
   WalletState, WalletUser, AssetBalance, Transaction,
   FiatCurrency, BankAccount, FiatRate, PricePoint, StakingPosition,
-  PriceAlert,
+  PriceAlert, ChainId,
 } from '@/types'
 import type { AssetSymbol } from '@/types'
 import { ASSET_SYMBOLS } from '@/constants'
@@ -73,6 +73,12 @@ interface WalletStore extends WalletState {
   togglePriceAlert:  (id: string) => void
   checkPriceAlerts:  (prices: Record<string, number>) => void
 
+  // Phase 3 — Multi-chain
+  activeChain:    ChainId
+  btcAddress:     string | null
+  setActiveChain: (chain: ChainId) => void
+  setBtcAddress:  (addr: string | null) => void
+
   // Computed
   totalUSD:  () => number
   totalFiat: () => number
@@ -114,6 +120,9 @@ export const useWalletStore = create<WalletStore>()(
         unreadCount:      0,
         lastSynced:       0,
         priceAlerts:      [],
+        // Phase 3
+        activeChain:      'polygon' as ChainId,
+        btcAddress:       null,
 
         // ── Auth ──────────────────────────────────────────
         setUser: (user) => set({ user, isInitialized: true }),
@@ -192,7 +201,11 @@ export const useWalletStore = create<WalletStore>()(
             unreadCount:   0,
           })),
 
-        // ── Price Alerts ───────────────────────────────
+        // ── Phase 3: Multi-chain ────────────────────────────────
+        setActiveChain: (chain) => set({ activeChain: chain }),
+        setBtcAddress:  (addr)  => set({ btcAddress: addr }),
+
+        // ── Price Alerts ───────────────────────────────────
         addPriceAlert: (alert) =>
           set(s => ({
             priceAlerts: [...s.priceAlerts, {
@@ -265,6 +278,9 @@ export const useWalletStore = create<WalletStore>()(
           transactions:  state.transactions,
           isInitialized: state.isInitialized,
           priceAlerts:   state.priceAlerts,
+          // Phase 3
+          activeChain:   state.activeChain,
+          btcAddress:    state.btcAddress,
         }),
       }
     )

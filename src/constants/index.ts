@@ -1,4 +1,4 @@
-import type { Asset, AssetSymbol } from '@/types'
+import type { Asset, AssetSymbol, ChainId, ChainConfig } from '@/types'
 
 // ── NETWORK ────────────────────────────────────────────────
 export const POLYGON_CHAIN_ID = 137
@@ -12,9 +12,51 @@ export const POLYGON_CONFIG = {
   nativeCurrency: { name: 'POL', symbol: 'POL', decimals: 18 },
 }
 
-// ── ASSET REGISTRY ─────────────────────────────────────────
+// Phase 3 — multi-chain RPC configs
+export const ETHEREUM_RPC_URL = import.meta.env.VITE_ETHEREUM_RPC_URL ?? 'https://cloudflare-eth.com'
+export const BNB_RPC_URL      = import.meta.env.VITE_BNB_RPC_URL      ?? 'https://bsc-dataseed.binance.org/'
+
+// ── CHAIN CONFIG MAP (Phase 3) ──────────────────────────────
+export const CHAIN_CONFIG: Record<ChainId, ChainConfig> = {
+  polygon: {
+    name:         'Polygon',
+    color:        '#8247E5',
+    icon:         '⬡',
+    rpcUrl:       import.meta.env.VITE_POLYGON_RPC_URL,
+    explorerUrl:  'https://polygonscan.com',
+    nativeSymbol: 'POL',
+    chainIdNum:   137,
+  },
+  ethereum: {
+    name:         'Ethereum',
+    color:        '#627EEA',
+    icon:         'Ξ',
+    rpcUrl:       ETHEREUM_RPC_URL,
+    explorerUrl:  'https://etherscan.io',
+    nativeSymbol: 'ETH',
+    chainIdNum:   1,
+  },
+  bnb: {
+    name:         'BNB Chain',
+    color:        '#F0B90B',
+    icon:         '◆',
+    rpcUrl:       BNB_RPC_URL,
+    explorerUrl:  'https://bscscan.com',
+    nativeSymbol: 'BNB',
+    chainIdNum:   56,
+  },
+  bitcoin: {
+    name:         'Bitcoin',
+    color:        '#F7931A',
+    icon:         '₿',
+    explorerUrl:  'https://blockstream.info',
+    nativeSymbol: 'BTC',
+  },
+}
+
+// ── ASSET REGISTRY ──────────────────────────────────────────────────
 // contractAddress = actual Polygon Mainnet addresses
-// Replace VITE_CTG_TOKEN_ADDRESS with your deployed contract
+// Phase 3: ETH/BNB use '0x0' (native), BTC uses '' (Bitcoin network)
 export const ASSETS: Record<AssetSymbol, Asset> = {
   CTG: {
     symbol:          'CTG',
@@ -23,11 +65,12 @@ export const ASSETS: Record<AssetSymbol, Asset> = {
     bgColor:         'rgba(201,169,78,0.15)',
     decimals:        18,
     network:         'Polygon',
-    contractAddress: '0xe4200d6beD0DB8E720Cbb840c572182676515132', // CTGOneV3 proxy — Polygon Mainnet
+    chainId:         'polygon',
+    contractAddress: '0xe4200d6beD0DB8E720Cbb840c572182676515132',
     coingeckoId:     'ctg-one-token',
     isStable:        false,
     phase:           1,
-    priceUSD:        0.12,  // fallback price — update when listed on CoinGecko
+    priceUSD:        0.12,
   },
   USDC: {
     symbol:          'USDC',
@@ -36,6 +79,7 @@ export const ASSETS: Record<AssetSymbol, Asset> = {
     bgColor:         'rgba(39,117,202,0.15)',
     decimals:        6,
     network:         'Polygon',
+    chainId:         'polygon',
     contractAddress: '0x2791Bca1f2de4661ED88A30C99A7a9449Aa84174',
     coingeckoId:     'usd-coin',
     isStable:        true,
@@ -49,6 +93,7 @@ export const ASSETS: Record<AssetSymbol, Asset> = {
     bgColor:         'rgba(38,161,123,0.15)',
     decimals:        6,
     network:         'Polygon',
+    chainId:         'polygon',
     contractAddress: '0xc2132D05D31c914a87C6611C10748AEb04B58e8F',
     coingeckoId:     'tether',
     isStable:        true,
@@ -62,6 +107,7 @@ export const ASSETS: Record<AssetSymbol, Asset> = {
     bgColor:         'rgba(130,71,229,0.15)',
     decimals:        18,
     network:         'Polygon',
+    chainId:         'polygon',
     contractAddress: '0x0000000000000000000000000000000000001010',
     coingeckoId:     'matic-network',
     isStable:        false,
@@ -75,6 +121,7 @@ export const ASSETS: Record<AssetSymbol, Asset> = {
     bgColor:         'rgba(98,126,234,0.15)',
     decimals:        18,
     network:         'Polygon',
+    chainId:         'polygon',
     contractAddress: '0x7ceB23fD6bC0adD59E62ac25578270cFf1b9f619',
     coingeckoId:     'weth',
     isStable:        false,
@@ -88,15 +135,68 @@ export const ASSETS: Record<AssetSymbol, Asset> = {
     bgColor:         'rgba(247,147,26,0.15)',
     decimals:        8,
     network:         'Polygon',
+    chainId:         'polygon',
     contractAddress: '0x1BFD67037B42Cf73acF2047067bd4F2C47D9BfD6',
     coingeckoId:     'wrapped-bitcoin',
     isStable:        false,
     phase:           2,
     priceUSD:        42000,
   },
+  // ── Phase 3: Multi-chain native assets ─────────────────────────────────
+  ETH: {
+    symbol:          'ETH',
+    name:            'Ethereum',
+    color:           '#627EEA',
+    bgColor:         'rgba(98,126,234,0.15)',
+    decimals:        18,
+    network:         'Ethereum',
+    chainId:         'ethereum',
+    contractAddress: '0x0',   // native — no ERC-20 contract
+    coingeckoId:     'ethereum',
+    isStable:        false,
+    phase:           2,
+    priceUSD:        3000,
+  },
+  BNB: {
+    symbol:          'BNB',
+    name:            'BNB',
+    color:           '#F0B90B',
+    bgColor:         'rgba(240,185,11,0.15)',
+    decimals:        18,
+    network:         'BNB Chain',
+    chainId:         'bnb',
+    contractAddress: '0x0',   // native — no ERC-20 contract
+    coingeckoId:     'binancecoin',
+    isStable:        false,
+    phase:           2,
+    priceUSD:        600,
+  },
+  BTC: {
+    symbol:          'BTC',
+    name:            'Bitcoin',
+    color:           '#F7931A',
+    bgColor:         'rgba(247,147,26,0.15)',
+    decimals:        8,
+    network:         'Bitcoin',
+    chainId:         'bitcoin',
+    contractAddress: '',      // Bitcoin network — no contract
+    coingeckoId:     'bitcoin',
+    isStable:        false,
+    phase:           2,
+    priceUSD:        95000,
+  },
 }
 
 export const ASSET_SYMBOLS = Object.keys(ASSETS) as AssetSymbol[]
+
+// ── CHAIN ASSET MAP (Phase 3) ─────────────────────────────────────────
+// Defines which assets are shown per chain in the wallet UI
+export const CHAIN_ASSETS: Record<ChainId, AssetSymbol[]> = {
+  polygon:  ['CTG', 'USDC', 'USDT', 'POL', 'WETH', 'WBTC'],
+  ethereum: ['ETH'],
+  bnb:      ['BNB'],
+  bitcoin:  ['BTC'],
+}
 
 // ── FIAT CURRENCIES ────────────────────────────────────────
 export const FIAT_CURRENCIES = [
@@ -136,8 +236,10 @@ export const CTG_ECOSYSTEM = {
   deployer:    '0x0c041D358f98c7059c1635D32a3E4b728cab6534',
 } as const
 
-// ── VALIDATION ─────────────────────────────────────────────
+// ── VALIDATION ────────────────────────────────────────────────
 export const POLYGON_ADDRESS_REGEX = /^0x[0-9a-fA-F]{40}$/
 export const USERNAME_REGEX        = /^@[a-zA-Z0-9._]{3,30}$/
 export const MIN_SEND_AMOUNT       = '0.000001'
 export const MIN_POL_GAS_RESERVE   = '0.01'   // keep 0.01 POL for gas always
+// Phase 3: Bitcoin address validation (P2PKH, P2SH, Bech32)
+export const BITCOIN_ADDRESS_REGEX = /^(1[a-km-zA-HJ-NP-Z1-9]{25,34}|3[a-km-zA-HJ-NP-Z1-9]{25,34}|bc1[a-zA-HJ-NP-Z0-9]{6,87})$/

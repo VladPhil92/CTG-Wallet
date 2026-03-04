@@ -8,12 +8,13 @@ import { useEffect, useCallback } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useWalletStore } from '@/store/walletStore'
 import { fetchPrices, fetchPriceHistory } from '@/services/priceService'
-import { fetchAllBalances, waitForTransaction, sendToken } from '@/services/blockchainService'
+import { fetchAllBalances, waitForTransaction, sendToken, fetchEvmBalance } from '@/services/blockchainService'
+import { fetchBtcBalance } from '@/services/bitcoinService'
 import { fetchFiatRates, calculateOffRampQuote, fetchBankAccounts } from '@/services/offRampService'
 import { getSwapQuote } from '@/services/swapService'
 import { verifyPin, startAutoLock, hasPin } from '@/services/securityService'
 import type { AssetSymbol, FiatCurrency, OffRampQuote, Transaction } from '@/types'
-import { ASSET_SYMBOLS } from '@/constants'
+import { CHAIN_ASSETS } from '@/constants'
 import toast from 'react-hot-toast'
 
 // ── PRICE POLLING ──────────────────────────────────────────
@@ -75,32 +76,90 @@ export function useFiatRates() {
   })
 }
 
-// ── BALANCE SYNC ───────────────────────────────────────────
+// ── BALANCE SYNC (Polygon) ─────────────────────────────────────────
 export function useBalanceSync() {
-  const user      = useWalletStore(s => s.user)
-  const prices    = useWalletStore(s => s.prices)
-  const setBalances = useWalletStore(s => s.setBalances)
+  const user       = useWalletStore(s => s.user)
+  const prices     = useWalletStore(s => s.prices)
+  const setBalance = useWalletStore(s => s.setBalance)
 
   return useQuery({
     queryKey: ['balances', user?.address],
     queryFn: async () => {
       if (!user?.address) return null
       const rawBalances = await fetchAllBalances(user.address)
-      const enriched = Object.fromEntries(
-        ASSET_SYMBOLS.map(sym => [sym, {
-          symbol:       sym,
-          balance:      rawBalances[sym] ?? '0',
-          price:        prices[sym] ?? 0,
-          balanceUSD:   parseFloat(rawBalances[sym] ?? '0') * (prices[sym] ?? 0),
+      // Only update Polygon assets — ETH/BNB/BTC handled by their own sync hooks
+      CHAIN_ASSETS.polygon.forEach(sym => {
+        setBalance(sym, {
+          symbol:         sym,
+          balance:        rawBalances[sym] ?? '0',
+          price:          prices[sym] ?? 0,
+          balanceUSD:     parseFloat(rawBalances[sym] ?? '0') * (prices[sym] ?? 0),
           priceChange24h: 0,
-        }])
-      )
-      setBalances(enriched as Parameters<typeof setBalances>[0])
-      return enriched
+        })
+      })
+      return rawBalances
     },
-    enabled:          !!user?.address,
-    refetchInterval:  15_000,
-    staleTime:        10_000,
+    enabled:         !!user?.address,
+    refetchInterval: 15_000,
+    staleTime:       10_000,
+  })
+}
+
+// ── EVM CHAIN SYNC (Ethereum / BSC) ───────────────────────────────
+/** Phase 3: syncs native ETH or BNB balance when user switches to those chains */
+export function useEvmChainSync() {
+  const user        = useWalletStore(s => s.user)
+  const prices      = useWalletStore(s => s.prices)
+  const activeChain = useWalletStore(s => s.activeChain)
+  const setBalance  = useWalletStore(s => s.setBalance)
+
+  const isEvm = activeChain === 'ethereum' || activeChain === 'bnb'
+  const symbol: AssetSymbol = activeChain === 'ethereum' ? 'ETH' : 'BNB'
+
+  return useQuery({
+    queryKey: ['evmChainBalance', user?.address, activeChain],
+    queryFn: async () => {
+      if (!user?.address || !isEvm) return null
+      const balance = await fetchEvmBalance(user.address, activeChain as 'ethereum' | 'bnb')
+      setBalance(symbol, {
+        symbol,
+        balance,
+        price:          prices[symbol] ?? 0,
+        balanceUSD:     parseFloat(balance) * (prices[symbol] ?? 0),
+        priceChange24h: 0,
+      })
+      return { symbol, balance }
+    },
+    enabled:         !!user?.address && isEvm,
+    refetchInterval: 20_000,
+    staleTime:       15_000,
+  })
+}
+
+// ── BITCOIN SYNC ─────────────────────────────────────────────────
+/** Phase 3: syncs BTC balance via Blockstream API when a watch address is set */
+export function useBtcSync() {
+  const btcAddress = useWalletStore(s => s.btcAddress)
+  const prices     = useWalletStore(s => s.prices)
+  const setBalance = useWalletStore(s => s.setBalance)
+
+  return useQuery({
+    queryKey: ['btcBalance', btcAddress],
+    queryFn: async () => {
+      if (!btcAddress) return null
+      const balance = await fetchBtcBalance(btcAddress)
+      setBalance('BTC', {
+        symbol:         'BTC',
+        balance,
+        price:          prices['BTC'] ?? 0,
+        balanceUSD:     parseFloat(balance) * (prices['BTC'] ?? 0),
+        priceChange24h: 0,
+      })
+      return { symbol: 'BTC', balance }
+    },
+    enabled:         !!btcAddress,
+    refetchInterval: 30_000,
+    staleTime:       25_000,
   })
 }
 
@@ -381,11 +440,13 @@ export function useTokenStatus() {
   })
 }
 
-// ── POLLING ORCHESTRATOR ───────────────────────────────────
+// ── POLLING ORCHESTRATOR ─────────────────────────────────────────────
 // Single hook to bootstrap all background data fetching
 export function useWalletDataSync() {
   usePrices()
   useFiatRates()
-  useBalanceSync()
+  useBalanceSync()     // Polygon assets
+  useEvmChainSync()    // Phase 3: ETH / BNB when active
+  useBtcSync()         // Phase 3: BTC when watch address is set
   useAutoLock()
 }

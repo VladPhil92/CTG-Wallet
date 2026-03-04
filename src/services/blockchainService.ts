@@ -5,8 +5,8 @@
  */
 
 import { ethers, BrowserProvider, JsonRpcProvider, Contract, parseUnits, formatUnits } from 'ethers'
-import { ASSETS, ASSET_SYMBOLS, POLYGON_CONFIG, POLYGON_ADDRESS_REGEX } from '@/constants'
-import type { AssetSymbol, TxStatus } from '@/types'
+import { ASSETS, ASSET_SYMBOLS, POLYGON_CONFIG, POLYGON_ADDRESS_REGEX, CHAIN_ASSETS, ETHEREUM_RPC_URL, BNB_RPC_URL } from '@/constants'
+import type { AssetSymbol, TxStatus, ChainId } from '@/types'
 
 // Minimal ERC-20 ABI (only what we need)
 const ERC20_ABI = [
@@ -17,7 +17,7 @@ const ERC20_ABI = [
   'event Transfer(address indexed from, address indexed to, uint256 value)',
 ]
 
-// ── PROVIDER ───────────────────────────────────────────────
+// ── PROVIDER ────────────────────────────────────────────────
 let provider: JsonRpcProvider | BrowserProvider | null = null
 
 export function getProvider(): JsonRpcProvider {
@@ -25,6 +25,23 @@ export function getProvider(): JsonRpcProvider {
     provider = new JsonRpcProvider(POLYGON_CONFIG.rpcUrl)
   }
   return provider as JsonRpcProvider
+}
+
+// Phase 3: per-chain provider cache
+const chainProviders: Partial<Record<ChainId, JsonRpcProvider>> = {}
+
+export function getProviderForChain(chainId: ChainId): JsonRpcProvider {
+  if (!chainProviders[chainId]) {
+    const urls: Partial<Record<ChainId, string>> = {
+      polygon:  POLYGON_CONFIG.rpcUrl,
+      ethereum: ETHEREUM_RPC_URL,
+      bnb:      BNB_RPC_URL,
+    }
+    const url = urls[chainId]
+    if (!url) throw new Error(`No RPC URL configured for chain: ${chainId}`)
+    chainProviders[chainId] = new JsonRpcProvider(url)
+  }
+  return chainProviders[chainId]!
 }
 
 // For browser wallets (MetaMask, WalletConnect)
@@ -45,12 +62,14 @@ export function shortenAddress(address: string, chars = 4): string {
   return `${address.slice(0, chars + 2)}...${address.slice(-chars)}`
 }
 
-// ── BALANCE FETCHING ───────────────────────────────────────
+// ── BALANCE FETCHING ────────────────────────────────────────────────
 export async function fetchTokenBalance(
   walletAddress: string,
   symbol: AssetSymbol
 ): Promise<string> {
   const asset    = ASSETS[symbol]
+  // Only handle Polygon assets in this function
+  if (asset.chainId !== 'polygon') return '0'
   const provider = getProvider()
 
   try {
@@ -69,19 +88,37 @@ export async function fetchTokenBalance(
   }
 }
 
+/** Phase 3: fetch only Polygon assets; ETH/BNB/BTC handled by their own services */
 export async function fetchAllBalances(
   walletAddress: string
 ): Promise<Record<AssetSymbol, string>> {
+  const polygonAssets = CHAIN_ASSETS.polygon
   const results = await Promise.allSettled(
-    ASSET_SYMBOLS.map(sym => fetchTokenBalance(walletAddress, sym))
+    polygonAssets.map(sym => fetchTokenBalance(walletAddress, sym))
   )
-
-  return Object.fromEntries(
-    ASSET_SYMBOLS.map((sym, i) => [
-      sym,
-      results[i].status === 'fulfilled' ? results[i].value : '0',
-    ])
+  // Initialise all symbols to '0', then fill Polygon results
+  const balances = Object.fromEntries(
+    ASSET_SYMBOLS.map(sym => [sym, '0'])
   ) as Record<AssetSymbol, string>
+  polygonAssets.forEach((sym, i) => {
+    balances[sym] = results[i].status === 'fulfilled' ? (results[i] as PromiseFulfilledResult<string>).value : '0'
+  })
+  return balances
+}
+
+/** Phase 3: fetch native balance on Ethereum or BSC using the EVM address */
+export async function fetchEvmBalance(
+  walletAddress: string,
+  chainId: 'ethereum' | 'bnb'
+): Promise<string> {
+  try {
+    const p = getProviderForChain(chainId)
+    const bal = await p.getBalance(walletAddress)
+    return formatUnits(bal, 18)
+  } catch (err) {
+    console.error(`[blockchain] Error fetching ${chainId} native balance:`, err)
+    return '0'
+  }
 }
 
 // ── SEND TOKEN ─────────────────────────────────────────────
