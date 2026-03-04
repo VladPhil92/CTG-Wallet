@@ -19,13 +19,15 @@ import toast from 'react-hot-toast'
 // ── PRICE POLLING ──────────────────────────────────────────
 // Refetches every 30s — respects CoinGecko free tier limits
 export function usePrices() {
-  const setPrices = useWalletStore(s => s.setPrices)
+  const setPrices        = useWalletStore(s => s.setPrices)
+  const checkPriceAlerts = useWalletStore(s => s.checkPriceAlerts)
 
   return useQuery({
     queryKey: ['prices'],
     queryFn: async () => {
       const prices = await fetchPrices()
       setPrices(prices)
+      checkPriceAlerts(prices) // ← dispara notificaciones si hay alertas activas
       return prices
     },
     refetchInterval:           30_000,

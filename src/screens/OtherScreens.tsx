@@ -199,9 +199,10 @@ export const ProfileScreen: React.FC<{ onNavigate: (s:string)=>void }> = ({ onNa
         {/* Settings */}
         {[
           { label:'Ecosistema CTG One',  sub:'Staking · Rewards · Bookings',       icon:'M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5', screen:'ecosystem' },
-          { label:'Seguridad y PIN',      sub:'2FA · Biométrico · PIN activo',     icon:'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z', screen:'' },
+          { label:'Seguridad y PIN',      sub:'Biométrico · PIN · Auto-bloqueo',   icon:'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z', screen:'security' },
+          { label:'Alertas de precio',    sub:'Notifica cuando sube o baja',        icon:'M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9', screen:'alerts' },
           { label:'Cuentas bancarias',    sub:'Gestionar cuentas para retiro',      icon:'M3 21h18M3 10h18m-9-7-9 7h18z', screen:'' },
-          { label:'Notificaciones',       sub:'Push · Email · Precio',              icon:'M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9', screen:'notifications' },
+          { label:'Notificaciones',       sub:'Historial · Confirmaciones',          icon:'M15 17h5l-1.405-1.405A2.032 2.032 0 0 1 18 14.158V11a6.002 6.002 0 0 0-4-5.659V5a2 2 0 1 0-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0a3 3 0 1 1-6 0', screen:'notifications' },
           { label:'Red y configuración',  sub:'Polygon · Testnet · Gas',            icon:'M12 12m-10 0a10 10 0 1 0 20 0a10 10 0 1 0 -20 0', screen:'' },
         ].map((item,i) => (
           <div key={i} onClick={() => item.screen && onNavigate(item.screen)} style={{ display:'flex', alignItems:'center', justifyContent:'space-between', padding:'14px 0', borderBottom:`1px solid ${T.w04}`, cursor:'pointer' }}>

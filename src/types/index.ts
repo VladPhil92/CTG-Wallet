@@ -294,6 +294,17 @@ export interface OnChainServiceProvider {
   commission:        bigint
 }
 
+// ── PRICE ALERTS ──────────────────────────────────────────
+export interface PriceAlert {
+  id:          string
+  asset:       AssetSymbol
+  condition:   'above' | 'below'
+  targetPrice: number
+  active:      boolean
+  triggered:   boolean
+  createdAt:   number
+}
+
 // ── API RESPONSES ──────────────────────────────────────────
 export interface ApiResponse<T> {
   data:    T

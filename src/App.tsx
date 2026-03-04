@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { Toaster } from 'react-hot-toast'
 import { useWalletStore } from '@/store/walletStore'
 import { useWalletDataSync } from '@/hooks'
-import { hasPin, verifyPin } from '@/services/securityService'
+import { hasPin, verifyPin, hasBiometricCredential, authenticateWithBiometric } from '@/services/securityService'
 import { useAuth } from '@/services/authService'
 import { PrivyProvider } from '@/providers/PrivyProvider'
 import { CSS_VARS, T } from '@/components/ui/tokens'
@@ -25,6 +25,9 @@ const NotificationsScreen = React.lazy(() => import('./screens/NotificationsScre
 const HistoryScreen       = React.lazy(() => import('./screens/HistoryScreen'))
 const EcosystemScreen     = React.lazy(() => import('./screens/EcosystemScreen'))
 const OnboardingScreen    = React.lazy(() => import('./screens/OnboardingScreen'))
+const BuyScreen           = React.lazy(() => import('./screens/BuyScreen'))
+const SecurityScreen      = React.lazy(() => import('./screens/SecurityScreen'))
+const PriceAlertsScreen   = React.lazy(() => import('./screens/PriceAlertsScreen'))
 
 // ── QUERY CLIENT ───────────────────────────────────────────
 const queryClient = new QueryClient({
@@ -57,7 +60,7 @@ const PhoneShell: React.FC<{ children: React.ReactNode }> = ({ children }) => (
 )
 
 // ── ROUTER STATE ───────────────────────────────────────────
-type ScreenId = TabId | 'send' | 'receive' | 'onboarding' | 'notifications' | 'history' | 'ecosystem'
+type ScreenId = TabId | 'send' | 'receive' | 'onboarding' | 'notifications' | 'history' | 'ecosystem' | 'buy' | 'security' | 'alerts'
 
 // ── WALLET APP ─────────────────────────────────────────────
 const WalletApp: React.FC = () => {
@@ -123,21 +126,45 @@ const WalletApp: React.FC = () => {
     )
   }
 
-  // ── LOCK SCREEN ───────────────────────────────────────────
+  // ── LOCK SCREEN (con opción biométrica) ────────────────────
   if (isLocked) {
+    const userId = useWalletStore.getState().user?.id ?? 'demo'
+    const canBiometric = hasBiometricCredential(userId)
     return (
-      <PinScreen
-        title="Bienvenido de vuelta"
-        subtitle="Ingresa tu PIN para continuar"
-        overlay={false}
-        onConfirm={async (pin) => {
-          // First time: no PIN set → auto-unlock (demo)
-          if (!hasPin()) { unlock(); return true }
-          const valid = await verifyPin(pin)
-          if (valid) unlock()
-          return valid
-        }}
-      />
+      <div style={{ flex:1, display:'flex', flexDirection:'column' }}>
+        {canBiometric && (
+          <div style={{ padding:'24px 28px 0', display:'flex', flexDirection:'column', alignItems:'center', gap:8 }}>
+            <button
+              onClick={async () => {
+                const ok = await authenticateWithBiometric(userId)
+                if (ok) unlock()
+              }}
+              style={{
+                width:64, height:64, borderRadius:'50%',
+                background:T.goldD, border:`1px solid ${T.brdA}`,
+                display:'flex', alignItems:'center', justifyContent:'center',
+                cursor:'pointer', fontSize:28,
+              }}
+              title="Desbloquear con biometría"
+            >
+              👁‍🗨️
+            </button>
+            <span style={{ fontSize:10, color:T.w40 }}>Toca para usar huella / Face ID</span>
+            <div style={{ height:1, background:T.brd, width:'100%', margin:'8px 0' }}/>
+          </div>
+        )}
+        <PinScreen
+          title="Bienvenido de vuelta"
+          subtitle="Ingresa tu PIN para continuar"
+          overlay={false}
+          onConfirm={async (pin) => {
+            if (!hasPin()) { unlock(); return true }
+            const valid = await verifyPin(pin)
+            if (valid) unlock()
+            return valid
+          }}
+        />
+      </div>
     )
   }
 
@@ -164,6 +191,9 @@ const WalletApp: React.FC = () => {
             {screen === 'notifications'  && <NotificationsScreen onBack={() => navigate('home')}/>}
             {screen === 'history'        && <HistoryScreen       onBack={() => navigate('home')}/>}
             {screen === 'ecosystem'      && <EcosystemScreen     onBack={() => navigate('profile')}/>}
+            {screen === 'buy'             && <BuyScreen           onBack={() => navigate('home')}/>}
+            {screen === 'security'        && <SecurityScreen      onBack={() => navigate('profile')}/>}
+            {screen === 'alerts'          && <PriceAlertsScreen   onBack={() => navigate('profile')}/>}
           </React.Suspense>
         </ErrorBoundary>
       </div>

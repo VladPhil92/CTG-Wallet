@@ -141,6 +141,7 @@ export default function HomeScreen({ onNavigate }: Props) {
           { icon:'M12 3v12m0 0-4-4m4 4 4-4',          label:'Recibir', screen:'receive' },
           { icon:'M7 16V4m0 12-3-3m3 3 3-3M17 8v12m0-12 3 3m-3-3-3 3', label:'Swap', screen:'swap' },
           { icon:'M12 2v10M12 12l-4 4m4-4 4 4M4 18h16', label:'A Banco', screen:'offramp' },
+          { icon:'M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 0 0 3-3V8a3 3 0 0 0-3-3H6a3 3 0 0 0-3 3v8a3 3 0 0 0 3 3z', label:'Comprar', screen:'buy' },
         ].map(a => (
           <button key={a.screen} onClick={() => onNavigate(a.screen)} style={{ display:'flex', flexDirection:'column', alignItems:'center', gap:7, background:'none', border:'none', cursor:'pointer' }}>
             <div style={{ width:52, height:52, borderRadius:'50%', background:T.goldD, border:`1px solid ${T.brd}`, display:'flex', alignItems:'center', justifyContent:'center' }}>
