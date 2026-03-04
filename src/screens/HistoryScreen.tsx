@@ -102,16 +102,56 @@ export default function HistoryScreen({ onBack }: Props) {
 
   const [filter,   setFilter]   = useState<FilterType>('all')
   const [expanded, setExpanded] = useState<string | null>(null)
+  const [search,   setSearch]   = useState('')
 
   const rate = fiatRates[currency]?.rate ?? 1
 
-  const filtered = filter === 'all'
-    ? transactions
-    : transactions.filter(tx => tx.type === filter)
+  const filtered = transactions
+    .filter(tx => filter === 'all' || tx.type === filter)
+    .filter(tx => {
+      if (!search.trim()) return true
+      const q = search.toLowerCase()
+      return (
+        tx.asset.toLowerCase().includes(q) ||
+        tx.type.toLowerCase().includes(q) ||
+        (tx.description?.toLowerCase().includes(q) ?? false) ||
+        (tx.toAsset?.toLowerCase().includes(q) ?? false) ||
+        (tx.hash?.toLowerCase().includes(q) ?? false)
+      )
+    })
 
   return (
     <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
       <ScreenHeader title="Historial" onBack={onBack} />
+
+      {/* Search input */}
+      <div style={{ padding: '10px 20px 0', position: 'relative' }}>
+        <svg
+          width={13} height={13} viewBox="0 0 24 24" fill="none"
+          stroke={T.w25} strokeWidth={2} strokeLinecap="round"
+          style={{ position: 'absolute', left: 33, top: '50%', transform: 'translateY(-50%)' }}
+        >
+          <circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/>
+        </svg>
+        <input
+          value={search}
+          onChange={e => setSearch(e.target.value)}
+          placeholder="Buscar por activo, tipo o hash..."
+          style={{
+            width: '100%', padding: '9px 12px 9px 32px',
+            background: T.bg3, border: `1px solid ${T.brd}`,
+            borderRadius: 20, fontSize: fs.xs, color: T.w,
+            outline: 'none', boxSizing: 'border-box' as const,
+            fontFamily: 'inherit',
+          }}
+        />
+        {search && (
+          <button
+            onClick={() => setSearch('')}
+            style={{ position: 'absolute', right: 28, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: T.w25, fontSize: 14, padding: 0 }}
+          >×</button>
+        )}
+      </div>
 
       {/* Filter chips */}
       <div style={{ display: 'flex', gap: 6, padding: '10px 20px 0', overflowX: 'auto' }}>

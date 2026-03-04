@@ -3,8 +3,9 @@ import { useWalletStore } from '@/store/walletStore'
 import { AssetIcon } from '@/components/ui/AssetIcon'
 import { Button, Row, ScreenHeader, Badge } from '@/components/ui/primitives'
 import { ConfirmTxModal } from '@/components/ui/PinScreen'
+import { AssetSelectModal } from '@/components/ui/AssetSelectModal'
 import { T, fs } from '@/components/ui/tokens'
-import { ASSETS, ASSET_SYMBOLS } from '@/constants'
+import { ASSETS } from '@/constants'
 import { verifyPin } from '@/services/securityService'
 import { fmtCrypto, fmtUSD, generateTxId } from '@/utils'
 import type { AssetSymbol } from '@/types'
@@ -18,12 +19,14 @@ export default function SwapScreen({ onNavigate }: Props) {
   const addTx      = useWalletStore(s => s.addTransaction)
   const setBalances= useWalletStore(s => s.setBalances)
 
-  const [fromSym, setFromSym] = useState<AssetSymbol>('CTG')
-  const [toSym,   setToSym]   = useState<AssetSymbol>('USDC')
-  const [amount,  setAmount]  = useState('')
-  const [showPin, setShowPin] = useState(false)
-  const [done,    setDone]    = useState(false)
-  const [loading, setLoading] = useState(false)
+  const [fromSym,      setFromSym]      = useState<AssetSymbol>('CTG')
+  const [toSym,        setToSym]        = useState<AssetSymbol>('USDC')
+  const [amount,       setAmount]       = useState('')
+  const [showPin,      setShowPin]      = useState(false)
+  const [done,         setDone]         = useState(false)
+  const [loading,      setLoading]      = useState(false)
+  const [showFromModal,setShowFromModal] = useState(false)
+  const [showToModal,  setShowToModal]   = useState(false)
   const SLIPPAGE = 0.5
 
   const numAmt = parseFloat(amount) || 0
@@ -81,6 +84,27 @@ export default function SwapScreen({ onNavigate }: Props) {
           onCancel={() => setShowPin(false)}
         />
       )}
+      {showFromModal && (
+        <AssetSelectModal
+          title="Seleccionar activo a enviar"
+          selected={fromSym}
+          balances={balances}
+          prices={prices}
+          onSelect={sym => { setFromSym(sym); if (sym === toSym) setToSym(fromSym) }}
+          onClose={() => setShowFromModal(false)}
+        />
+      )}
+      {showToModal && (
+        <AssetSelectModal
+          title="Seleccionar activo a recibir"
+          selected={toSym}
+          balances={balances}
+          prices={prices}
+          exclude={fromSym}
+          onSelect={setToSym}
+          onClose={() => setShowToModal(false)}
+        />
+      )}
       <ScreenHeader title="Swap de Activos" onBack={() => onNavigate('home')}/>
       <div style={{ flex:1, padding:'0 20px', overflowY:'auto' }}>
         {/* Rate */}
@@ -95,10 +119,15 @@ export default function SwapScreen({ onNavigate }: Props) {
             <span style={{ fontSize:fs.xs, color:T.w40 }}>Disponible: {fmtCrypto(maxBal, ASSETS[fromSym].decimals)} {fromSym}</span>
           </div>
           <div style={{ display:'flex', alignItems:'center', gap:10 }}>
-            <select value={fromSym} onChange={e => setFromSym(e.target.value as AssetSymbol)} style={{ background:T.bg4, border:`1px solid ${T.brd}`, borderRadius:10, padding:'8px 10px', color:T.w, fontSize:12, fontWeight:600, cursor:'pointer', outline:'none', fontFamily:'inherit' }}>
-              {ASSET_SYMBOLS.map(s => <option key={s} value={s}>{s}</option>)}
-            </select>
-            <AssetIcon symbol={fromSym} size={28}/>
+            {/* Asset selector button */}
+            <button
+              onClick={() => setShowFromModal(true)}
+              style={{ display:'flex', alignItems:'center', gap:7, padding:'8px 10px', borderRadius:10, background:T.bg4, border:`1px solid ${T.brd}`, cursor:'pointer', flexShrink:0 }}
+            >
+              <AssetIcon symbol={fromSym} size={22}/>
+              <span style={{ fontSize:12, fontWeight:700, color:T.w }}>{fromSym}</span>
+              <svg width={10} height={10} viewBox="0 0 24 24" fill="none" stroke={T.w40} strokeWidth={2} strokeLinecap="round"><path d="M6 9l6 6 6-6"/></svg>
+            </button>
             <input value={amount} onChange={e => setAmount(e.target.value.replace(/[^0-9.]/g,''))} placeholder="0.00"
               style={{ flex:1, background:'none', border:'none', fontSize:24, fontWeight:300, color:T.w, outline:'none', textAlign:'right', fontFamily:'inherit' }}/>
           </div>
@@ -125,10 +154,15 @@ export default function SwapScreen({ onNavigate }: Props) {
             <Badge label={`Slippage ${SLIPPAGE}%`}/>
           </div>
           <div style={{ display:'flex', alignItems:'center', gap:10 }}>
-            <select value={toSym} onChange={e => setToSym(e.target.value as AssetSymbol)} style={{ background:T.bg4, border:`1px solid ${T.brd}`, borderRadius:10, padding:'8px 10px', color:T.w, fontSize:12, fontWeight:600, cursor:'pointer', outline:'none', fontFamily:'inherit' }}>
-              {ASSET_SYMBOLS.filter(s => s !== fromSym).map(s => <option key={s} value={s}>{s}</option>)}
-            </select>
-            <AssetIcon symbol={toSym} size={28}/>
+            {/* TO selector button */}
+            <button
+              onClick={() => setShowToModal(true)}
+              style={{ display:'flex', alignItems:'center', gap:7, padding:'8px 10px', borderRadius:10, background:T.bg4, border:`1px solid ${T.brd}`, cursor:'pointer', flexShrink:0 }}
+            >
+              <AssetIcon symbol={toSym} size={22}/>
+              <span style={{ fontSize:12, fontWeight:700, color:T.w }}>{toSym}</span>
+              <svg width={10} height={10} viewBox="0 0 24 24" fill="none" stroke={T.w40} strokeWidth={2} strokeLinecap="round"><path d="M6 9l6 6 6-6"/></svg>
+            </button>
             <div style={{ flex:1, textAlign:'right' }}>
               <p style={{ fontSize:24, fontWeight:300, color:toAmt > 0 ? T.w : T.w25, margin:0 }}>{toAmt > 0 ? fmtCrypto(toAmt, ASSETS[toSym].decimals) : '0.00'}</p>
               {toAmt > 0 && <p style={{ fontSize:10, color:T.w40, margin:'4px 0 0' }}>≈ {fmtUSD(toAmt * toP)}</p>}

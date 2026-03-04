@@ -15,6 +15,16 @@ interface Props { onNavigate: (s: string) => void }
 
 type Step = 1 | 2 | 3
 
+// Brand colors for each bank
+const BANK_CONFIG: Record<string, { color: string; initials: string }> = {
+  Bancolombia:  { color: '#F9B000', initials: 'BC' },
+  Davivienda:   { color: '#C8202B', initials: 'DV' },
+  'Wise USD':   { color: '#9EE04A', initials: 'WI' },
+  Nequi:        { color: '#5000FA', initials: 'NQ' },
+  BBVA:         { color: '#004BB8', initials: 'BB' },
+  'Banco de Bogotá': { color: '#003F8C', initials: 'BB' },
+}
+
 export default function OffRampScreen({ onNavigate }: Props) {
   const balances     = useWalletStore(s => s.balances)
   const prices       = useWalletStore(s => s.prices)
@@ -24,14 +34,15 @@ export default function OffRampScreen({ onNavigate }: Props) {
   const addTx        = useWalletStore(s => s.addTransaction)
   const setBalances  = useWalletStore(s => s.setBalances)
 
-  const [step,     setStep]    = useState<Step>(1)
-  const [asset,    setAsset]   = useState<AssetSymbol>('USDC')
-  const [amount,   setAmount]  = useState('')
-  const [fiatCur,  setFiatCur] = useState<FiatCurrency>(currency)
-  const [bankId,   setBankId]  = useState<string>(bankAccounts[0]?.id ?? 'b1')
-  const [showPin,  setShowPin] = useState(false)
-  const [done,     setDone]    = useState(false)
-  const [loading,  setLoading] = useState(false)
+  const [step,       setStep]      = useState<Step>(1)
+  const [asset,      setAsset]     = useState<AssetSymbol>('USDC')
+  const [amount,     setAmount]    = useState('')
+  const [fiatCur,    setFiatCur]   = useState<FiatCurrency>(currency)
+  const [bankId,     setBankId]    = useState<string>(bankAccounts[0]?.id ?? 'b1')
+  const [showPin,    setShowPin]   = useState(false)
+  const [done,       setDone]      = useState(false)
+  const [loading,    setLoading]   = useState(false)
+  const [showFees,   setShowFees]  = useState(false)
 
   const numAmt  = parseFloat(amount) || 0
   const maxBal  = parseFloat(balances[asset]?.balance ?? '0')
@@ -240,26 +251,28 @@ export default function OffRampScreen({ onNavigate }: Props) {
             <p style={{ fontSize: fs.base, fontWeight:600, color:T.w, margin:'0 0 16px' }}>¿A qué cuenta bancaria?</p>
 
             <div style={{ display:'flex', flexDirection:'column', gap:8, marginBottom:16 }}>
-              {displayBanks.map(b => (
-                <button key={b.id} onClick={() => setBankId(b.id)} style={{
-                  display:'flex', justifyContent:'space-between', alignItems:'center', padding:'14px 16px', borderRadius:14,
-                  border:`1.5px solid ${bankId===b.id ? T.gold : T.brd}`,
-                  background: bankId===b.id ? T.goldD : T.w04, cursor:'pointer',
-                }}>
-                  <div style={{ display:'flex', alignItems:'center', gap:10 }}>
-                    <div style={{ width:38, height:38, borderRadius:10, background:T.bg4, border:`1px solid ${T.brd}`, display:'flex', alignItems:'center', justifyContent:'center' }}>
-                      <svg width={17} height={17} viewBox="0 0 24 24" fill="none" stroke={bankId===b.id ? T.gold : T.w40} strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M3 21h18M3 10h18m-9-7-9 7h18z"/><path d="M5 10v8m4-8v8m6-8v8m4-8v8"/>
-                      </svg>
+              {displayBanks.map(b => {
+                const cfg = BANK_CONFIG[b.name] ?? { color: T.gold, initials: b.name.slice(0,2).toUpperCase() }
+                return (
+                  <button key={b.id} onClick={() => setBankId(b.id)} style={{
+                    display:'flex', justifyContent:'space-between', alignItems:'center', padding:'14px 16px', borderRadius:14,
+                    border:`1.5px solid ${bankId===b.id ? T.gold : T.brd}`,
+                    background: bankId===b.id ? T.goldD : T.w04, cursor:'pointer',
+                  }}>
+                    <div style={{ display:'flex', alignItems:'center', gap:10 }}>
+                      {/* Colored bank logo */}
+                      <div style={{ width:38, height:38, borderRadius:10, background:cfg.color, display:'flex', alignItems:'center', justifyContent:'center', flexShrink:0 }}>
+                        <span style={{ fontSize:11, fontWeight:800, color:'#fff', letterSpacing:'-0.02em' }}>{cfg.initials}</span>
+                      </div>
+                      <div style={{ textAlign:'left' }}>
+                        <p style={{ fontSize:12, fontWeight:600, color:bankId===b.id?T.gold:T.w, margin:0 }}>{b.name} ****{b.last4}</p>
+                        <p style={{ fontSize:10, color:T.w40, margin:0 }}>{b.accountType} · {b.currency}</p>
+                      </div>
                     </div>
-                    <div style={{ textAlign:'left' }}>
-                      <p style={{ fontSize:12, fontWeight:600, color:bankId===b.id?T.gold:T.w, margin:0 }}>{b.name} ****{b.last4}</p>
-                      <p style={{ fontSize:10, color:T.w40, margin:0 }}>{b.accountType} · {b.currency}</p>
-                    </div>
-                  </div>
-                  <Badge label={b.isVerified ? 'Verificada' : 'Pendiente'} variant={b.isVerified ? 'green' : 'gold'}/>
-                </button>
-              ))}
+                    <Badge label={b.isVerified ? 'Verificada' : 'Pendiente'} variant={b.isVerified ? 'green' : 'gold'}/>
+                  </button>
+                )
+              })}
               <button style={{ padding:'12px 0', borderRadius:14, border:`1px dashed ${T.brd}`, background:'transparent', color:T.w40, fontSize:12, fontWeight:600, cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', gap:6, fontFamily:'inherit' }}>
                 + Agregar cuenta bancaria
               </button>
@@ -268,17 +281,40 @@ export default function OffRampScreen({ onNavigate }: Props) {
             {/* Summary */}
             <div style={{ background:T.bg3, borderRadius:14, padding:16, border:`1px solid ${T.brdA}`, marginBottom:12 }}>
               <p style={{ fontSize:11, fontWeight:700, color:T.w60, textTransform:'uppercase', letterSpacing:'0.1em', margin:'0 0 12px' }}>Resumen del retiro</p>
+
+              {/* Key info always visible */}
               <Row label="Envías" value={`${fmtCrypto(amount, ASSETS[asset].decimals)} ${asset}`}/>
-              <Row label="Valor USD" value={`$${(numAmt * priceP).toFixed(2)}`}/>
-              <Row label="TRM aplicada" value={`${fiatRt.toLocaleString(undefined, { maximumFractionDigits:2 })} ${fiatCur}/USD`}/>
-              <Row label="Gross en destino" value={`${curFiat.symbol}${Math.round(numAmt * priceP * fiatRt).toLocaleString()} ${fiatCur}`}/>
-              <Row label={`Fee plataforma (${(quote.feeBreakdown.platformFee / quote.fiatAmount * 100).toFixed(1)}%)`} value={`-${curFiat.symbol}${quote.feeBreakdown.platformFee.toLocaleString()}`} color={T.red}/>
-              <Row label="Fee red (Polygon)" value={`-${curFiat.symbol}${quote.feeBreakdown.networkFee.toLocaleString()}`} color={T.red}/>
-              <Row label="Fee proveedor (Transak)" value={`-${curFiat.symbol}${quote.feeBreakdown.partnerFee.toLocaleString()}`} color={T.red}/>
               <Row label="Cuenta" value={`${bank.name} ****${bank.last4}`}/>
               <Row label="Tiempo" value={quote.estimatedArrival}/>
-              <div style={{ paddingTop:12, display:'flex', justifyContent:'space-between', alignItems:'baseline' }}>
-                <span style={{ fontSize: fs.base, fontWeight:700, color:T.w60 }}>Recibes aproximadamente</span>
+
+              {/* Total fee collapsed */}
+              <button
+                onClick={() => setShowFees(!showFees)}
+                style={{ width:'100%', display:'flex', justifyContent:'space-between', alignItems:'center', padding:'8px 0', background:'none', border:'none', borderTop:`1px solid ${T.w04}`, cursor:'pointer', marginTop:4 }}
+              >
+                <span style={{ fontSize: fs.xs, color:T.w40 }}>Fee total</span>
+                <div style={{ display:'flex', alignItems:'center', gap:6 }}>
+                  <span style={{ fontSize: fs.xs, fontWeight:600, color:T.red }}>-{curFiat.symbol}{quote.fee.toLocaleString()} {fiatCur}</span>
+                  <svg width={10} height={10} viewBox="0 0 24 24" fill="none" stroke={T.w25} strokeWidth={2} strokeLinecap="round"
+                    style={{ transform: showFees ? 'rotate(180deg)' : 'none', transition:'transform 0.2s' }}>
+                    <path d="M6 9l6 6 6-6"/>
+                  </svg>
+                </div>
+              </button>
+
+              {/* Fee detail — collapsed by default */}
+              {showFees && (
+                <div style={{ paddingLeft:8, borderLeft:`2px solid ${T.w08}`, marginBottom:4 }}>
+                  <Row label="TRM aplicada" value={`${fiatRt.toLocaleString(undefined, { maximumFractionDigits:2 })} ${fiatCur}/USD`}/>
+                  <Row label={`Fee plataforma (${(quote.feeBreakdown.platformFee / quote.fiatAmount * 100).toFixed(1)}%)`} value={`-${curFiat.symbol}${quote.feeBreakdown.platformFee.toLocaleString()}`} color={T.red}/>
+                  <Row label="Fee red (Polygon)" value={`-${curFiat.symbol}${quote.feeBreakdown.networkFee.toLocaleString()}`} color={T.red}/>
+                  <Row label="Fee proveedor (Transak)" value={`-${curFiat.symbol}${quote.feeBreakdown.partnerFee.toLocaleString()}`} color={T.red}/>
+                </div>
+              )}
+
+              {/* Net amount — always prominent */}
+              <div style={{ paddingTop:12, display:'flex', justifyContent:'space-between', alignItems:'center', borderTop:`1px solid ${T.w08}` }}>
+                <span style={{ fontSize: fs.base, fontWeight:700, color:T.w60 }}>Recibes</span>
                 <div style={{ textAlign:'right' }}>
                   <p style={{ fontSize:20, fontWeight:600, color:T.green, margin:0 }}>{curFiat.symbol}{quote.fiatAmount.toLocaleString()}</p>
                   <p style={{ fontSize:10, color:T.w40, margin:0 }}>{fiatCur} · {quote.estimatedArrival}</p>

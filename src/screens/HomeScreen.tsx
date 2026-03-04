@@ -3,7 +3,7 @@ import { AreaChart, Area, ResponsiveContainer } from 'recharts'
 import { useWalletStore } from '@/store/walletStore'
 import { AssetIcon, TxRow } from '@/components/ui/AssetIcon'
 import { SectionHeader, PctChange } from '@/components/ui/primitives'
-import { T, fs, br } from '@/components/ui/tokens'
+import { T, fs } from '@/components/ui/tokens'
 import { ASSETS, ASSET_SYMBOLS } from '@/constants'
 import { fmtFiat, fmtCrypto, shortenAddress } from '@/utils'
 
@@ -68,8 +68,26 @@ export default function HomeScreen({ onNavigate }: Props) {
         </div>
       </div>
 
+      {/* Address pill — visible near top */}
+      {user?.address && (
+        <div style={{ display:'flex', alignItems:'center', gap:8, padding:'8px 20px 0' }}>
+          <div style={{ flex:1, display:'flex', alignItems:'center', gap:8, padding:'8px 12px', background:T.bg3, borderRadius:20, border:`1px solid ${T.brd}` }}>
+            <div style={{ width:6, height:6, borderRadius:'50%', background:T.green, flexShrink:0 }}/>
+            <span style={{ fontSize:10, color:T.w40, fontFamily:'monospace', flex:1 }}>{shortenAddress(user.address, 8)}</span>
+            <button
+              onClick={() => { navigator.clipboard.writeText(user.address) }}
+              style={{ background:'none', border:'none', cursor:'pointer', padding:0, display:'flex', alignItems:'center' }}
+            >
+              <svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke={T.w40} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                <rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Balance */}
-      <div style={{ padding:'20px 20px 0', textAlign:'center' }}>
+      <div style={{ padding:'16px 20px 0', textAlign:'center' }}>
         <div style={{ display:'flex', alignItems:'center', justifyContent:'center', gap:8, marginBottom:6 }}>
           <span style={{ fontSize:11, color:T.w40, fontWeight:500, textTransform:'uppercase', letterSpacing:'0.14em' }}>Portafolio Total</span>
           <button onClick={() => setShowBal(!showBal)} style={{ background:'none', border:'none', cursor:'pointer', display:'flex', padding:0 }}>
@@ -100,7 +118,7 @@ export default function HomeScreen({ onNavigate }: Props) {
 
         {/* CTG sparkline */}
         {ctgHistory.length > 0 && (
-          <div style={{ height:52, margin:'0 -8px 16px' }}>
+          <div style={{ height:88, margin:'0 -8px 16px' }}>
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={ctgHistory.map(p => ({ p: p.price }))}>
                 <defs>
@@ -130,7 +148,7 @@ export default function HomeScreen({ onNavigate }: Props) {
                 <path d={a.icon}/>
               </svg>
             </div>
-            <span style={{ fontSize:10, fontWeight:600, color:T.w40, letterSpacing:'0.05em' }}>{a.label}</span>
+            <span style={{ fontSize:12, fontWeight:600, color:T.w60, letterSpacing:'0.04em' }}>{a.label}</span>
           </button>
         ))}
       </div>
@@ -165,22 +183,6 @@ export default function HomeScreen({ onNavigate }: Props) {
           )
         })}
       </div>
-
-      {/* Address chip */}
-      {user?.address && (
-        <div style={{ margin:'12px 20px 0', padding:'10px 14px', background:T.bg3, borderRadius:br.md, border:`1px solid ${T.brd}`, display:'flex', justifyContent:'space-between', alignItems:'center' }}>
-          <div>
-            <p style={{ fontSize:9, color:T.w25, margin:'0 0 2px', textTransform:'uppercase', letterSpacing:'0.1em' }}>Tu dirección Polygon</p>
-            <p style={{ fontSize:11, color:T.w60, margin:0, fontFamily:'monospace' }}>{shortenAddress(user.address, 6)}</p>
-          </div>
-          <button
-            onClick={() => navigator.clipboard.writeText(user.address)}
-            style={{ background:T.goldD, border:`1px solid ${T.brd}`, borderRadius:8, padding:'6px 10px', cursor:'pointer', fontSize:10, fontWeight:600, color:T.gold }}
-          >
-            Copiar
-          </button>
-        </div>
-      )}
 
       {/* Recent transactions */}
       <div style={{ padding:'14px 20px 8px' }}>

@@ -24,6 +24,7 @@ const WelcomeScreen       = React.lazy(() => import('./screens/WelcomeScreen'))
 const NotificationsScreen = React.lazy(() => import('./screens/NotificationsScreen'))
 const HistoryScreen       = React.lazy(() => import('./screens/HistoryScreen'))
 const EcosystemScreen     = React.lazy(() => import('./screens/EcosystemScreen'))
+const OnboardingScreen    = React.lazy(() => import('./screens/OnboardingScreen'))
 
 // ── QUERY CLIENT ───────────────────────────────────────────
 const queryClient = new QueryClient({
@@ -68,7 +69,8 @@ const WalletApp: React.FC = () => {
   // Privy authentication
   const { isAuthenticated, isLoading: authLoading, user: privyUser } = useAuth()
 
-  const [screen, setScreen] = React.useState<ScreenId>('home')
+  const [screen,      setScreen]      = React.useState<ScreenId>('home')
+  const [onboarded,   setOnboarded]   = React.useState(() => !!localStorage.getItem('ctg_onboarded'))
 
   // Sync Privy user to wallet store when authenticated
   useEffect(() => {
@@ -104,6 +106,19 @@ const WalletApp: React.FC = () => {
         </div>
       }>
         <WelcomeScreen onComplete={() => {}} />
+      </React.Suspense>
+    )
+  }
+
+  // ── ONBOARDING (first login) ──────────────────────────────
+  if (!onboarded) {
+    return (
+      <React.Suspense fallback={
+        <div style={{ flex:1, display:'flex', alignItems:'center', justifyContent:'center' }}>
+          <span className="spin" style={{ width:28, height:28, border:`2px solid ${T.gold}30`, borderTopColor:T.gold, borderRadius:'50%', display:'inline-block' }}/>
+        </div>
+      }>
+        <OnboardingScreen onDone={() => setOnboarded(true)} />
       </React.Suspense>
     )
   }
