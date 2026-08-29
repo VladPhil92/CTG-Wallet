@@ -9,6 +9,19 @@ const CTG_USER_ID = '123e4567-e89b-42d3-a456-426614174000'
 const PRIVY_USER_ID = 'did:privy:legacy-user-001'
 const LEGACY_WALLET = '0x742d35Cc6634C0532925a3b8D4C9E5d4b2C1a8F1'
 
+function expectCanonicalError(
+  fn: () => unknown,
+  code: CanonicalIdentityError['code'],
+) {
+  try {
+    fn()
+    throw new Error(`Expected CanonicalIdentityError(${code})`)
+  } catch (error) {
+    expect(error).toBeInstanceOf(CanonicalIdentityError)
+    expect((error as CanonicalIdentityError).code).toBe(code)
+  }
+}
+
 describe('canonicalIdentity convergence guard', () => {
   it('keeps canonical CTG identity separate from the Privy provider identity', () => {
     const identity = buildCanonicalIdentityEnvelope({
@@ -37,54 +50,42 @@ describe('canonicalIdentity convergence guard', () => {
   })
 
   it('fails closed when Privy returns a different wallet than the recorded legacy wallet', () => {
-    expect(() => buildCanonicalIdentityEnvelope({
+    expectCanonicalError(() => buildCanonicalIdentityEnvelope({
       canonicalCtgUserId: CTG_USER_ID,
       privyUserId: PRIVY_USER_ID,
       walletAddress: '0x1111111111111111111111111111111111111111',
       expectedLegacyWalletAddress: LEGACY_WALLET,
-    })).toThrowError(CanonicalIdentityError)
-
-    try {
-      buildCanonicalIdentityEnvelope({
-        canonicalCtgUserId: CTG_USER_ID,
-        privyUserId: PRIVY_USER_ID,
-        walletAddress: '0x1111111111111111111111111111111111111111',
-        expectedLegacyWalletAddress: LEGACY_WALLET,
-      })
-    } catch (error) {
-      expect(error).toBeInstanceOf(CanonicalIdentityError)
-      expect((error as CanonicalIdentityError).code).toBe('LEGACY_WALLET_MISMATCH')
-    }
+    }), 'LEGACY_WALLET_MISMATCH')
   })
 
   it('rejects a missing/non-UUID canonical CTG user identifier', () => {
-    expect(() => buildCanonicalIdentityEnvelope({
+    expectCanonicalError(() => buildCanonicalIdentityEnvelope({
       canonicalCtgUserId: PRIVY_USER_ID,
       privyUserId: PRIVY_USER_ID,
       walletAddress: LEGACY_WALLET,
-    })).toThrowError(expect.objectContaining({ code: 'INVALID_CANONICAL_USER_ID' }))
+    }), 'INVALID_CANONICAL_USER_ID')
   })
 
   it('rejects a missing Privy provider identity', () => {
-    expect(() => buildCanonicalIdentityEnvelope({
+    expectCanonicalError(() => buildCanonicalIdentityEnvelope({
       canonicalCtgUserId: CTG_USER_ID,
       privyUserId: '',
       walletAddress: LEGACY_WALLET,
-    })).toThrowError(expect.objectContaining({ code: 'INVALID_PRIVY_USER_ID' }))
+    }), 'INVALID_PRIVY_USER_ID')
   })
 
   it('rejects invalid current and legacy EVM addresses', () => {
-    expect(() => buildCanonicalIdentityEnvelope({
+    expectCanonicalError(() => buildCanonicalIdentityEnvelope({
       canonicalCtgUserId: CTG_USER_ID,
       privyUserId: PRIVY_USER_ID,
       walletAddress: '0x1234',
-    })).toThrowError(expect.objectContaining({ code: 'INVALID_EVM_ADDRESS' }))
+    }), 'INVALID_EVM_ADDRESS')
 
-    expect(() => buildCanonicalIdentityEnvelope({
+    expectCanonicalError(() => buildCanonicalIdentityEnvelope({
       canonicalCtgUserId: CTG_USER_ID,
       privyUserId: PRIVY_USER_ID,
       walletAddress: LEGACY_WALLET,
       expectedLegacyWalletAddress: 'not-an-address',
-    })).toThrowError(expect.objectContaining({ code: 'INVALID_LEGACY_EVM_ADDRESS' }))
+    }), 'INVALID_LEGACY_EVM_ADDRESS')
   })
 })
