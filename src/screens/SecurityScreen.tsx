@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, type ReactNode } from 'react'
 import { useWalletStore } from '@/store/walletStore'
 import { ScreenHeader, Button, InfoBox } from '@/components/ui/primitives'
 import { T, fs, br } from '@/components/ui/tokens'
@@ -13,25 +13,51 @@ interface Props { onBack: () => void }
 
 type PinMode = null | 'change_verify_old' | 'change_new' | 'change_confirm'
 
+type SettingRowProps = {
+  label: string
+  sub?: string
+  right?: ReactNode
+  onPress?: () => void
+}
+
+function SettingRow({ label, sub, right, onPress }: SettingRowProps) {
+  return (
+    <div
+      onClick={onPress}
+      style={{
+        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+        padding: '14px 0', borderBottom: `1px solid ${T.w04}`,
+        cursor: onPress ? 'pointer' : 'default',
+      }}
+    >
+      <div>
+        <p style={{ fontSize: fs.base, color: T.w, margin: 0 }}>{label}</p>
+        {sub && <p style={{ fontSize: 10, color: T.w40, margin: '2px 0 0' }}>{sub}</p>}
+      </div>
+      {right ?? (onPress && (
+        <svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke={T.w25} strokeWidth={2} strokeLinecap="round"><path d="M9 18l6-6-6-6"/></svg>
+      ))}
+    </div>
+  )
+}
+
 export default function SecurityScreen({ onBack }: Props) {
   const user = useWalletStore(s => s.user)
-
-  const [biometricSupported, setBiometricSupported] = useState(false)
-  const [biometricEnabled,   setBiometricEnabled]   = useState(false)
-  const [pinMode,  setPinMode]  = useState<PinMode>(null)
-  const [pinInput, setPinInput] = useState('')
-  const [newPin,   setNewPin]   = useState('')
-  const [pinErr,   setPinErr]   = useState('')
-  const [loading,  setLoading]  = useState(false)
-
   const userId = user?.id ?? 'demo'
 
+  const [biometricSupported, setBiometricSupported] = useState(false)
+  const [biometricEnabled, setBiometricEnabled] = useState(() => hasBiometricCredential(userId))
+  const [pinMode, setPinMode] = useState<PinMode>(null)
+  const [pinInput, setPinInput] = useState('')
+  const [newPin, setNewPin] = useState('')
+  const [pinErr, setPinErr] = useState('')
+  const [loading, setLoading] = useState(false)
+
   useEffect(() => {
-    isBiometricSupported().then(setBiometricSupported)
-    setBiometricEnabled(hasBiometricCredential(userId))
+    void isBiometricSupported().then(setBiometricSupported)
+    void Promise.resolve(hasBiometricCredential(userId)).then(setBiometricEnabled)
   }, [userId])
 
-  // ── Biometric toggle ──────────────────────────────────────
   const handleToggleBiometric = async () => {
     if (biometricEnabled) {
       clearBiometricCredential(userId)
@@ -50,7 +76,6 @@ export default function SecurityScreen({ onBack }: Props) {
     }
   }
 
-  // ── PIN change flow ───────────────────────────────────────
   const handlePinSubmit = async () => {
     setPinErr('')
     if (pinMode === 'change_verify_old') {
@@ -68,32 +93,11 @@ export default function SecurityScreen({ onBack }: Props) {
     }
   }
 
-  const SettingRow = ({ label, sub, right, onPress }: {
-    label: string; sub?: string; right?: React.ReactNode; onPress?: () => void
-  }) => (
-    <div
-      onClick={onPress}
-      style={{
-        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-        padding: '14px 0', borderBottom: `1px solid ${T.w04}`,
-        cursor: onPress ? 'pointer' : 'default',
-      }}
-    >
-      <div>
-        <p style={{ fontSize: fs.base, color: T.w, margin: 0 }}>{label}</p>
-        {sub && <p style={{ fontSize: 10, color: T.w40, margin: '2px 0 0' }}>{sub}</p>}
-      </div>
-      {right ?? (onPress && (
-        <svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke={T.w25} strokeWidth={2} strokeLinecap="round"><path d="M9 18l6-6-6-6"/></svg>
-      ))}
-    </div>
-  )
-
   if (pinMode) {
     const titles: Record<NonNullable<PinMode>, string> = {
       change_verify_old: 'Ingresa tu PIN actual',
-      change_new:        'Nuevo PIN (4–8 dígitos)',
-      change_confirm:    'Confirma el nuevo PIN',
+      change_new: 'Nuevo PIN (4–8 dígitos)',
+      change_confirm: 'Confirma el nuevo PIN',
     }
     return (
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
@@ -129,8 +133,6 @@ export default function SecurityScreen({ onBack }: Props) {
     <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
       <ScreenHeader title="Seguridad" onBack={onBack}/>
       <div style={{ flex: 1, overflowY: 'auto', padding: '16px 20px' }}>
-
-        {/* Biometric section */}
         <p style={{ fontSize: fs.xs, fontWeight: 700, color: T.w40, textTransform: 'uppercase', letterSpacing: '0.1em', margin: '0 0 8px' }}>Acceso Biométrico</p>
         <div style={{ background: T.bg3, borderRadius: 14, padding: '4px 16px', border: `1px solid ${T.brd}`, marginBottom: 16 }}>
           <SettingRow
@@ -162,7 +164,6 @@ export default function SecurityScreen({ onBack }: Props) {
           </InfoBox>
         )}
 
-        {/* PIN section */}
         <p style={{ fontSize: fs.xs, fontWeight: 700, color: T.w40, textTransform: 'uppercase', letterSpacing: '0.1em', margin: '16px 0 8px' }}>PIN de acceso</p>
         <div style={{ background: T.bg3, borderRadius: 14, padding: '4px 16px', border: `1px solid ${T.brd}`, marginBottom: 16 }}>
           <SettingRow
@@ -173,13 +174,10 @@ export default function SecurityScreen({ onBack }: Props) {
           <SettingRow
             label="Auto-bloqueo"
             sub="5 minutos de inactividad"
-            right={
-              <span style={{ fontSize: fs.xs, color: T.gold, fontWeight: 600 }}>5 min</span>
-            }
+            right={<span style={{ fontSize: fs.xs, color: T.gold, fontWeight: 600 }}>5 min</span>}
           />
         </div>
 
-        {/* Info */}
         <div style={{ background: T.bg3, borderRadius: 14, padding: '12px 16px', border: `1px solid ${T.brd}`, marginBottom: 16 }}>
           <p style={{ fontSize: fs.xs, fontWeight: 700, color: T.w40, textTransform: 'uppercase', letterSpacing: '0.08em', margin: '0 0 8px' }}>Tecnología de seguridad</p>
           {[
