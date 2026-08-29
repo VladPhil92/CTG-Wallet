@@ -71,7 +71,7 @@ jobs:
 
       # ── 8. SUBIR ARTEFACTO ───────────────────────────────────
       - name: Upload AAB artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ctg-one-wallet-android-${{ github.run_number }}
           path: android/app/build/outputs/bundle/release/app-release.aab
