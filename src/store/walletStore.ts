@@ -9,6 +9,7 @@ import { persist, subscribeWithSelector } from 'zustand/middleware'
 import type {
   WalletState, WalletUser, AssetBalance, Transaction,
   FiatCurrency, BankAccount, FiatRate, PricePoint, StakingPosition,
+  PriceAlert, ChainId,
 } from '@/types'
 import type { AssetSymbol } from '@/types'
 import { ASSET_SYMBOLS } from '@/constants'
@@ -35,6 +36,7 @@ interface WalletStore extends WalletState {
   setUser:       (user: WalletUser | null) => void
   lock:          () => void
   unlock:        () => void
+  logout:        () => void  // Clear all state on sign out
 
   // Actions — Balances
   setBalances:   (balances: Record<AssetSymbol, AssetBalance>) => void
@@ -63,6 +65,19 @@ interface WalletStore extends WalletState {
   // Actions — Notifications
   addNotification:   (n: Notification) => void
   markAllRead:       () => void
+
+  // Actions — Price Alerts
+  priceAlerts:       PriceAlert[]
+  addPriceAlert:     (alert: Omit<PriceAlert, 'id' | 'createdAt' | 'triggered'>) => void
+  removePriceAlert:  (id: string) => void
+  togglePriceAlert:  (id: string) => void
+  checkPriceAlerts:  (prices: Record<string, number>) => void
+
+  // Phase 3 — Multi-chain
+  activeChain:    ChainId
+  btcAddress:     string | null
+  setActiveChain: (chain: ChainId) => void
+  setBtcAddress:  (addr: string | null) => void
 
   // Computed
   totalUSD:  () => number
@@ -104,11 +119,29 @@ export const useWalletStore = create<WalletStore>()(
         notifications:    [],
         unreadCount:      0,
         lastSynced:       0,
+        priceAlerts:      [],
+        // Phase 3
+        activeChain:      'polygon' as ChainId,
+        btcAddress:       null,
 
         // ── Auth ──────────────────────────────────────────
         setUser: (user) => set({ user, isInitialized: true }),
         lock:    () => set({ isLocked: true }),
         unlock:  () => set({ isLocked: false }),
+        logout:  () => set({
+          user: null,
+          isInitialized: false,
+          isLocked: true,
+          balances: emptyBalances(),
+          prices: {} as Record<AssetSymbol, number>,
+          priceHistory: {} as Record<AssetSymbol, PricePoint[]>,
+          transactions: [],
+          bankAccounts: [],
+          stakingPositions: [],
+          notifications: [],
+          unreadCount: 0,
+          lastSynced: 0,
+        }),
 
         // ── Balances ──────────────────────────────────────
         setBalances: (balances) => set({ balances, lastSynced: Date.now() }),
@@ -168,7 +201,62 @@ export const useWalletStore = create<WalletStore>()(
             unreadCount:   0,
           })),
 
-        // ── Computed ──────────────────────────────────────
+        // ── Phase 3: Multi-chain ────────────────────────────────
+        setActiveChain: (chain) => set({ activeChain: chain }),
+        setBtcAddress:  (addr)  => set({ btcAddress: addr }),
+
+        // ── Price Alerts ───────────────────────────────────
+        addPriceAlert: (alert) =>
+          set(s => ({
+            priceAlerts: [...s.priceAlerts, {
+              ...alert,
+              id: `pa_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+              createdAt: Date.now(),
+              triggered: false,
+            }],
+          })),
+
+        removePriceAlert: (id) =>
+          set(s => ({ priceAlerts: s.priceAlerts.filter(a => a.id !== id) })),
+
+        togglePriceAlert: (id) =>
+          set(s => ({
+            priceAlerts: s.priceAlerts.map(a =>
+              a.id === id ? { ...a, active: !a.active } : a
+            ),
+          })),
+
+        checkPriceAlerts: (prices) =>
+          set(s => {
+            const triggered: typeof s.notifications = []
+            const updated = s.priceAlerts.map(alert => {
+              if (!alert.active || alert.triggered) return alert
+              const price = prices[alert.asset]
+              if (price === undefined) return alert
+              const hit =
+                (alert.condition === 'above' && price >= alert.targetPrice) ||
+                (alert.condition === 'below' && price <= alert.targetPrice)
+              if (hit) {
+                triggered.push({
+                  id:        `notif_${Date.now()}`,
+                  type:      'price_alert',
+                  title:     `⚠️ Alerta de precio: ${alert.asset}`,
+                  body:      `${alert.asset} ${alert.condition === 'above' ? 'superó' : 'bajó de'} $${alert.targetPrice.toLocaleString()} USD`,
+                  timestamp: Date.now(),
+                  read:      false,
+                })
+                return { ...alert, triggered: true }
+              }
+              return alert
+            })
+            return {
+              priceAlerts:   updated,
+              notifications: [...triggered, ...s.notifications].slice(0, 50),
+              unreadCount:   s.unreadCount + triggered.length,
+            }
+          }),
+
+        // ── Computed
         totalUSD: () => {
           const { balances } = get()
           return Object.values(balances).reduce((sum, a) => sum + a.balanceUSD, 0)
@@ -184,11 +272,15 @@ export const useWalletStore = create<WalletStore>()(
         name: 'ctg-wallet-store',
         // Only persist non-sensitive, non-real-time data
         partialize: (state) => ({
-          user:         state.user,
-          currency:     state.currency,
-          bankAccounts: state.bankAccounts,
-          transactions: state.transactions,
+          user:          state.user,
+          currency:      state.currency,
+          bankAccounts:  state.bankAccounts,
+          transactions:  state.transactions,
           isInitialized: state.isInitialized,
+          priceAlerts:   state.priceAlerts,
+          // Phase 3
+          activeChain:   state.activeChain,
+          btcAddress:    state.btcAddress,
         }),
       }
     )

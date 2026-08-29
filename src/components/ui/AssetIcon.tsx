@@ -1,27 +1,58 @@
 import React from 'react'
-import { T, br, fs } from './tokens'
-import { Badge } from './primitives'
+import { T, fs } from './tokens'
 import { ASSETS } from '@/constants'
 import type { AssetSymbol, Transaction, FiatCurrency } from '@/types'
 import { fmtCrypto, fmtFiat, fmtDate, txLabel, txSign } from '@/utils'
 
-// ── ASSET ICON ─────────────────────────────────────────────
-const CTG_LOGO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAMAAABg3Am1AAAAIGNIUk0AAHomAACAhAAA+gAAAIDoAAB1MAAA6mAAADqYAAAXcJy6UTwAAAEsUExURQAAAP/uZv/dZv/dVe7MZt27Vcy7VcyqVe67Ve7MVf/MVd3MVbuZRLuZM7uIM7uIIsyZRMyqRN27RO7MRP/MRO67RMyZIt2ZIt2qIt2qM8yIIt2qRP/ud6qIIruIEbt3Ebt3IsyqM+6qM+6qIsyIEcyZM//dd6p3It27Zt3MZplmIt2ZM8yqZu7dd93Md92qVcy7Zt27M5l3Iu67MwAAAIhmIu7Md7uqRJlmEap3EapmEe7dZndEEd27d5lVAKpmAIhVAP/dRP/MZohmEYhEAJlmAKqIM8yIM4hVEcyZVXdVEWZEAFUzAHdEAEQiALuZVTMiEYhVImYzAP///5l3MzMiImYiAKp3M0QRAKqIRFUiALuZIjMRAP+7RDMAAJl3Ef//dyIAABEAAGZVIjtzCNkAAAABdFJOUwBA5thmAAAAAWJLR0QAiAUdSAAAAOd0SU1FB+oCEQ0BD2gSTl0AAAQySURBVBjTYmBgZGJmYWVj5+Dk4ubh5eMXEBQSFhEVE5eQlJKWkZWTV1BUUlZRVVPX0NTS1tHV0zcwNDI2MTUzt7C0sraxtbN3cHRydnF1c/fw9PL28fXzDwgMCg4JDQuPiIyKjomNi09ITEpOSU1Lz8jMys7JzcsvKCwqLiktK6+orKquqW2ob2hobWvv6Ozq7unt6x8YHBoeGZ2YnJ6anV9YXFpeWd3Y3Nre2T84NDwyOjY+MTk1PTM7N7+wuLS8srq2vrG5tb2zu7d/cHh0fHJ6dn5xeXV9c3t3f/AAAAAAABsA/P/GDuEAAAAASUVORK5CYII='
+// ── ASSET ICON ───────────────────────────────────────────────────
+// TrustWallet CDN — logos by contract address or chain info
+const TW_POL = 'https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/polygon/assets'
+const TW_ETH = 'https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/ethereum'
+const TW_BNB = 'https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/smartchain'
+const TW_BTC = 'https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/bitcoin'
+const TOKEN_LOGOS: Partial<Record<AssetSymbol, string>> = {
+  CTG:  '/logo-ctg.png',
+  USDC: `${TW_POL}/0x2791Bca1f2de4661ED88A30C99A7a9449Aa84174/logo.png`,
+  USDT: `${TW_POL}/0xc2132D05D31c914a87C6611C10748AEb04B58e8F/logo.png`,
+  WETH: `${TW_POL}/0x7ceB23fD6bC0adD59E62ac25578270cFf1b9f619/logo.png`,
+  WBTC: `${TW_POL}/0x1BFD67037B42Cf73acF2047067bd4F2C47D9BfD6/logo.png`,
+  POL:  'https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/polygon/info/logo.png',
+  // Phase 3: native chain assets
+  ETH:  `${TW_ETH}/info/logo.png`,
+  BNB:  `${TW_BNB}/info/logo.png`,
+  BTC:  `${TW_BTC}/info/logo.png`,
+}
 
 export const AssetIcon: React.FC<{ symbol: AssetSymbol; size?: number }> = ({ symbol, size = 36 }) => {
   const asset = ASSETS[symbol]
-  const glyphs: Partial<Record<AssetSymbol, string>> = {
-    USDC: '$', USDT: '$', POL: '⬡', WETH: 'Ξ', WBTC: '₿',
-  }
+  const logoUrl = TOKEN_LOGOS[symbol]
 
-  if (symbol === 'CTG') {
+  if (logoUrl) {
     return (
-      <div style={{ width:size, height:size, borderRadius:'50%', overflow:'hidden', flexShrink:0, border:`1.5px solid ${T.gold}30` }}>
-        <img src={CTG_LOGO} alt="CTG" style={{ width:'100%', height:'100%' }}/>
+      <div style={{ width:size, height:size, borderRadius:'50%', overflow:'hidden', flexShrink:0, border:`1.5px solid ${asset.color}30`, background:'#000', display:'flex', alignItems:'center', justifyContent:'center' }}>
+        <img
+          src={logoUrl}
+          alt={symbol}
+          style={{ width:'100%', height:'100%', objectFit:'contain' }}
+          onError={(e) => {
+            // fallback to colored initial if CDN fails
+            const el = e.currentTarget
+            el.style.display = 'none'
+            if (el.parentElement) {
+              el.parentElement.style.background = asset.bgColor
+              el.parentElement.innerHTML = `<span style="font-size:${size*0.38}px;font-weight:700;color:${asset.color}">${symbol[0]}</span>`
+            }
+          }}
+        />
       </div>
     )
   }
 
+  // Generic fallback (no logo URL)
+  const glyphs: Partial<Record<AssetSymbol, string>> = {
+    USDC: '$', USDT: '$', POL: '⬡', WETH: 'Ξ', WBTC: '₿',
+    ETH: 'Ξ', BNB: '◆', BTC: '₿',
+  }
   return (
     <div style={{
       width:size, height:size, borderRadius:'50%', background:asset.bgColor,
@@ -64,7 +95,7 @@ export const TxRow: React.FC<TxRowProps> = ({ tx, currency, fiatRate, prices, on
   const sign     = txSign(tx.type)
   const assetP   = prices[tx.asset] ?? 0
   const fiatVal  = (tx.amountUSD || parseFloat(tx.amount) * assetP) * fiatRate
-  const statusColors: Record<string, string> = { pending:T.amber, confirmed:T.green, failed:T.red }
+  // statusColors available for future use: { pending:T.amber, confirmed:T.green, failed:T.red }
 
   return (
     <div

@@ -155,8 +155,8 @@ export const Row: React.FC<RowProps> = ({ label, value, sub, bold, color }) => (
 )
 
 // ── SPINNER ────────────────────────────────────────────────
-export const Spinner: React.FC<{ size?: number; color?: string }> = ({ size=20, color=T.gold }) => (
-  <span className="spin" style={{ width:size, height:size, border:`2px solid ${color}30`, borderTopColor:color, borderRadius:'50%', display:'inline-block', flexShrink:0 }}/>
+export const Spinner: React.FC<{ size?: number; color?: string; style?: CSSProperties }> = ({ size=20, color=T.gold, style }) => (
+  <span className="spin" style={{ width:size, height:size, border:`2px solid ${color}30`, borderTopColor:color, borderRadius:'50%', display:'inline-block', flexShrink:0, ...style }}/>
 )
 
 // ── DIVIDER ────────────────────────────────────────────────

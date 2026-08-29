@@ -11,7 +11,7 @@
 
 import axios from 'axios'
 import type { AssetSymbol, FiatCurrency, OffRampQuote, BankAccount } from '@/types'
-import { ASSETS, FEES } from '@/constants'
+import { FEES } from '@/constants'
 
 const TRANSAK_URL = import.meta.env.VITE_TRANSAK_URL    ?? 'https://staging-global.transak.com'
 const TRANSAK_KEY = import.meta.env.VITE_TRANSAK_API_KEY ?? ''

@@ -1,29 +1,42 @@
-import React, { useState } from 'react'
+import { useState } from 'react'
 import { AreaChart, Area, ResponsiveContainer } from 'recharts'
 import { useWalletStore } from '@/store/walletStore'
 import { AssetIcon, TxRow } from '@/components/ui/AssetIcon'
+import { NetworkSelector } from '@/components/ui/NetworkSelector'
 import { SectionHeader, PctChange } from '@/components/ui/primitives'
-import { T, fs, br } from '@/components/ui/tokens'
-import { ASSETS, ASSET_SYMBOLS } from '@/constants'
+import { T, fs } from '@/components/ui/tokens'
+import { ASSETS, CHAIN_ASSETS, CHAIN_CONFIG } from '@/constants'
 import { fmtFiat, fmtCrypto, shortenAddress } from '@/utils'
-import type { TabId } from '@/components/ui/AssetIcon'
+import { isValidBtcAddress } from '@/services/bitcoinService'
 
 interface Props { onNavigate: (s: string) => void }
 
 export default function HomeScreen({ onNavigate }: Props) {
-  const user        = useWalletStore(s => s.user)
-  const balances    = useWalletStore(s => s.balances)
-  const prices      = useWalletStore(s => s.prices)
-  const history     = useWalletStore(s => s.priceHistory)
-  const transactions= useWalletStore(s => s.transactions)
-  const currency    = useWalletStore(s => s.currency)
-  const fiatRates   = useWalletStore(s => s.fiatRates)
-  const totalFiat   = useWalletStore(s => s.totalFiat())
-  const totalUSD    = useWalletStore(s => s.totalUSD())
-  const setCurrency = useWalletStore(s => s.setCurrency)
-  const unreadCount = useWalletStore(s => s.unreadCount)
+  const user           = useWalletStore(s => s.user)
+  const balances       = useWalletStore(s => s.balances)
+  const prices         = useWalletStore(s => s.prices)
+  const history        = useWalletStore(s => s.priceHistory)
+  const transactions   = useWalletStore(s => s.transactions)
+  const currency       = useWalletStore(s => s.currency)
+  const fiatRates      = useWalletStore(s => s.fiatRates)
+  const totalFiat      = useWalletStore(s => s.totalFiat())
+  const totalUSD       = useWalletStore(s => s.totalUSD())
+  const setCurrency    = useWalletStore(s => s.setCurrency)
+  const unreadCount    = useWalletStore(s => s.unreadCount)
+  // Phase 3
+  const activeChain    = useWalletStore(s => s.activeChain)
+  const btcAddress     = useWalletStore(s => s.btcAddress)
+  const setActiveChain = useWalletStore(s => s.setActiveChain)
+  const setBtcAddress  = useWalletStore(s => s.setBtcAddress)
 
-  const [showBal, setShowBal] = useState(true)
+  const [showBal,      setShowBal]      = useState(true)
+  const [networkOpen,  setNetworkOpen]  = useState(false)
+  const [showBtcInput, setShowBtcInput] = useState(false)
+  const [btcInputVal,  setBtcInputVal]  = useState('')
+  const [btcError,     setBtcError]     = useState('')
+
+  const chainCfg    = CHAIN_CONFIG[activeChain]
+  const chainAssets = CHAIN_ASSETS[activeChain]
 
   const rate         = fiatRates[currency]?.rate ?? 1
   const ctgHistory   = history['CTG']?.slice(-12) ?? []
@@ -38,8 +51,31 @@ export default function HomeScreen({ onNavigate }: Props) {
 
   const recentTxs = transactions.slice(0, 4)
 
+  // BTC address save handler
+  const saveBtcAddress = () => {
+    const addr = btcInputVal.trim()
+    if (!isValidBtcAddress(addr)) {
+      setBtcError('Dirección Bitcoin inválida')
+      return
+    }
+    setBtcAddress(addr)
+    setShowBtcInput(false)
+    setBtcInputVal('')
+    setBtcError('')
+  }
+
   return (
     <div style={{ flex:1, overflowY:'auto' }}>
+      {/* Network Selector Modal */}
+      {networkOpen && (
+        <NetworkSelector
+          activeChain={activeChain}
+          balances={balances}
+          onSelect={setActiveChain}
+          onClose={() => setNetworkOpen(false)}
+        />
+      )}
+
       {/* Top bar */}
       <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', padding:'14px 20px 0' }}>
         <div style={{ display:'flex', alignItems:'center', gap:10 }}>
@@ -50,7 +86,7 @@ export default function HomeScreen({ onNavigate }: Props) {
             <p style={{ fontSize:13, fontWeight:700, color:T.w, margin:0 }}>CTG Wallet</p>
             <div style={{ display:'flex', alignItems:'center', gap:4 }}>
               <div style={{ width:5, height:5, borderRadius:'50%', background:T.green, boxShadow:`0 0 6px ${T.green}` }}/>
-              <span style={{ fontSize:9, color:T.green, fontWeight:600 }}>Polygon · {ASSET_SYMBOLS.length} activos</span>
+              <span style={{ fontSize:9, color:T.green, fontWeight:600 }}>Multi-chain · 4 redes</span>
             </div>
           </div>
         </div>
@@ -69,8 +105,57 @@ export default function HomeScreen({ onNavigate }: Props) {
         </div>
       </div>
 
+      {/* Network selector bar */}
+      <button
+        onClick={() => setNetworkOpen(true)}
+        style={{
+          display:'flex', alignItems:'center', gap:8,
+          margin:'8px 20px 0',
+          padding:'7px 14px',
+          background:`${chainCfg.color}14`,
+          border:`1px solid ${chainCfg.color}35`,
+          borderRadius:20, cursor:'pointer', width:'calc(100% - 40px)',
+        }}
+      >
+        <div style={{ width:8, height:8, borderRadius:'50%', background:chainCfg.color, boxShadow:`0 0 6px ${chainCfg.color}80`, flexShrink:0 }}/>
+        <span style={{ fontSize:11, color:chainCfg.color, fontWeight:700 }}>{chainCfg.name}</span>
+        <span style={{ fontSize:9, color:T.w25, marginLeft:4 }}>▼</span>
+        <span style={{ fontSize:9, color:T.w40, marginLeft:'auto' }}>{chainAssets.length} activo{chainAssets.length !== 1 ? 's' : ''}</span>
+      </button>
+
+      {/* Address pill — visible near top */}
+      {user?.address && activeChain !== 'bitcoin' && (
+        <div style={{ display:'flex', alignItems:'center', gap:8, padding:'8px 20px 0' }}>
+          <div style={{ flex:1, display:'flex', alignItems:'center', gap:8, padding:'8px 12px', background:T.bg3, borderRadius:20, border:`1px solid ${T.brd}` }}>
+            <div style={{ width:6, height:6, borderRadius:'50%', background:T.green, flexShrink:0 }}/>
+            <span style={{ fontSize:10, color:T.w40, fontFamily:'monospace', flex:1 }}>{shortenAddress(user.address, 8)}</span>
+            <button
+              onClick={() => { navigator.clipboard.writeText(user.address) }}
+              style={{ background:'none', border:'none', cursor:'pointer', padding:0, display:'flex', alignItems:'center' }}
+            >
+              <svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke={T.w40} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                <rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+      )}
+      {/* BTC address pill */}
+      {activeChain === 'bitcoin' && btcAddress && (
+        <div style={{ display:'flex', alignItems:'center', gap:8, padding:'8px 20px 0' }}>
+          <div style={{ flex:1, display:'flex', alignItems:'center', gap:8, padding:'8px 12px', background:T.bg3, borderRadius:20, border:`1px solid ${T.brd}` }}>
+            <span style={{ fontSize:13 }}>₿</span>
+            <span style={{ fontSize:10, color:T.w40, fontFamily:'monospace', flex:1 }}>{shortenAddress(btcAddress, 8)}</span>
+            <button
+              onClick={() => setBtcAddress(null)}
+              style={{ background:'none', border:'none', cursor:'pointer', padding:0, fontSize:10, color:T.w25 }}
+            >×</button>
+          </div>
+        </div>
+      )}
+
       {/* Balance */}
-      <div style={{ padding:'20px 20px 0', textAlign:'center' }}>
+      <div style={{ padding:'16px 20px 0', textAlign:'center' }}>
         <div style={{ display:'flex', alignItems:'center', justifyContent:'center', gap:8, marginBottom:6 }}>
           <span style={{ fontSize:11, color:T.w40, fontWeight:500, textTransform:'uppercase', letterSpacing:'0.14em' }}>Portafolio Total</span>
           <button onClick={() => setShowBal(!showBal)} style={{ background:'none', border:'none', cursor:'pointer', display:'flex', padding:0 }}>
@@ -101,7 +186,7 @@ export default function HomeScreen({ onNavigate }: Props) {
 
         {/* CTG sparkline */}
         {ctgHistory.length > 0 && (
-          <div style={{ height:52, margin:'0 -8px 16px' }}>
+          <div style={{ height:88, margin:'0 -8px 16px' }}>
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={ctgHistory.map(p => ({ p: p.price }))}>
                 <defs>
@@ -124,6 +209,7 @@ export default function HomeScreen({ onNavigate }: Props) {
           { icon:'M12 3v12m0 0-4-4m4 4 4-4',          label:'Recibir', screen:'receive' },
           { icon:'M7 16V4m0 12-3-3m3 3 3-3M17 8v12m0-12 3 3m-3-3-3 3', label:'Swap', screen:'swap' },
           { icon:'M12 2v10M12 12l-4 4m4-4 4 4M4 18h16', label:'A Banco', screen:'offramp' },
+          { icon:'M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 0 0 3-3V8a3 3 0 0 0-3-3H6a3 3 0 0 0-3 3v8a3 3 0 0 0 3 3z', label:'Comprar', screen:'buy' },
         ].map(a => (
           <button key={a.screen} onClick={() => onNavigate(a.screen)} style={{ display:'flex', flexDirection:'column', alignItems:'center', gap:7, background:'none', border:'none', cursor:'pointer' }}>
             <div style={{ width:52, height:52, borderRadius:'50%', background:T.goldD, border:`1px solid ${T.brd}`, display:'flex', alignItems:'center', justifyContent:'center' }}>
@@ -131,7 +217,7 @@ export default function HomeScreen({ onNavigate }: Props) {
                 <path d={a.icon}/>
               </svg>
             </div>
-            <span style={{ fontSize:10, fontWeight:600, color:T.w40, letterSpacing:'0.05em' }}>{a.label}</span>
+            <span style={{ fontSize:12, fontWeight:600, color:T.w60, letterSpacing:'0.04em' }}>{a.label}</span>
           </button>
         ))}
       </div>
@@ -141,7 +227,46 @@ export default function HomeScreen({ onNavigate }: Props) {
       {/* Asset list */}
       <div style={{ padding:'0 20px' }}>
         <SectionHeader title="Mis Activos" action="Ver todos" onAction={() => onNavigate('portfolio')}/>
-        {ASSET_SYMBOLS.slice(0, 4).map(sym => {
+
+        {/* Bitcoin: address prompt */}
+        {activeChain === 'bitcoin' && !btcAddress && (
+          <div style={{ padding:'20px 0', textAlign:'center' }}>
+            {!showBtcInput ? (
+              <>
+                <p style={{ fontSize:fs.sm, color:T.w40, margin:'0 0 12px' }}>
+                  Conecta una dirección Bitcoin de solo lectura para ver tu balance
+                </p>
+                <button
+                  onClick={() => setShowBtcInput(true)}
+                  style={{ background:`#F7931A20`, border:`1px solid #F7931A50`, borderRadius:12, padding:'10px 24px', color:'#F7931A', fontWeight:700, fontSize:fs.sm, cursor:'pointer' }}
+                >
+                  + Agregar dirección BTC
+                </button>
+              </>
+            ) : (
+              <div style={{ display:'flex', flexDirection:'column', gap:8 }}>
+                <input
+                  value={btcInputVal}
+                  onChange={e => { setBtcInputVal(e.target.value); setBtcError('') }}
+                  placeholder="bc1... ó 1... ó 3..."
+                  style={{ padding:'12px 14px', background:T.bg3, border:`1px solid ${btcError ? T.red : T.brd}`, borderRadius:12, color:T.w, fontSize:fs.sm, outline:'none', fontFamily:'monospace' }}
+                />
+                {btcError && <p style={{ fontSize:fs.xs, color:T.red, margin:0 }}>{btcError}</p>}
+                <div style={{ display:'flex', gap:8 }}>
+                  <button onClick={saveBtcAddress} style={{ flex:1, padding:'10px', background:'#F7931A', border:'none', borderRadius:12, color:'#000', fontWeight:700, fontSize:fs.sm, cursor:'pointer' }}>
+                    Guardar
+                  </button>
+                  <button onClick={() => { setShowBtcInput(false); setBtcError('') }} style={{ padding:'10px 16px', background:T.bg3, border:`1px solid ${T.brd}`, borderRadius:12, color:T.w40, fontSize:fs.sm, cursor:'pointer' }}>
+                    Cancelar
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Regular asset rows */}
+        {(activeChain !== 'bitcoin' || btcAddress) && chainAssets.slice(0, 4).map(sym => {
           const bal   = balances[sym]
           const asset = ASSETS[sym]
           const localVal = (bal?.balanceUSD ?? 0) * rate
@@ -166,22 +291,6 @@ export default function HomeScreen({ onNavigate }: Props) {
           )
         })}
       </div>
-
-      {/* Address chip */}
-      {user?.address && (
-        <div style={{ margin:'12px 20px 0', padding:'10px 14px', background:T.bg3, borderRadius:br.md, border:`1px solid ${T.brd}`, display:'flex', justifyContent:'space-between', alignItems:'center' }}>
-          <div>
-            <p style={{ fontSize:9, color:T.w25, margin:'0 0 2px', textTransform:'uppercase', letterSpacing:'0.1em' }}>Tu dirección Polygon</p>
-            <p style={{ fontSize:11, color:T.w60, margin:0, fontFamily:'monospace' }}>{shortenAddress(user.address, 6)}</p>
-          </div>
-          <button
-            onClick={() => navigator.clipboard.writeText(user.address)}
-            style={{ background:T.goldD, border:`1px solid ${T.brd}`, borderRadius:8, padding:'6px 10px', cursor:'pointer', fontSize:10, fontWeight:600, color:T.gold }}
-          >
-            Copiar
-          </button>
-        </div>
-      )}
 
       {/* Recent transactions */}
       <div style={{ padding:'14px 20px 8px' }}>

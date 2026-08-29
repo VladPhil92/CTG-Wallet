@@ -12,12 +12,15 @@ Modern, secure, and user-friendly wallet built for CTG One Corporation's integra
 
 ## ✨ Features
 
-- 🔐 **Secure Wallet Management** - PIN protection, auto-lock, biometric support (coming soon)
+- 🔐 **Secure Wallet Management** - PIN protection, auto-lock, biometric support
 - 💱 **Multi-Asset Support** - CTG, USDC, USDT, POL, WETH, WBTC on Polygon Network
 - 🔄 **Instant Swaps** - Best rates via 0x Protocol aggregator (QuickSwap, Uniswap v3)
-- 🏦 **Fiat Off-Ramp** - Direct bank transfers (PSE Colombia, wire transfers)
+- 🏦 **Fiat Off-Ramp** - Direct bank transfers (PSE Colombia, COP/USD/EUR/MXN)
 - 🌍 **Multi-Currency** - Display in COP, USD, EUR, MXN
-- 📊 **Portfolio Tracking** - Real-time prices, charts, transaction history
+- 📊 **Portfolio Tracking** - Real-time prices, charts, full transaction history
+- 🌐 **CTG Ecosystem Dashboard** - Staking, rewards tiers, bookings (on-chain, Polygon)
+- 🔔 **Notifications** - Confirmed txs, price alerts, commissions
+- 🗺️ **i18n** - Español / English (auto-detect + manual selector)
 - 📱 **Mobile-First UI** - Optimized for seamless mobile experience
 
 ---
@@ -27,27 +30,28 @@ Modern, secure, and user-friendly wallet built for CTG One Corporation's integra
 ### Prerequisites
 
 - **Node.js** 20+ ([Download](https://nodejs.org/))
-- **npm** 10+ (comes with Node.js)
+- **pnpm** 10+ — gestor de paquetes recomendado: `npm install -g pnpm`
 - **Git** ([Download](https://git-scm.com/))
 
 ### Installation
 
 ```bash
-# Clone the repository
-git clone https://github.com/ctg-one/ctg-wallet.git
-cd ctg-wallet
+# Clonar el repositorio
+git clone https://github.com/VladPhil92/CTG-Wallet.git
+cd CTG-Wallet
 
-# Install dependencies
-npm install
+# Instalar dependencias (usar pnpm, no npm)
+pnpm install
 
-# Copy environment template
-cp .env.example .env.local
+# Copiar plantilla de variables de entorno
+copy .env.example .env.local   # Windows
+# cp .env.example .env.local   # Mac/Linux
 
-# Edit .env.local with your API keys
-# See "Environment Variables" section below
+# Editar .env.local con tus API keys
+# Ver sección "Environment Variables" abajo
 
-# Start development server
-npm run dev
+# Iniciar servidor de desarrollo
+pnpm dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000) in your browser.
@@ -122,22 +126,22 @@ ctg-wallet/
 ## 🔧 Available Scripts
 
 ```bash
-# Development
-npm run dev              # Start dev server (http://localhost:3000)
+# Desarrollo
+pnpm dev              # Servidor de desarrollo (http://localhost:3000)
 
-# Building
-npm run build            # Production build → /dist
-npm run preview          # Preview production build locally
+# Build
+pnpm build            # Build de producción → /dist
+pnpm preview          # Preview del build local
 
-# Code Quality
-npm run lint             # Run ESLint
-npm run type-check       # TypeScript type checking
+# Calidad de código
+pnpm lint             # ESLint
+pnpm type-check       # TypeScript
 
-# Testing (after setup)
-npm run test             # Run tests (Vitest)
-npm run test:ui          # Tests with UI
-npm run test:coverage    # Coverage report
-npm run test:e2e         # E2E tests (Playwright)
+# Tests
+pnpm test             # Vitest (watch mode)
+pnpm test -- --run    # Vitest (una sola pasada)
+pnpm test:coverage    # Reporte de cobertura
+pnpm test:e2e         # E2E con Playwright
 ```
 
 ---
@@ -271,44 +275,74 @@ Expected response: 48 hours
 
 See [DEPLOYMENT.md](./DEPLOYMENT.md) for detailed deployment instructions.
 
-### Quick Deploy to Vercel
+### Deploy a Vercel
+
+1. Conecta el repositorio en [vercel.com](https://vercel.com)
+2. Agrega todas las variables de entorno en **Settings > Environment Variables**
+3. El archivo `vercel.json` ya configura los rewrites SPA y headers de caché
+4. Deploy automático en cada push a `master`
+
 ```bash
-npm run build
+# O deploy manual:
+pnpm build
 vercel deploy
 ```
 
+### Instalación manual de paquetes bloqueados por red
+
+Si `pnpm add` falla por timeout, usa npm con legacy deps:
+
+```bash
+# Privy (autenticación con wallet embebida MPC)
+npm install @privy-io/react-auth viem --legacy-peer-deps
+
+# Sentry (monitoreo de errores en producción)
+npm install @sentry/react --legacy-peer-deps
+```
+
+Tras instalar Sentry, inicializa en `src/main.tsx`:
+```ts
+import * as Sentry from '@sentry/react'
+Sentry.init({ dsn: import.meta.env.VITE_SENTRY_DSN })
+```
+
 ### Production Checklist
-- [ ] All environment variables configured
-- [ ] CTG Token deployed to Polygon Mainnet
-- [ ] Privy integration completed
-- [ ] Transak production account activated (KYC)
-- [ ] All tests passing (>80% coverage)
-- [ ] Security audit completed (CertiK/OpenZeppelin)
-- [ ] Lighthouse score >90 (performance, accessibility)
+- [ ] Todas las variables de entorno configuradas en Vercel
+- [ ] CTG Token V4 upgrade completado (Timelock programado)
+- [ ] `@privy-io/react-auth` instalado y auth real activa
+- [ ] `@sentry/react` instalado y DSN configurado
+- [ ] Transak cuenta de producción activada (KYC)
+- [ ] Tests pasando (>80% cobertura)
+- [ ] Audit de seguridad completado
 
 ---
 
 ## 📊 Roadmap
 
-### Phase 1: Launch (Current)
-- [x] Core wallet functionality (send, receive)
-- [x] Multi-asset support (6 tokens)
-- [x] Swap integration (0x Protocol)
-- [x] Off-ramp (Transak + PSE Colombia)
-- [ ] Privy integration (embedded wallets)
-- [ ] Test coverage >80%
+### Phase 1: Core Wallet ✅ Completado
+- [x] Funcionalidad core (send, receive, swap, off-ramp)
+- [x] Multi-asset support (CTG, USDC, USDT, POL, WETH, WBTC)
+- [x] Swap 0x Protocol · Off-ramp Transak + PSE Colombia
+- [x] Portfolio con gráficas, historial de transacciones
+- [x] Seguridad: PIN, auto-lock, ErrorBoundary
 
-### Phase 2: Growth (Q2 2026)
-- [ ] WalletConnect v2 (dApp connections)
-- [ ] Staking (CTG token rewards)
-- [ ] Governance (DAO voting)
-- [ ] NFT gallery (OpenSea API)
+### Phase 2: Auth SDK ⚠️ Pendiente (instalación manual)
+- [ ] `@privy-io/react-auth` — auth con wallet embebida MPC
+- [ ] WalletConnect v2 (conectar MetaMask, etc.)
 
-### Phase 3: Scale (Q3 2026)
-- [ ] DeFi integrations (Aave, Compound)
-- [ ] P2P transfers (@username)
-- [ ] Price alerts & notifications
-- [ ] Multi-language support (ES, EN, PT)
+### Phase 3: CTG Ecosystem ✅ Completado
+- [x] `ctgEcosystemService.ts` — ABIs para 5 contratos on-chain
+- [x] 8 hooks de React Query (staking, rewards, bookings, overview)
+- [x] `EcosystemScreen` — dashboard on-chain con 4 tabs
+- [x] Compatibilidad CTGOneV3 / V4
+
+### Phase 4: Production Ready ✅ Completado
+- [x] i18n ES/EN con react-i18next + LanguageSelector
+- [x] `NotificationsScreen` y `HistoryScreen`
+- [x] QR Code real (qrcode.react)
+- [x] `vercel.json` con SPA rewrites + cache headers
+- [x] `.env.example` documentado
+- [ ] `@sentry/react` — instalar manualmente (ver Deployment)
 
 ---
 

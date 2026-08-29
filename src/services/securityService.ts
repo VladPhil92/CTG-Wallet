@@ -84,32 +84,87 @@ export function stopAutoLock(): void {
   onLockCallback = null
 }
 
-// ── BIOMETRIC (Web Authentication API) ────────────────────
-// Available in HTTPS environments. Wrap in try/catch — not all devices support it.
-export async function isBiometricAvailable(): Promise<boolean> {
+// ── BIOMETRIC (Web Authentication API) ─────────────────────────
+// Works in HTTPS via WebAuthn — supports fingerprint, Face ID, Windows Hello.
+
+export function hasBiometricCredential(userId: string): boolean {
+  return Boolean(localStorage.getItem(`ctg_cred_${userId}`))
+}
+
+export function clearBiometricCredential(userId: string): void {
+  localStorage.removeItem(`ctg_cred_${userId}`)
+}
+
+export async function isBiometricSupported(): Promise<boolean> {
   if (!window.PublicKeyCredential) return false
   return PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()
 }
 
+/** @deprecated use isBiometricSupported */
+export const isBiometricAvailable = isBiometricSupported
+
+/**
+ * Register a new biometric credential for the user.
+ * Must be called from a user gesture (button click).
+ */
+export async function registerBiometric(userId: string, displayName: string): Promise<boolean> {
+  try {
+    const supported = await isBiometricSupported()
+    if (!supported) return false
+
+    const challenge = crypto.getRandomValues(new Uint8Array(32))
+    const userIdBytes = new TextEncoder().encode(userId)
+
+    const cred = await navigator.credentials.create({
+      publicKey: {
+        challenge,
+        rp: { id: window.location.hostname, name: 'CTG One Wallet' },
+        user: {
+          id:          userIdBytes,
+          name:        userId,
+          displayName: displayName,
+        },
+        pubKeyCredParams: [
+          { type: 'public-key', alg: -7  },  // ES256
+          { type: 'public-key', alg: -257 }, // RS256
+        ],
+        authenticatorSelection: {
+          authenticatorAttachment: 'platform',
+          userVerification:        'required',
+          residentKey:             'preferred',
+        },
+        timeout: 60_000,
+      },
+    }) as PublicKeyCredential | null
+
+    if (!cred) return false
+
+    // Persist the credential ID (base64) so we can authenticate later
+    const b64 = btoa(String.fromCharCode(...new Uint8Array(cred.rawId)))
+    localStorage.setItem(`ctg_cred_${userId}`, b64)
+    return true
+  } catch {
+    return false
+  }
+}
+
 export async function authenticateWithBiometric(userId: string): Promise<boolean> {
   try {
-    const available = await isBiometricAvailable()
-    if (!available) return false
+    const supported = await isBiometricSupported()
+    if (!supported) return false
 
-    const challenge  = crypto.getRandomValues(new Uint8Array(32))
-    const credId     = localStorage.getItem(`ctg_cred_${userId}`)
+    const credId = localStorage.getItem(`ctg_cred_${userId}`)
+    if (!credId) return false
 
-    if (!credId) return false // no registered credential
-
-    const assertion  = await navigator.credentials.get({
+    const challenge = crypto.getRandomValues(new Uint8Array(32))
+    const assertion = await navigator.credentials.get({
       publicKey: {
         challenge,
         allowCredentials: [{ id: Uint8Array.from(atob(credId), c => c.charCodeAt(0)), type: 'public-key' }],
         userVerification: 'required',
-        timeout: 60_000,
+        timeout:          60_000,
       },
     })
-
     return assertion !== null
   } catch {
     return false
