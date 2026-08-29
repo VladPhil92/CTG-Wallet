@@ -67,7 +67,9 @@ export function useAuth(): AuthState {
       avatarUrl: undefined,
       kycStatus: 'none' as const,
       ecosystemRole: 'CTG One Member',
-      createdAt: privyUser.createdAt ? new Date(privyUser.createdAt).getTime() : Date.now(),
+      // Legacy records without a provider creation timestamp use the Unix epoch
+      // instead of render-time Date.now(), keeping this memo deterministic.
+      createdAt: privyUser.createdAt ? new Date(privyUser.createdAt).getTime() : 0,
     }
   }, [authenticated, privyUser, primaryWallet])
 
