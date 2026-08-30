@@ -1,11 +1,11 @@
 import {
-  CTG_ONE_COP_BALANCE_AUTHORITY,
   CTG_ONE_POLYGON_CHAIN_ID,
   CTG_ONE_WALLET_OVERVIEW_VERSION,
+  isSupportedCtgOneCopBalanceAuthority,
+  type CtgOneCopBalanceAuthority,
 } from '@/config/ctgOne'
 
 export const CANONICAL_WALLET_OVERVIEW_VERSION = CTG_ONE_WALLET_OVERVIEW_VERSION
-export const CANONICAL_COP_BALANCE_AUTHORITY = CTG_ONE_COP_BALANCE_AUTHORITY
 
 const EVM_ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/
 
@@ -13,8 +13,8 @@ export interface CanonicalWalletBalance {
   accountId: string
   currency: string
   availableBalanceCents: number
-  authority: typeof CANONICAL_COP_BALANCE_AUTHORITY
-  journalPostingEnabled: false
+  authority: CtgOneCopBalanceAuthority
+  journalPostingEnabled: boolean
   updatedAt: string
 }
 
@@ -61,14 +61,18 @@ export interface CanonicalBlockchainPortfolio {
   asOf: string
 }
 
+export type CanonicalWalletActivitySource = 'legacy_transaction' | 'wallet_intent' | 'ledger_entry'
+export type CanonicalWalletActivityDirection = 'credit' | 'debit' | null
+
 export interface CanonicalWalletActivityItem {
   id: string
-  source: 'legacy_transaction' | 'wallet_intent'
+  source: CanonicalWalletActivitySource
   kind: string
   rail: string | null
   status: string
   currency: string
   amountCents: number | null
+  direction: CanonicalWalletActivityDirection
   reference: string | null
   occurredAt: string
   settledAt: string | null
@@ -101,7 +105,7 @@ export interface CanonicalWalletOverview {
     copBalanceRead: true
     walletIdentityRead: true
     activityRead: true
-    journalPosting: false
+    journalPosting: boolean
     moneyMovement: false
     blockchainBalances: boolean
     investmentPositions: false
@@ -157,8 +161,14 @@ function requireSafeInteger(value: unknown, code: string): number {
   return value
 }
 
-function nullableSafeInteger(value: unknown, code: string): number | null {
-  return value === null ? null : requireSafeInteger(value, code)
+function requireNonNegativeSafeInteger(value: unknown, code: string): number {
+  const parsed = requireSafeInteger(value, code)
+  if (parsed < 0) throw new CanonicalWalletOverviewError(code)
+  return parsed
+}
+
+function nullableNonNegativeSafeInteger(value: unknown, code: string): number | null {
+  return value === null ? null : requireNonNegativeSafeInteger(value, code)
 }
 
 function requireOneOf<T extends string>(value: unknown, allowed: readonly T[], code: string): T {
@@ -258,7 +268,6 @@ function parseBlockchain(value: unknown): CanonicalBlockchainPortfolio | undefin
   if (!['not_linked', 'available', 'degraded', 'unavailable'].includes(status)) {
     throw new CanonicalWalletOverviewError('BLOCKCHAIN_STATUS_INVALID')
   }
-
   if (!Array.isArray(row.positions)) {
     throw new CanonicalWalletOverviewError('BLOCKCHAIN_POSITIONS_INVALID')
   }
@@ -266,7 +275,6 @@ function parseBlockchain(value: unknown): CanonicalBlockchainPortfolio | undefin
   const accountAddress = row.accountAddress === null
     ? null
     : requireEvmAddress(row.accountAddress, 'BLOCKCHAIN_ACCOUNT_INVALID')
-
   const positions = row.positions.map(parseBlockchainPosition)
   if (accountAddress && positions.some((position) => position.accountAddress !== accountAddress)) {
     throw new CanonicalWalletOverviewError('BLOCKCHAIN_ACCOUNT_MISMATCH')
@@ -320,14 +328,27 @@ function parseCopTopUp(value: unknown, enabled: boolean): CanonicalCopTopUpActio
 
 function parseActivityItem(value: unknown): CanonicalWalletActivityItem {
   const row = requireRecord(value, 'ACTIVITY_ITEM_INVALID')
+  const source = requireOneOf(
+    row.source,
+    ['legacy_transaction', 'wallet_intent', 'ledger_entry'] as const,
+    'ACTIVITY_SOURCE_INVALID',
+  )
+  const direction = row.direction === undefined || row.direction === null
+    ? null
+    : requireOneOf(row.direction, ['credit', 'debit'] as const, 'ACTIVITY_DIRECTION_INVALID')
+  if (source === 'ledger_entry' && direction === null) {
+    throw new CanonicalWalletOverviewError('LEDGER_ACTIVITY_DIRECTION_REQUIRED')
+  }
+
   return {
     id: requireString(row.id, 'ACTIVITY_ID_INVALID'),
-    source: requireOneOf(row.source, ['legacy_transaction', 'wallet_intent'] as const, 'ACTIVITY_SOURCE_INVALID'),
+    source,
     kind: requireString(row.kind, 'ACTIVITY_KIND_INVALID'),
     rail: nullableString(row.rail, 'ACTIVITY_RAIL_INVALID'),
     status: requireString(row.status, 'ACTIVITY_STATUS_INVALID'),
     currency: requireString(row.currency, 'ACTIVITY_CURRENCY_INVALID'),
-    amountCents: nullableSafeInteger(row.amountCents, 'ACTIVITY_AMOUNT_INVALID'),
+    amountCents: nullableNonNegativeSafeInteger(row.amountCents, 'ACTIVITY_AMOUNT_INVALID'),
+    direction,
     reference: nullableString(row.reference, 'ACTIVITY_REFERENCE_INVALID'),
     occurredAt: requireString(row.occurredAt, 'ACTIVITY_OCCURRED_AT_INVALID'),
     settledAt: nullableString(row.settledAt, 'ACTIVITY_SETTLED_AT_INVALID'),
@@ -338,6 +359,10 @@ function parseActivityItem(value: unknown): CanonicalWalletActivityItem {
  * Parses the display-safe subset of the canonical CTG One wallet contract.
  * Financial values remain ephemeral read data in this client: they must not be
  * copied into Zustand/localStorage as a new source of truth.
+ *
+ * During the controlled ledger cutover the client accepts both the legacy
+ * compatibility authority and `ctg_ledger_v2`. The journal flag must match the
+ * declared authority exactly, so a partial server rollout fails closed.
  */
 export function parseCanonicalWalletOverview(value: unknown): CanonicalWalletOverview {
   const root = requireRecord(value, 'OVERVIEW_INVALID')
@@ -349,15 +374,22 @@ export function parseCanonicalWalletOverview(value: unknown): CanonicalWalletOve
   const balance = requireRecord(root.balance, 'BALANCE_INVALID')
   const capabilities = requireRecord(root.capabilities, 'CAPABILITIES_INVALID')
 
-  if (balance.authority !== CANONICAL_COP_BALANCE_AUTHORITY) {
+  if (!isSupportedCtgOneCopBalanceAuthority(balance.authority)) {
     throw new CanonicalWalletOverviewError('COP_BALANCE_AUTHORITY_INVALID')
   }
-  if (balance.journalPostingEnabled !== false) {
-    throw new CanonicalWalletOverviewError('JOURNAL_AUTHORITY_UNEXPECTED')
+  const balanceAuthority = balance.authority
+  const journalPostingEnabled = requireBoolean(
+    balance.journalPostingEnabled,
+    'JOURNAL_AUTHORITY_INVALID',
+  )
+  const expectedJournalPosting = balanceAuthority === 'ctg_ledger_v2'
+  if (journalPostingEnabled !== expectedJournalPosting) {
+    throw new CanonicalWalletOverviewError('JOURNAL_AUTHORITY_MISMATCH')
   }
-  if (capabilities.journalPosting !== false || capabilities.moneyMovement !== false) {
-    throw new CanonicalWalletOverviewError('MONEY_MOVEMENT_CAPABILITY_UNEXPECTED')
+  if (requireBoolean(capabilities.journalPosting, 'JOURNAL_CAPABILITY_INVALID') !== expectedJournalPosting) {
+    throw new CanonicalWalletOverviewError('JOURNAL_CAPABILITY_MISMATCH')
   }
+  requireLiteralBoolean(capabilities.moneyMovement, false, 'MONEY_MOVEMENT_CAPABILITY_UNEXPECTED')
 
   const kycStatus = requireString(user.kycStatus, 'KYC_STATUS_INVALID')
   if (!['not_submitted', 'pending', 'verified', 'rejected'].includes(kycStatus)) {
@@ -371,8 +403,6 @@ export function parseCanonicalWalletOverview(value: unknown): CanonicalWalletOve
     throw new CanonicalWalletOverviewError('ACTIVITY_INVALID')
   }
 
-  // copTopUp is an additive V2 field. Its absence is interpreted as disabled so
-  // old CTG One deployments fail closed while clients roll forward independently.
   const copTopUpEnabled = capabilities.copTopUp === undefined
     ? false
     : requireBoolean(capabilities.copTopUp, 'COP_TOP_UP_CAPABILITY_INVALID')
@@ -392,9 +422,9 @@ export function parseCanonicalWalletOverview(value: unknown): CanonicalWalletOve
     balance: {
       accountId: requireString(balance.accountId, 'BALANCE_ACCOUNT_INVALID'),
       currency: requireString(balance.currency, 'BALANCE_CURRENCY_INVALID'),
-      availableBalanceCents: requireSafeInteger(balance.availableBalanceCents, 'BALANCE_AMOUNT_INVALID'),
-      authority: CANONICAL_COP_BALANCE_AUTHORITY,
-      journalPostingEnabled: false,
+      availableBalanceCents: requireNonNegativeSafeInteger(balance.availableBalanceCents, 'BALANCE_AMOUNT_INVALID'),
+      authority: balanceAuthority,
+      journalPostingEnabled,
       updatedAt: requireString(balance.updatedAt, 'BALANCE_UPDATED_AT_INVALID'),
     },
     identity: parseIdentity(root.identity),
@@ -406,7 +436,7 @@ export function parseCanonicalWalletOverview(value: unknown): CanonicalWalletOve
       copBalanceRead: requireLiteralBoolean(capabilities.copBalanceRead, true, 'COP_READ_CAPABILITY_INVALID'),
       walletIdentityRead: requireLiteralBoolean(capabilities.walletIdentityRead, true, 'IDENTITY_READ_CAPABILITY_INVALID'),
       activityRead: requireLiteralBoolean(capabilities.activityRead, true, 'ACTIVITY_READ_CAPABILITY_INVALID'),
-      journalPosting: false,
+      journalPosting: expectedJournalPosting,
       moneyMovement: false,
       blockchainBalances: requireBoolean(capabilities.blockchainBalances, 'BLOCKCHAIN_READ_CAPABILITY_INVALID'),
       investmentPositions: requireLiteralBoolean(capabilities.investmentPositions, false, 'INVESTMENT_CAPABILITY_INVALID'),
@@ -416,9 +446,8 @@ export function parseCanonicalWalletOverview(value: unknown): CanonicalWalletOve
 }
 
 /**
- * Transport-neutral loader. The future Supabase/Privy session bridge can inject
- * an authenticated fetcher without coupling canonical parsing to today's Privy
- * login flow or browser cookies.
+ * Transport-neutral loader. Canonical auth can inject an authenticated fetcher
+ * without coupling validation to browser cookies or local wallet state.
  */
 export async function loadCanonicalWalletOverview(
   loader: () => Promise<unknown>,

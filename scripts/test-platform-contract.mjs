@@ -63,6 +63,8 @@ for (const fragment of [
   'VITE_CTG_ONE_BASE_URL=https://ctgone.com',
   'Zustand/localStorage, local PIN state and optimistic transactions are never sources of truth for money',
   'web, PWA, Android and iOS',
+  'ctg_ledger_v2',
+  'Saldo CTG',
 ]) {
   assert.ok(readme.includes(fragment), `README is missing canonical wallet statement: ${fragment}`)
 }
@@ -85,12 +87,15 @@ for (const path of ['/api/wallet', '/api/auth', '/api/investment']) {
 }
 
 assert.ok(canonicalConfig.includes("CTG_ONE_WALLET_OVERVIEW_VERSION = 'ctg-wallet-overview-v2'"), 'Canonical overview version must be centralized.')
-assert.ok(canonicalConfig.includes("CTG_ONE_COP_BALANCE_AUTHORITY = 'legacy_wallets'"), 'COP authority must remain centralized and transitional.')
+assert.ok(canonicalConfig.includes("['legacy_wallets', 'ctg_ledger_v2']"), 'Client must support the controlled COP authority cutover window.')
+assert.ok(canonicalConfig.includes('isSupportedCtgOneCopBalanceAuthority'), 'COP authority validation must remain centralized.')
 assert.ok(canonicalConfig.includes('CTG_ONE_POLYGON_CHAIN_ID = 137'), 'Polygon chain authority must remain centralized.')
 assert.ok(canonicalConfig.includes("CTG_ONE_WALLET_IDENTITY_LINK_PATH = '/api/wallet/identity/link'"), 'Trusted identity-link endpoint must be pinned to CTG One.')
-assert.ok(canonicalOverview.includes('CTG_ONE_WALLET_OVERVIEW_VERSION'), 'Overview parser must consume the centralized CTG One contract.')
-assert.ok(canonicalOverview.includes('CTG_ONE_COP_BALANCE_AUTHORITY'), 'Overview parser must consume the centralized COP authority.')
-assert.ok(canonicalOverview.includes('CTG_ONE_POLYGON_CHAIN_ID'), 'Overview parser must consume the centralized chain identity.')
+assert.ok(canonicalOverview.includes('isSupportedCtgOneCopBalanceAuthority'), 'Overview parser must validate the centralized COP authority allow-list.')
+assert.ok(canonicalOverview.includes("balanceAuthority === 'ctg_ledger_v2'"), 'Overview parser must explicitly recognize ledger authority.')
+assert.ok(canonicalOverview.includes('journalPostingEnabled !== expectedJournalPosting'), 'Partial ledger cutovers must fail closed.')
+assert.ok(canonicalOverview.includes("'ledger_entry'"), 'Canonical activity must support ledger entries.')
+assert.ok(canonicalOverview.includes("['credit', 'debit']"), 'Ledger activity must carry explicit direction.')
 assert.ok(canonicalOverviewHook.includes("refetchOnWindowFocus: 'always'"), 'Canonical wallet state must revalidate whenever the client returns from a CTG One web handoff.')
 assert.ok(canonicalOverviewHook.includes("refetchOnReconnect: 'always'"), 'Canonical wallet state must revalidate after connectivity returns on web/mobile clients.')
 
@@ -137,6 +142,8 @@ for (const forbiddenClaim of ['Tu wallet ya está lista.', 'Retira a Bancolombia
 
 assert.ok(historyScreen.includes('useCanonicalWalletOverview()'), 'History must consume the canonical CTG One Wallet V2 read model.')
 assert.ok(historyScreen.includes('canonical.data?.activity'), 'History must render the canonical activity feed.')
+assert.ok(historyScreen.includes("ledger_entry: 'Saldo CTG'"), 'History must expose canonical ledger activity as Saldo CTG.')
+assert.ok(historyScreen.includes("item.direction === 'credit'"), 'History must render ledger credit/debit direction explicitly.')
 assert.ok(!historyScreen.includes('useWalletStore(s => s.transactions)'), 'History must not use local wallet transactions as the financial activity authority.')
 assert.ok(historyScreen.includes('El historial local permanece oculto'), 'History must fail closed instead of substituting local activity when CTG One is unavailable.')
 
@@ -148,7 +155,6 @@ for (const workflow of [ci, android, ios, androidRelease, iosRelease]) {
   assert.ok(workflow.includes("node-version: '22.22.0'"), 'All wallet CI/release workflows must use the reviewed Node 22 runtime.')
   assert.ok(!workflow.includes('pnpm install --frozen-lockfile'), 'Workflows must not demand a pnpm lockfile that the repository does not contain.')
 }
-
 assert.ok(android.includes('assembleDebug'), 'Android validation must compile a non-signing debug artifact.')
 assert.ok(!android.includes('KEYSTORE_BASE64'), 'Android PR validation must not require production signing material.')
 assert.ok(ios.includes('CODE_SIGNING_ALLOWED=NO'), 'iOS validation must compile without distribution signing.')

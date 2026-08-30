@@ -1,10 +1,15 @@
 export const CTG_ONE_WALLET_OVERVIEW_VERSION = 'ctg-wallet-overview-v2' as const
-export const CTG_ONE_COP_BALANCE_AUTHORITY = 'legacy_wallets' as const
+export const CTG_ONE_COP_BALANCE_AUTHORITIES = ['legacy_wallets', 'ctg_ledger_v2'] as const
+export type CtgOneCopBalanceAuthority = typeof CTG_ONE_COP_BALANCE_AUTHORITIES[number]
 export const CTG_ONE_POLYGON_CHAIN_ID = 137 as const
 export const CTG_ONE_COP_TOP_UP_PATH = '/dashboard/depositos' as const
 export const CTG_ONE_WALLET_IDENTITY_LINK_PATH = '/api/wallet/identity/link' as const
 
 const DEFAULT_CTG_ONE_BASE_URL = 'https://ctgone.com'
+
+export function isSupportedCtgOneCopBalanceAuthority(value: unknown): value is CtgOneCopBalanceAuthority {
+  return typeof value === 'string' && CTG_ONE_COP_BALANCE_AUTHORITIES.includes(value as CtgOneCopBalanceAuthority)
+}
 
 export function getCtgOneBaseUrl(): string {
   const configured = import.meta.env.VITE_CTG_ONE_BASE_URL?.trim() || DEFAULT_CTG_ONE_BASE_URL
