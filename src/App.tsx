@@ -11,6 +11,7 @@ import { PinScreen } from '@/components/ui/PinScreen'
 import { NavBar, type TabId } from '@/components/ui/AssetIcon'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { InstallBanner } from '@/components/ui/InstallBanner'
+import { WelcomeView } from './screens/WelcomeScreen'
 
 // ── LAZY SCREENS ───────────────────────────────────────────
 const HomeScreen      = React.lazy(() => import('./screens/HomeScreen'))
@@ -213,6 +214,20 @@ const WalletApp: React.FC = () => {
 
 // ── ROOT ───────────────────────────────────────────────────
 export default function App() {
+  // CI verifies the unauthenticated product shell without manufacturing a
+  // Privy user/wallet. This mode is injected only by Playwright's web server;
+  // normal development and production continue through the real PrivyProvider.
+  if (import.meta.env.VITE_E2E_PUBLIC_SHELL === 'true') {
+    return (
+      <QueryClientProvider client={queryClient}>
+        <style>{CSS_VARS}</style>
+        <PhoneShell>
+          <WelcomeView onGetStarted={() => {}} />
+        </PhoneShell>
+      </QueryClientProvider>
+    )
+  }
+
   return (
     <PrivyProvider>
       <QueryClientProvider client={queryClient}>
