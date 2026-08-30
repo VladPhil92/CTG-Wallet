@@ -1,6 +1,8 @@
 export const CANONICAL_WALLET_OVERVIEW_VERSION = 'ctg-wallet-overview-v2' as const
 export const CANONICAL_COP_BALANCE_AUTHORITY = 'legacy_wallets' as const
 
+const EVM_ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/
+
 export interface CanonicalWalletBalance {
   accountId: string
   currency: string
@@ -8,6 +10,26 @@ export interface CanonicalWalletBalance {
   authority: typeof CANONICAL_COP_BALANCE_AUTHORITY
   journalPostingEnabled: false
   updatedAt: string
+}
+
+export interface CanonicalWalletIdentity {
+  provider: 'privy'
+  status: 'pending' | 'verified' | 'revoked'
+  linkMode: 'new' | 'legacy_preserve'
+  linkedAt: string | null
+  verifiedAt: string | null
+}
+
+export interface CanonicalExternalAccount {
+  id: string
+  provider: 'privy' | 'external'
+  chainFamily: 'evm' | 'bitcoin'
+  accountKind: 'embedded' | 'external' | 'watch_only'
+  address: string
+  status: 'pending' | 'verified' | 'revoked'
+  isPrimary: boolean
+  legacyPreserved: boolean
+  verifiedAt: string | null
 }
 
 export interface CanonicalBlockchainPosition {
@@ -33,6 +55,19 @@ export interface CanonicalBlockchainPortfolio {
   asOf: string
 }
 
+export interface CanonicalWalletActivityItem {
+  id: string
+  source: 'legacy_transaction' | 'wallet_intent'
+  kind: string
+  rail: string | null
+  status: string
+  currency: string
+  amountCents: number | null
+  reference: string | null
+  occurredAt: string
+  settledAt: string | null
+}
+
 export interface CanonicalWalletOverview {
   version: typeof CANONICAL_WALLET_OVERVIEW_VERSION
   asOf: string
@@ -41,7 +76,10 @@ export interface CanonicalWalletOverview {
     kycStatus: 'not_submitted' | 'pending' | 'verified' | 'rejected'
   }
   balance: CanonicalWalletBalance
+  identity: CanonicalWalletIdentity | null
+  externalAccounts: CanonicalExternalAccount[]
   blockchain?: CanonicalBlockchainPortfolio
+  activity: CanonicalWalletActivityItem[]
   capabilities: {
     copBalanceRead: true
     walletIdentityRead: true
@@ -76,6 +114,10 @@ function requireString(value: unknown, code: string): string {
   return value
 }
 
+function nullableString(value: unknown, code: string): string | null {
+  return value === null ? null : requireString(value, code)
+}
+
 function requireBoolean(value: unknown, code: string): boolean {
   if (typeof value !== 'boolean') throw new CanonicalWalletOverviewError(code)
   return value
@@ -95,6 +137,51 @@ function requireSafeInteger(value: unknown, code: string): number {
     throw new CanonicalWalletOverviewError(code)
   }
   return value
+}
+
+function nullableSafeInteger(value: unknown, code: string): number | null {
+  return value === null ? null : requireSafeInteger(value, code)
+}
+
+function requireOneOf<T extends string>(value: unknown, allowed: readonly T[], code: string): T {
+  const parsed = requireString(value, code)
+  if (!allowed.includes(parsed as T)) throw new CanonicalWalletOverviewError(code)
+  return parsed as T
+}
+
+function parseIdentity(value: unknown): CanonicalWalletIdentity | null {
+  if (value === null) return null
+  const row = requireRecord(value, 'IDENTITY_INVALID')
+  if (row.provider !== 'privy') throw new CanonicalWalletOverviewError('IDENTITY_PROVIDER_INVALID')
+
+  return {
+    provider: 'privy',
+    status: requireOneOf(row.status, ['pending', 'verified', 'revoked'] as const, 'IDENTITY_STATUS_INVALID'),
+    linkMode: requireOneOf(row.linkMode, ['new', 'legacy_preserve'] as const, 'IDENTITY_LINK_MODE_INVALID'),
+    linkedAt: nullableString(row.linkedAt, 'IDENTITY_LINKED_AT_INVALID'),
+    verifiedAt: nullableString(row.verifiedAt, 'IDENTITY_VERIFIED_AT_INVALID'),
+  }
+}
+
+function parseExternalAccount(value: unknown): CanonicalExternalAccount {
+  const row = requireRecord(value, 'EXTERNAL_ACCOUNT_INVALID')
+  const chainFamily = requireOneOf(row.chainFamily, ['evm', 'bitcoin'] as const, 'EXTERNAL_ACCOUNT_CHAIN_INVALID')
+  const rawAddress = requireString(row.address, 'EXTERNAL_ACCOUNT_ADDRESS_INVALID')
+  if (chainFamily === 'evm' && !EVM_ADDRESS_RE.test(rawAddress)) {
+    throw new CanonicalWalletOverviewError('EXTERNAL_ACCOUNT_ADDRESS_INVALID')
+  }
+
+  return {
+    id: requireString(row.id, 'EXTERNAL_ACCOUNT_ID_INVALID'),
+    provider: requireOneOf(row.provider, ['privy', 'external'] as const, 'EXTERNAL_ACCOUNT_PROVIDER_INVALID'),
+    chainFamily,
+    accountKind: requireOneOf(row.accountKind, ['embedded', 'external', 'watch_only'] as const, 'EXTERNAL_ACCOUNT_KIND_INVALID'),
+    address: chainFamily === 'evm' ? rawAddress.toLowerCase() : rawAddress,
+    status: requireOneOf(row.status, ['pending', 'verified', 'revoked'] as const, 'EXTERNAL_ACCOUNT_STATUS_INVALID'),
+    isPrimary: requireBoolean(row.isPrimary, 'EXTERNAL_ACCOUNT_PRIMARY_INVALID'),
+    legacyPreserved: requireBoolean(row.legacyPreserved, 'EXTERNAL_ACCOUNT_LEGACY_INVALID'),
+    verifiedAt: nullableString(row.verifiedAt, 'EXTERNAL_ACCOUNT_VERIFIED_AT_INVALID'),
+  }
 }
 
 function parseBlockchainPosition(value: unknown): CanonicalBlockchainPosition {
@@ -154,14 +241,26 @@ function parseBlockchain(value: unknown): CanonicalBlockchainPortfolio | undefin
   }
 }
 
+function parseActivityItem(value: unknown): CanonicalWalletActivityItem {
+  const row = requireRecord(value, 'ACTIVITY_ITEM_INVALID')
+  return {
+    id: requireString(row.id, 'ACTIVITY_ID_INVALID'),
+    source: requireOneOf(row.source, ['legacy_transaction', 'wallet_intent'] as const, 'ACTIVITY_SOURCE_INVALID'),
+    kind: requireString(row.kind, 'ACTIVITY_KIND_INVALID'),
+    rail: nullableString(row.rail, 'ACTIVITY_RAIL_INVALID'),
+    status: requireString(row.status, 'ACTIVITY_STATUS_INVALID'),
+    currency: requireString(row.currency, 'ACTIVITY_CURRENCY_INVALID'),
+    amountCents: nullableSafeInteger(row.amountCents, 'ACTIVITY_AMOUNT_INVALID'),
+    reference: nullableString(row.reference, 'ACTIVITY_REFERENCE_INVALID'),
+    occurredAt: requireString(row.occurredAt, 'ACTIVITY_OCCURRED_AT_INVALID'),
+    settledAt: nullableString(row.settledAt, 'ACTIVITY_SETTLED_AT_INVALID'),
+  }
+}
+
 /**
- * Parses only the subset of the canonical CTG One wallet contract this legacy
- * client is allowed to trust for display. It deliberately fails closed if the
- * server ever advertises journal posting or money movement through this read
- * contract.
- *
- * The result is an ephemeral read model. Callers must not persist its financial
- * values into Zustand/localStorage as a new source of truth.
+ * Parses the display-safe subset of the canonical CTG One wallet contract.
+ * Financial values remain ephemeral read data in this client: they must not be
+ * copied into Zustand/localStorage as a new source of truth.
  */
 export function parseCanonicalWalletOverview(value: unknown): CanonicalWalletOverview {
   const root = requireRecord(value, 'OVERVIEW_INVALID')
@@ -188,6 +287,13 @@ export function parseCanonicalWalletOverview(value: unknown): CanonicalWalletOve
     throw new CanonicalWalletOverviewError('KYC_STATUS_INVALID')
   }
 
+  if (!Array.isArray(root.externalAccounts)) {
+    throw new CanonicalWalletOverviewError('EXTERNAL_ACCOUNTS_INVALID')
+  }
+  if (!Array.isArray(root.activity)) {
+    throw new CanonicalWalletOverviewError('ACTIVITY_INVALID')
+  }
+
   return {
     version: CANONICAL_WALLET_OVERVIEW_VERSION,
     asOf: requireString(root.asOf, 'OVERVIEW_AS_OF_INVALID'),
@@ -203,7 +309,10 @@ export function parseCanonicalWalletOverview(value: unknown): CanonicalWalletOve
       journalPostingEnabled: false,
       updatedAt: requireString(balance.updatedAt, 'BALANCE_UPDATED_AT_INVALID'),
     },
+    identity: parseIdentity(root.identity),
+    externalAccounts: root.externalAccounts.map(parseExternalAccount),
     blockchain: parseBlockchain(root.blockchain),
+    activity: root.activity.map(parseActivityItem),
     capabilities: {
       copBalanceRead: requireLiteralBoolean(capabilities.copBalanceRead, true, 'COP_READ_CAPABILITY_INVALID'),
       walletIdentityRead: requireLiteralBoolean(capabilities.walletIdentityRead, true, 'IDENTITY_READ_CAPABILITY_INVALID'),

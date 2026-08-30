@@ -21,6 +21,26 @@ const baseOverview = {
     journalPostingEnabled: false,
     updatedAt: '2026-08-30T06:14:00.000Z',
   },
+  identity: {
+    provider: 'privy',
+    status: 'verified',
+    linkMode: 'legacy_preserve',
+    linkedAt: '2026-08-30T06:10:00.000Z',
+    verifiedAt: '2026-08-30T06:11:00.000Z',
+  },
+  externalAccounts: [
+    {
+      id: 'f49951b7-7a2a-40a1-a815-514f56abcb46',
+      provider: 'privy',
+      chainFamily: 'evm',
+      accountKind: 'embedded',
+      address: '0x1111111111111111111111111111111111111111',
+      status: 'verified',
+      isPrimary: true,
+      legacyPreserved: true,
+      verifiedAt: '2026-08-30T06:11:00.000Z',
+    },
+  ],
   blockchain: {
     network: 'polygon',
     chainId: 137,
@@ -55,6 +75,32 @@ const baseOverview = {
     ],
     asOf: '2026-08-30T06:15:00.000Z',
   },
+  activity: [
+    {
+      id: 'de629338-ecef-4626-b6db-55657ce65c44',
+      source: 'legacy_transaction',
+      kind: 'deposit',
+      rail: 'bank_transfer',
+      status: 'approved',
+      currency: 'COP',
+      amountCents: 125000,
+      reference: 'BANK-001',
+      occurredAt: '2026-08-30T05:00:00.000Z',
+      settledAt: '2026-08-30T05:20:00.000Z',
+    },
+    {
+      id: '1504df96-0c15-43bc-a62d-88a0df73f7f1',
+      source: 'wallet_intent',
+      kind: 'crypto_send',
+      rail: null,
+      status: 'created',
+      currency: 'CTG',
+      amountCents: null,
+      reference: null,
+      occurredAt: '2026-08-30T05:30:00.000Z',
+      settledAt: null,
+    },
+  ],
   capabilities: {
     copBalanceRead: true,
     walletIdentityRead: true,
@@ -77,23 +123,66 @@ function expectCode(fn: () => unknown, code: string) {
 }
 
 describe('canonical CTG One wallet overview contract', () => {
-  it('parses canonical COP and Polygon display positions', () => {
+  it('parses canonical identity, accounts, COP, Polygon and unified activity', () => {
     const parsed = parseCanonicalWalletOverview(baseOverview)
 
     expect(parsed.version).toBe('ctg-wallet-overview-v2')
     expect(parsed.user.id).toBe(baseOverview.user.id)
     expect(parsed.balance.authority).toBe('legacy_wallets')
     expect(parsed.balance.availableBalanceCents).toBe(125000)
+    expect(parsed.identity?.provider).toBe('privy')
+    expect(parsed.identity?.linkMode).toBe('legacy_preserve')
+    expect(parsed.externalAccounts).toHaveLength(1)
+    expect(parsed.externalAccounts[0].legacyPreserved).toBe(true)
+    expect(parsed.externalAccounts[0].address).toBe('0x1111111111111111111111111111111111111111')
     expect(parsed.capabilities.moneyMovement).toBe(false)
     expect(parsed.blockchain?.network).toBe('polygon')
     expect(parsed.blockchain?.positions.map(position => position.symbol)).toEqual(['POL', 'CTG'])
     expect(parsed.blockchain?.positions.every(position => position.authority === 'blockchain')).toBe(true)
+    expect(parsed.activity.map(item => item.source)).toEqual(['legacy_transaction', 'wallet_intent'])
+    expect(parsed.activity[0].settledAt).toBe(baseOverview.activity[0].settledAt)
+    expect(parsed.activity[1].amountCents).toBeNull()
   })
 
   it('fails closed on an unsupported overview version', () => {
     expectCode(
       () => parseCanonicalWalletOverview({ ...baseOverview, version: 'ctg-wallet-overview-v3' }),
       'OVERVIEW_VERSION_UNSUPPORTED',
+    )
+  })
+
+  it('fails closed if canonical account or activity containers are missing', () => {
+    expectCode(
+      () => parseCanonicalWalletOverview({ ...baseOverview, externalAccounts: null }),
+      'EXTERNAL_ACCOUNTS_INVALID',
+    )
+    expectCode(
+      () => parseCanonicalWalletOverview({ ...baseOverview, activity: null }),
+      'ACTIVITY_INVALID',
+    )
+  })
+
+  it('fails closed on invalid identity or account state', () => {
+    expectCode(
+      () => parseCanonicalWalletOverview({
+        ...baseOverview,
+        identity: { ...baseOverview.identity, provider: 'local' },
+      }),
+      'IDENTITY_PROVIDER_INVALID',
+    )
+    expectCode(
+      () => parseCanonicalWalletOverview({
+        ...baseOverview,
+        externalAccounts: [{ ...baseOverview.externalAccounts[0], isPrimary: 'yes' }],
+      }),
+      'EXTERNAL_ACCOUNT_PRIMARY_INVALID',
+    )
+    expectCode(
+      () => parseCanonicalWalletOverview({
+        ...baseOverview,
+        externalAccounts: [{ ...baseOverview.externalAccounts[0], address: '0x1234' }],
+      }),
+      'EXTERNAL_ACCOUNT_ADDRESS_INVALID',
     )
   })
 
@@ -107,7 +196,7 @@ describe('canonical CTG One wallet overview contract', () => {
     )
   })
 
-  it('fails closed if journal authority is advertised', () => {
+  it('fails closed if journal authority or money movement is advertised', () => {
     expectCode(
       () => parseCanonicalWalletOverview({
         ...baseOverview,
@@ -115,9 +204,6 @@ describe('canonical CTG One wallet overview contract', () => {
       }),
       'JOURNAL_AUTHORITY_UNEXPECTED',
     )
-  })
-
-  it('fails closed if money movement is enabled through the read contract', () => {
     expectCode(
       () => parseCanonicalWalletOverview({
         ...baseOverview,
@@ -154,11 +240,13 @@ describe('canonical CTG One wallet overview contract', () => {
 
     expect(parsed.blockchain).toBeUndefined()
     expect(parsed.capabilities.blockchainBalances).toBe(false)
+    expect(parsed.activity).toHaveLength(2)
   })
 
   it('loads and validates a response through an injected authenticated transport', async () => {
     const parsed = await loadCanonicalWalletOverview(async () => baseOverview)
     expect(parsed.user.id).toBe(baseOverview.user.id)
     expect(parsed.blockchain?.positions).toHaveLength(2)
+    expect(parsed.activity).toHaveLength(2)
   })
 })
