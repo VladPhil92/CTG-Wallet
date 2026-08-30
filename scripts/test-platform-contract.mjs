@@ -11,6 +11,7 @@ const [
   vite,
   canonicalConfig,
   canonicalOverview,
+  canonicalOverviewHook,
   canonicalApi,
   identityLinkHook,
   identityGate,
@@ -31,6 +32,7 @@ const [
   read('vite.config.ts'),
   read('src/config/ctgOne.ts'),
   read('src/services/canonicalWalletOverview.ts'),
+  read('src/hooks/useCanonicalWalletOverview.ts'),
   read('src/services/canonicalWalletApi.ts'),
   read('src/hooks/useCanonicalWalletIdentityLink.ts'),
   read('src/components/CanonicalWalletIdentityGate.tsx'),
@@ -87,6 +89,8 @@ assert.ok(canonicalConfig.includes("CTG_ONE_WALLET_IDENTITY_LINK_PATH = '/api/wa
 assert.ok(canonicalOverview.includes('CTG_ONE_WALLET_OVERVIEW_VERSION'), 'Overview parser must consume the centralized CTG One contract.')
 assert.ok(canonicalOverview.includes('CTG_ONE_COP_BALANCE_AUTHORITY'), 'Overview parser must consume the centralized COP authority.')
 assert.ok(canonicalOverview.includes('CTG_ONE_POLYGON_CHAIN_ID'), 'Overview parser must consume the centralized chain identity.')
+assert.ok(canonicalOverviewHook.includes("refetchOnWindowFocus: 'always'"), 'Canonical wallet state must revalidate whenever the client returns from a CTG One web handoff.')
+assert.ok(canonicalOverviewHook.includes("refetchOnReconnect: 'always'"), 'Canonical wallet state must revalidate after connectivity returns on web/mobile clients.')
 
 for (const fragment of [
   "Authorization: `Bearer ${canonicalToken}`",
