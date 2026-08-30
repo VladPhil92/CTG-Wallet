@@ -53,6 +53,10 @@ export function WelcomeView({ onGetStarted, isLoading = false }: WelcomeViewProp
         <p style={{ fontSize: fs.xs, color: T.w25, textAlign: 'center', margin: '16px 0 0', lineHeight: 1.5 }}>
           Usa la misma cuenta de <a href="https://ctgone.com/iniciar-sesion" style={{ color: T.gold, textDecoration: 'none' }}>ctgone.com</a>.
         </p>
+        <div style={{ display: 'flex', justifyContent: 'center', gap: 16, flexWrap: 'wrap', marginTop: 12, fontSize: fs.xs }}>
+          <a href="https://ctgone.com/terms" style={{ color: T.w40, textDecoration: 'none' }}>Términos de Servicio</a>
+          <a href="https://ctgone.com/privacy" style={{ color: T.w40, textDecoration: 'none' }}>Política de Privacidad</a>
+        </div>
       </div>
     </div>
   )
