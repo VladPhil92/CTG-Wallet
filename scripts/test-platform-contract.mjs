@@ -1,0 +1,101 @@
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+
+const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8')
+
+const [
+  packageRaw,
+  readme,
+  env,
+  tokens,
+  vite,
+  canonicalConfig,
+  canonicalOverview,
+  ci,
+  android,
+  ios,
+  androidRelease,
+  iosRelease,
+  architecture,
+] = await Promise.all([
+  read('package.json'),
+  read('README.md'),
+  read('.env.example'),
+  read('src/components/ui/tokens.ts'),
+  read('vite.config.ts'),
+  read('src/config/ctgOne.ts'),
+  read('src/services/canonicalWalletOverview.ts'),
+  read('.github/workflows/ci.yml'),
+  read('.github/workflows/android.yml'),
+  read('.github/workflows/ios.yml'),
+  read('.github/workflows/android-release.yml'),
+  read('.github/workflows/ios-release.yml'),
+  read('docs/CTG_ONE_WALLET_ARCHITECTURE.md'),
+])
+
+const pkg = JSON.parse(packageRaw)
+
+assert.equal(pkg.engines?.node, '>=22.22.0 <23.0.0', 'Wallet runtime must stay on the reviewed Node 22 baseline.')
+assert.ok(pkg.dependencies?.react?.startsWith('^19.'), 'React 19 is required by the modern wallet baseline.')
+assert.ok(pkg.dependencies?.['@capacitor/core']?.startsWith('^8.'), 'Capacitor 8 is required for native packaging.')
+assert.ok(pkg.devDependencies?.vite?.startsWith('^8.'), 'Vite 8 is required by the modern web/PWA baseline.')
+assert.ok(pkg.devDependencies?.typescript?.startsWith('^6.'), 'TypeScript 6 is required by the modern type-safety baseline.')
+assert.ok(pkg.devDependencies?.eslint?.startsWith('^10.'), 'ESLint 10 flat config is required by the modern lint baseline.')
+
+for (const fragment of [
+  'ctg-wallet-overview-v2',
+  'VITE_CTG_ONE_BASE_URL=https://ctgone.com',
+  'Zustand/localStorage, local PIN state and optimistic transactions are never sources of truth for money',
+  'web, PWA, Android and iOS',
+]) {
+  assert.ok(readme.includes(fragment), `README is missing canonical wallet statement: ${fragment}`)
+}
+
+assert.ok(env.includes('VITE_CTG_ONE_BASE_URL=https://ctgone.com'), 'Client config must explicitly target the canonical CTG One origin.')
+assert.ok(!env.includes('VITE_API_KEY='), 'A server API key must never be modeled as a public Vite variable.')
+assert.ok(!/VITE_CTG_TOKEN_ADDRESS=0x[0-9a-fA-F]{40}/.test(env), 'Production CTG token address must not be copied into the client template without deployment evidence.')
+
+for (const token of ['#050505', '#C9A962', '#D4B676', '#A68B4B', '#34D399', '#F87171']) {
+  assert.ok(tokens.includes(token), `Wallet visual contract has drifted from CTG One: ${token}`)
+}
+assert.ok(tokens.includes("'Outfit'"), 'Wallet headings must remain aligned with CTG One Outfit typography.')
+assert.ok(tokens.includes("'DM Sans'"), 'Wallet body typography must remain aligned with CTG One DM Sans.')
+assert.ok(tokens.includes('prefers-reduced-motion'), 'Wallet visual system must retain reduced-motion accessibility.')
+
+assert.ok(vite.includes("handler: 'NetworkOnly'"), 'Sensitive canonical API data must stay network-only in the PWA.')
+for (const path of ['/api/wallet', '/api/auth', '/api/investment']) {
+  assert.ok(vite.includes(path), `PWA must not cache sensitive canonical API namespace: ${path}`)
+}
+
+assert.ok(canonicalConfig.includes("CTG_ONE_WALLET_OVERVIEW_VERSION = 'ctg-wallet-overview-v2'"), 'Canonical overview version must be centralized.')
+assert.ok(canonicalConfig.includes("CTG_ONE_COP_BALANCE_AUTHORITY = 'legacy_wallets'"), 'COP authority must remain centralized and transitional.')
+assert.ok(canonicalConfig.includes('CTG_ONE_POLYGON_CHAIN_ID = 137'), 'Polygon chain authority must remain centralized.')
+assert.ok(canonicalOverview.includes('CTG_ONE_WALLET_OVERVIEW_VERSION'), 'Overview parser must consume the centralized CTG One contract.')
+assert.ok(canonicalOverview.includes('CTG_ONE_COP_BALANCE_AUTHORITY'), 'Overview parser must consume the centralized COP authority.')
+assert.ok(canonicalOverview.includes('CTG_ONE_POLYGON_CHAIN_ID'), 'Overview parser must consume the centralized chain identity.')
+
+for (const workflow of [ci, android, ios, androidRelease, iosRelease]) {
+  assert.ok(workflow.includes("node-version: '22.22.0'"), 'All wallet CI/release workflows must use the reviewed Node 22 runtime.')
+  assert.ok(!workflow.includes('pnpm install --frozen-lockfile'), 'Workflows must not demand a pnpm lockfile that the repository does not contain.')
+}
+
+assert.ok(android.includes('assembleDebug'), 'Android validation must compile a non-signing debug artifact.')
+assert.ok(!android.includes('KEYSTORE_BASE64'), 'Android PR validation must not require production signing material.')
+assert.ok(ios.includes('CODE_SIGNING_ALLOWED=NO'), 'iOS validation must compile without distribution signing.')
+assert.ok(!ios.includes('BUILD_CERTIFICATE_BASE64'), 'iOS PR validation must not require distribution signing material.')
+
+for (const [label, workflow] of [['Android release', androidRelease], ['iOS release', iosRelease]]) {
+  assert.ok(workflow.includes('workflow_dispatch:'), `${label} must require an explicit release action.`)
+  assert.ok(!/^\s*push:/m.test(workflow), `${label} must not publish from an ordinary branch push.`)
+}
+
+for (const invariant of [
+  'This repository must never become a second financial backend or a second canonical identity system.',
+  'A legacy Privy/EVM address must never be silently replaced',
+  'Zustand, localStorage, PIN state and optimistic UI are not financial books of record.',
+  'Financial/API responses must not be served from an offline cache as if they were current balances.',
+]) {
+  assert.ok(architecture.includes(invariant), `Canonical architecture invariant is missing: ${invariant}`)
+}
+
+console.log('CTG One Wallet platform modernization invariants: PASS')

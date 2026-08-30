@@ -1,60 +1,105 @@
+import { fileURLToPath, URL } from 'node:url'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
-import path from 'path'
+
+function manualChunkName(id: string): string | undefined {
+  if (!id.includes('node_modules')) return undefined
+
+  if (
+    id.includes('/react/') ||
+    id.includes('/react-dom/') ||
+    id.includes('/react-router-dom/')
+  ) {
+    return 'vendor-react'
+  }
+
+  if (
+    id.includes('/ethers/') ||
+    id.includes('/viem/') ||
+    id.includes('/@privy-io/')
+  ) {
+    return 'vendor-web3'
+  }
+
+  if (id.includes('/zustand/') || id.includes('/@tanstack/react-query/')) {
+    return 'vendor-data'
+  }
+
+  if (id.includes('/recharts/')) return 'vendor-charts'
+
+  return undefined
+}
 
 export default defineConfig({
   plugins: [
     react(),
     VitePWA({
       registerType: 'autoUpdate',
+      injectRegister: 'auto',
       includeAssets: ['favicon.png', 'logo-ctg.png', 'icons/*.png'],
       manifest: {
+        id: '/?source=pwa',
         name: 'CTG One Wallet',
         short_name: 'CTG Wallet',
-        description: 'Tu billetera cripto para el ecosistema CTG One en Polygon',
-        theme_color: '#040404',
-        background_color: '#040404',
+        description: 'Billetera unificada de CTG One para web, PWA y móvil.',
+        theme_color: '#050505',
+        background_color: '#050505',
         display: 'standalone',
-        orientation: 'portrait',
+        orientation: 'portrait-primary',
         scope: '/',
         start_url: '/',
-        lang: 'es',
+        lang: 'es-CO',
+        categories: ['finance', 'business', 'productivity'],
         icons: [
-          { src: '/icons/icon-192.png',   sizes: '192x192',   type: 'image/png' },
-          { src: '/icons/icon-512.png',   sizes: '512x512',   type: 'image/png', purpose: 'any' },
-          { src: '/icons/icon-512.png',   sizes: '512x512',   type: 'image/png', purpose: 'maskable' },
+          { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+          { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
-        categories: ['finance', 'crypto'],
       },
       workbox: {
-        maximumFileSizeToCacheInBytes: 4 * 1024 * 1024, // 4 MiB
+        cleanupOutdatedCaches: true,
+        maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
-        navigateFallback: null,
+        navigateFallback: '/index.html',
+        navigateFallbackDenylist: [/^\/api\//],
+        runtimeCaching: [
+          {
+            urlPattern: ({ url }) =>
+              url.pathname.startsWith('/api/wallet') ||
+              url.pathname.startsWith('/api/auth') ||
+              url.pathname.startsWith('/api/investment'),
+            handler: 'NetworkOnly',
+            options: { cacheName: 'ctg-sensitive-network-only' },
+          },
+        ],
       },
+      devOptions: { enabled: false },
     }),
   ],
   resolve: {
     alias: {
-      '@': path.resolve(__dirname, './src'),
+      '@': fileURLToPath(new URL('./src', import.meta.url)),
     },
   },
   server: {
     port: 3000,
     host: true,
+    strictPort: true,
+  },
+  preview: {
+    port: 3000,
+    host: true,
+    strictPort: true,
   },
   build: {
     outDir: 'dist',
+    target: 'es2022',
     sourcemap: true,
-    chunkSizeWarningLimit: 600,
+    chunkSizeWarningLimit: 650,
     rollupOptions: {
       output: {
-        manualChunks: {
-          vendor: ['react', 'react-dom', 'react-router-dom'],
-          charts: ['recharts'],
-          web3: ['ethers'],
-          state: ['zustand', '@tanstack/react-query'],
-        },
+        manualChunks: manualChunkName,
       },
     },
   },

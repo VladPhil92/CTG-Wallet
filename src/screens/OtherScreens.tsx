@@ -1,6 +1,6 @@
 // ── RECEIVE SCREEN ─────────────────────────────────────────
 import { useState } from 'react'
-import QRCode from 'qrcode.react'
+import { QRCodeSVG } from 'qrcode.react'
 import { useWalletStore } from '@/store/walletStore'
 import { AssetIcon } from '@/components/ui/AssetIcon'
 import { Button, SectionHeader, ScreenHeader, Badge } from '@/components/ui/primitives'
@@ -140,7 +140,7 @@ export const ReceiveScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
         {/* QR code */}
         {(!isBtc || btcAddress) && (
           <div style={{ width:190, height:190, background:'white', borderRadius:br.lg, border:`2px solid ${chainColor}40`, display:'flex', alignItems:'center', justifyContent:'center', marginBottom:18, padding:10 }}>
-            <QRCode value={qrValue || evmAddr} size={168} bgColor="#ffffff" fgColor="#0D1B2A" level="M" />
+            <QRCodeSVG value={qrValue || evmAddr} size={168} bgColor="#ffffff" fgColor="#0D1B2A" level="M" />
           </div>
         )}
 
@@ -219,8 +219,21 @@ export const PortfolioScreen: React.FC<{ onNavigate: (s:string)=>void }> = ({ on
         {/* Donut */}
         <div style={{ display:'flex', justifyContent:'center', marginBottom:16 }}>
           <PieChart width={180} height={180}>
-            <Pie data={assetData.map(a => ({ name:a.sym, value:a.usd }))} cx={90} cy={90} innerRadius={52} outerRadius={82} paddingAngle={3} dataKey="value"
-              onClick={(d: { name: string }) => setSelSym(d.name === selSym ? null : d.name as AssetSymbol)}>
+            <Pie
+              data={assetData.map(a => ({ name:a.sym, value:a.usd }))}
+              cx={90}
+              cy={90}
+              innerRadius={52}
+              outerRadius={82}
+              paddingAngle={3}
+              dataKey="value"
+              onClick={(data) => {
+                const name = typeof data.name === 'string' ? data.name : null
+                if (!name || !ASSET_SYMBOLS.includes(name as AssetSymbol)) return
+                const symbol = name as AssetSymbol
+                setSelSym(symbol === selSym ? null : symbol)
+              }}
+            >
               {assetData.map((a,i) => <Cell key={i} fill={a.asset.color} opacity={selSym && selSym !== a.sym ? 0.3 : 1}/>)}
             </Pie>
           </PieChart>
@@ -253,7 +266,7 @@ export const PortfolioScreen: React.FC<{ onNavigate: (s:string)=>void }> = ({ on
               <AreaChart data={selectedHistory.slice(-30).map(p => ({ p: p.price }))}>
                 <defs><linearGradient id={`ag`} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={ASSETS[selSym].color} stopOpacity={0.25}/><stop offset="100%" stopColor={ASSETS[selSym].color} stopOpacity={0}/></linearGradient></defs>
                 <XAxis hide/><YAxis hide/>
-                <Tooltip formatter={(v: number) => [fmtUSD(v),"Precio"]} contentStyle={{ background:T.bg3, border:`1px solid ${T.brd}`, borderRadius:8, fontSize:11 }}/>
+                <Tooltip formatter={(value) => [fmtUSD(Number(value ?? 0)), 'Precio']} contentStyle={{ background:T.bg3, border:`1px solid ${T.brd}`, borderRadius:8, fontSize:11 }}/>
                 <Area type="monotone" dataKey="p" stroke={ASSETS[selSym].color} strokeWidth={2} fill="url(#ag)" dot={false}/>
               </AreaChart>
             </ResponsiveContainer>
@@ -352,7 +365,7 @@ export const ProfileScreen: React.FC<{ onNavigate: (s:string)=>void }> = ({ onNa
         <div style={{ marginTop:14 }}>
           <Button label="Bloquear Wallet" onClick={lock} variant="ghost"/>
         </div>
-        <p style={{ fontSize:9, color:T.w15, textAlign:'center', marginTop:16 }}>CTG One Wallet v1.0.0 · Polygon Network · {user?.address ? shortenAddress(user.address) : ''}</p>
+        <p style={{ fontSize:9, color:T.w15, textAlign:'center', marginTop:16 }}>CTG One Wallet v1.1.0 · Polygon Network · {user?.address ? shortenAddress(user.address) : ''}</p>
       </div>
     </div>
   )

@@ -1,5 +1,11 @@
-export const CANONICAL_WALLET_OVERVIEW_VERSION = 'ctg-wallet-overview-v2' as const
-export const CANONICAL_COP_BALANCE_AUTHORITY = 'legacy_wallets' as const
+import {
+  CTG_ONE_COP_BALANCE_AUTHORITY,
+  CTG_ONE_POLYGON_CHAIN_ID,
+  CTG_ONE_WALLET_OVERVIEW_VERSION,
+} from '@/config/ctgOne'
+
+export const CANONICAL_WALLET_OVERVIEW_VERSION = CTG_ONE_WALLET_OVERVIEW_VERSION
+export const CANONICAL_COP_BALANCE_AUTHORITY = CTG_ONE_COP_BALANCE_AUTHORITY
 
 const EVM_ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/
 
@@ -35,7 +41,7 @@ export interface CanonicalExternalAccount {
 export interface CanonicalBlockchainPosition {
   authority: 'blockchain'
   network: 'polygon'
-  chainId: 137
+  chainId: typeof CTG_ONE_POLYGON_CHAIN_ID
   accountAddress: string
   assetKind: 'native' | 'erc20'
   assetAddress: string | null
@@ -47,7 +53,7 @@ export interface CanonicalBlockchainPosition {
 
 export interface CanonicalBlockchainPortfolio {
   network: 'polygon'
-  chainId: 137
+  chainId: typeof CTG_ONE_POLYGON_CHAIN_ID
   accountAddress: string | null
   status: 'not_linked' | 'available' | 'degraded' | 'unavailable'
   reason: string | null
@@ -149,6 +155,12 @@ function requireOneOf<T extends string>(value: unknown, allowed: readonly T[], c
   return parsed as T
 }
 
+function requireEvmAddress(value: unknown, code: string): string {
+  const address = requireString(value, code)
+  if (!EVM_ADDRESS_RE.test(address)) throw new CanonicalWalletOverviewError(code)
+  return address.toLowerCase()
+}
+
 function parseIdentity(value: unknown): CanonicalWalletIdentity | null {
   if (value === null) return null
   const row = requireRecord(value, 'IDENTITY_INVALID')
@@ -191,7 +203,11 @@ function parseBlockchainPosition(value: unknown): CanonicalBlockchainPosition {
     throw new CanonicalWalletOverviewError('BLOCKCHAIN_ASSET_KIND_INVALID')
   }
 
-  if (row.authority !== 'blockchain' || row.network !== 'polygon' || row.chainId !== 137) {
+  if (
+    row.authority !== 'blockchain' ||
+    row.network !== 'polygon' ||
+    row.chainId !== CTG_ONE_POLYGON_CHAIN_ID
+  ) {
     throw new CanonicalWalletOverviewError('BLOCKCHAIN_AUTHORITY_INVALID')
   }
 
@@ -200,13 +216,18 @@ function parseBlockchainPosition(value: unknown): CanonicalBlockchainPosition {
     throw new CanonicalWalletOverviewError('BLOCKCHAIN_DECIMALS_INVALID')
   }
 
+  const accountAddress = requireEvmAddress(row.accountAddress, 'BLOCKCHAIN_ACCOUNT_INVALID')
+  const assetAddress = row.assetAddress === null
+    ? null
+    : requireEvmAddress(row.assetAddress, 'BLOCKCHAIN_ASSET_ADDRESS_INVALID')
+
   return {
     authority: 'blockchain',
     network: 'polygon',
-    chainId: 137,
-    accountAddress: requireString(row.accountAddress, 'BLOCKCHAIN_ACCOUNT_INVALID'),
+    chainId: CTG_ONE_POLYGON_CHAIN_ID,
+    accountAddress,
     assetKind,
-    assetAddress: row.assetAddress === null ? null : requireString(row.assetAddress, 'BLOCKCHAIN_ASSET_ADDRESS_INVALID'),
+    assetAddress,
     symbol: requireString(row.symbol, 'BLOCKCHAIN_SYMBOL_INVALID'),
     decimals,
     rawBalance: requireString(row.rawBalance, 'BLOCKCHAIN_RAW_BALANCE_INVALID'),
@@ -217,7 +238,7 @@ function parseBlockchainPosition(value: unknown): CanonicalBlockchainPosition {
 function parseBlockchain(value: unknown): CanonicalBlockchainPortfolio | undefined {
   if (value === undefined) return undefined
   const row = requireRecord(value, 'BLOCKCHAIN_PORTFOLIO_INVALID')
-  if (row.network !== 'polygon' || row.chainId !== 137) {
+  if (row.network !== 'polygon' || row.chainId !== CTG_ONE_POLYGON_CHAIN_ID) {
     throw new CanonicalWalletOverviewError('BLOCKCHAIN_NETWORK_INVALID')
   }
 
@@ -230,13 +251,22 @@ function parseBlockchain(value: unknown): CanonicalBlockchainPortfolio | undefin
     throw new CanonicalWalletOverviewError('BLOCKCHAIN_POSITIONS_INVALID')
   }
 
+  const accountAddress = row.accountAddress === null
+    ? null
+    : requireEvmAddress(row.accountAddress, 'BLOCKCHAIN_ACCOUNT_INVALID')
+
+  const positions = row.positions.map(parseBlockchainPosition)
+  if (accountAddress && positions.some((position) => position.accountAddress !== accountAddress)) {
+    throw new CanonicalWalletOverviewError('BLOCKCHAIN_ACCOUNT_MISMATCH')
+  }
+
   return {
     network: 'polygon',
-    chainId: 137,
-    accountAddress: row.accountAddress === null ? null : requireString(row.accountAddress, 'BLOCKCHAIN_ACCOUNT_INVALID'),
+    chainId: CTG_ONE_POLYGON_CHAIN_ID,
+    accountAddress,
     status: status as CanonicalBlockchainPortfolio['status'],
     reason: row.reason === null ? null : requireString(row.reason, 'BLOCKCHAIN_REASON_INVALID'),
-    positions: row.positions.map(parseBlockchainPosition),
+    positions,
     asOf: requireString(row.asOf, 'BLOCKCHAIN_AS_OF_INVALID'),
   }
 }
