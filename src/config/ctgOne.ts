@@ -41,6 +41,14 @@ export function getCanonicalWalletIntentsUrl(): string {
   return `${getCtgOneBaseUrl()}${CTG_ONE_WALLET_INTENTS_PATH}`
 }
 
+export function getCanonicalWalletIntentAuthorizationUrl(intentId: string): string {
+  const normalized = intentId.trim()
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(normalized)) {
+    throw new Error('Canonical wallet intent id must be a UUID')
+  }
+  return `${getCtgOneBaseUrl()}${CTG_ONE_WALLET_INTENTS_PATH}/${encodeURIComponent(normalized)}/authorize`
+}
+
 /**
  * Only canonical CTG One relative paths may be handed off from the wallet.
  * The overview parser independently pins the COP top-up action to this exact
