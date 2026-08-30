@@ -9,21 +9,21 @@ interface Props {
 const SLIDES = [
   {
     emoji:    '🌐',
-    title:    '¡Bienvenido a CTG Wallet!',
-    subtitle: 'Tu puerta de entrada al ecosistema CTG One en Cartagena, Colombia.',
-    body:     'CTG One Corporation es un ecosistema de 10 unidades de negocio impulsado por tecnología blockchain. Con CTG Wallet puedes guardar, enviar y hacer crecer tus activos digitales de manera segura.',
+    title:    'Bienvenido a CTG One Wallet',
+    subtitle: 'Una sola identidad para tu experiencia CTG One.',
+    body:     'Tu cuenta CTG One es la identidad principal. Esta app funciona como cliente web, PWA y móvil de la misma plataforma, sin crear una segunda cuenta financiera independiente.',
   },
   {
-    emoji:    '💎',
-    title:    'Tu wallet, tus reglas',
-    subtitle: 'Sin frases semilla. Sin complicaciones.',
-    body:     'Usamos tecnología MPC (Multi-Party Computation) de nivel bancario. Solo necesitas tu correo o teléfono para acceder. Puedes hacer swap entre cripto, retirar a tu banco colombiano en COP, USD o EUR, y mucho más.',
+    emoji:    '🔐',
+    title:    'Tu wallet se preserva',
+    subtitle: 'Privy protege las llaves; CTG One verifica la identidad.',
+    body:     'Las wallets existentes se vinculan mediante un proceso verificado. La aplicación nunca sustituye silenciosamente una dirección registrada ni crea una wallet nueva como solución automática ante una discrepancia.',
   },
   {
-    emoji:    '🚀',
-    title:    'Empieza en segundos',
-    subtitle: 'Tu wallet ya está lista.',
-    body:     'Recibe CTG gratis participando en el ecosistema. Compra, vende o intercambia activos. Retira a Bancolombia, Davivienda o Nequi directamente desde la app.',
+    emoji:    '◎',
+    title:    'Cada saldo tiene una fuente de verdad',
+    subtitle: 'COP en CTG One. Cripto en blockchain.',
+    body:     'El saldo COP, KYC y la actividad reconciliada provienen de CTG One. Los activos cripto se verifican en blockchain. Recargas, firma y otras capacidades solo aparecen cuando sus controles canónicos las habilitan.',
   },
 ]
 
@@ -32,13 +32,16 @@ export default function OnboardingScreen({ onDone }: Props) {
   const isLast = slide === SLIDES.length - 1
   const s = SLIDES[slide]
 
+  const completeTutorial = () => {
+    // Tutorial state is UX-only. Canonical identity, balances, KYC and signing
+    // authorization are enforced outside this screen and never derive from it.
+    localStorage.setItem('ctg_onboarded', '1')
+    onDone()
+  }
+
   const handleNext = () => {
-    if (isLast) {
-      localStorage.setItem('ctg_onboarded', '1')
-      onDone()
-    } else {
-      setSlide(prev => prev + 1)
-    }
+    if (isLast) completeTutorial()
+    else setSlide(prev => prev + 1)
   }
 
   return (
@@ -52,19 +55,16 @@ export default function OnboardingScreen({ onDone }: Props) {
         background: `linear-gradient(180deg, ${T.bg} 0%, ${T.bg1} 100%)`,
       }}
     >
-      {/* Skip */}
       <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 24 }}>
         <button
-          onClick={() => { localStorage.setItem('ctg_onboarded', '1'); onDone() }}
+          onClick={completeTutorial}
           style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: fs.xs, color: T.w25, padding: 4 }}
         >
-          Omitir
+          Omitir tutorial
         </button>
       </div>
 
-      {/* Content */}
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
-        {/* Emoji icon */}
         <div
           className="fade-in"
           key={slide}
@@ -73,7 +73,7 @@ export default function OnboardingScreen({ onDone }: Props) {
             background: T.goldD, border: `1px solid ${T.brd}`,
             display: 'flex', alignItems: 'center', justifyContent: 'center',
             fontSize: 46, marginBottom: 32,
-            boxShadow: `0 0 48px rgba(201,169,78,0.14)`,
+            boxShadow: '0 0 48px rgba(201,169,78,0.14)',
           }}
         >
           {s.emoji}
@@ -99,7 +99,6 @@ export default function OnboardingScreen({ onDone }: Props) {
         </p>
       </div>
 
-      {/* Dot indicators */}
       <div style={{ display: 'flex', justifyContent: 'center', gap: 7, marginBottom: 28 }}>
         {SLIDES.map((_, i) => (
           <div
@@ -115,14 +114,13 @@ export default function OnboardingScreen({ onDone }: Props) {
         ))}
       </div>
 
-      {/* CTA */}
       <Button
-        label={isLast ? '¡Comenzar!' : 'Siguiente'}
+        label={isLast ? 'Entrar a CTG One Wallet' : 'Siguiente'}
         onClick={handleNext}
       />
 
       <p style={{ fontSize: fs.xs, color: T.w15, textAlign: 'center', marginTop: 14 }}>
-        CTG One Wallet v1.0.0 · Polygon Network
+        CTG One Wallet · Identidad canónica protegida
       </p>
     </div>
   )
