@@ -83,7 +83,7 @@ function CanonicalLoginForm({ onBack }: { onBack: () => void }) {
     width: '100%',
     boxSizing: 'border-box',
     borderRadius: 12,
-    border: `1px solid ${T.w12}`,
+    border: `1px solid ${T.brd}`,
     background: T.bg2,
     color: T.w,
     padding: '13px 14px',
