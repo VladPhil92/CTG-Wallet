@@ -5,6 +5,7 @@ import {
   WalletIntentContractError,
   assertWalletIntentTransition,
   canTransitionWalletIntent,
+  parseCanonicalWalletIntent,
   validateCanonicalWalletIntent,
   type CanonicalWalletIntent,
 } from '../walletIntentContract'
@@ -21,6 +22,7 @@ const baseIntent: CanonicalWalletIntent = {
   assetSymbol: 'CTG',
   amountBaseUnits: '25000000000000000000',
   amountCents: null,
+  destinationAddress: '0x1111111111111111111111111111111111111111',
   txHash: null,
   externalReference: null,
   replacedByReference: null,
@@ -44,7 +46,15 @@ describe('canonical wallet intent contract', () => {
     expect(validateCanonicalWalletIntent(baseIntent)).toEqual(baseIntent)
   })
 
-  it('requires canonical CTG identity and idempotency', () => {
+  it('parses an untrusted created intent response before client use', () => {
+    expect(parseCanonicalWalletIntent({ ...baseIntent })).toEqual(baseIntent)
+    expectCode(
+      () => parseCanonicalWalletIntent({ ...baseIntent, status: 'broadcasting' }),
+      'INTENT_STATUS_INVALID',
+    )
+  })
+
+  it('requires canonical CTG identity and bounded idempotency', () => {
     expectCode(
       () => validateCanonicalWalletIntent({ ...baseIntent, canonicalUserId: 'privy:legacy-user' }),
       'INTENT_CANONICAL_USER_INVALID',
@@ -52,6 +62,25 @@ describe('canonical wallet intent contract', () => {
     expectCode(
       () => validateCanonicalWalletIntent({ ...baseIntent, idempotencyKey: 'short' }),
       'INTENT_IDEMPOTENCY_KEY_INVALID',
+    )
+    expectCode(
+      () => validateCanonicalWalletIntent({ ...baseIntent, idempotencyKey: 'x'.repeat(129) }),
+      'INTENT_IDEMPOTENCY_KEY_INVALID',
+    )
+  })
+
+  it('requires positive base-unit amounts and a valid crypto destination', () => {
+    expectCode(
+      () => validateCanonicalWalletIntent({ ...baseIntent, amountBaseUnits: '0' }),
+      'INTENT_BASE_UNITS_INVALID',
+    )
+    expectCode(
+      () => validateCanonicalWalletIntent({ ...baseIntent, destinationAddress: '0x1234' }),
+      'INTENT_DESTINATION_INVALID',
+    )
+    expectCode(
+      () => validateCanonicalWalletIntent({ ...baseIntent, destinationAddress: null }),
+      'INTENT_CRYPTO_SEND_SHAPE_INVALID',
     )
   })
 
