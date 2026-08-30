@@ -1,3 +1,4 @@
+/* eslint-disable react-refresh/only-export-components -- context hooks and configuration intentionally share the provider module */
 import { createClient, type User } from '@supabase/supabase-js'
 import React, {
   createContext,
@@ -83,10 +84,9 @@ export function CanonicalAuthProvider({ children }: { children: ReactNode }) {
   }, [clearSession])
 
   useEffect(() => {
-    if (!canonicalSupabase) {
-      setIsLoading(false)
-      return
-    }
+    // `isLoading` is initialized to false when canonical auth is not configured,
+    // so the disabled path does not need a synchronous state write from an effect.
+    if (!canonicalSupabase) return
 
     let mounted = true
 
