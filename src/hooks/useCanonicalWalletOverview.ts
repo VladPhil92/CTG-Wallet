@@ -10,6 +10,10 @@ export const CANONICAL_WALLET_QUERY_KEY = ['canonical-wallet-overview'] as const
  * Financial values intentionally live only in React Query memory. Do not copy
  * COP balances, KYC state, capabilities or canonical activity into Zustand or
  * localStorage, because the CTG One server remains the financial authority.
+ *
+ * The CTG One COP top-up flow is a first-party web handoff. Always revalidate
+ * when this client regains focus or connectivity so a completed/reconciled
+ * action is reflected immediately instead of waiting for staleTime/interval.
  */
 export function useCanonicalWalletOverview() {
   const { isAuthenticated, user, getAccessToken } = useCanonicalAuth()
@@ -25,7 +29,8 @@ export function useCanonicalWalletOverview() {
     staleTime: 15_000,
     refetchInterval: 30_000,
     refetchIntervalInBackground: false,
-    refetchOnWindowFocus: true,
+    refetchOnWindowFocus: 'always',
+    refetchOnReconnect: 'always',
     retry: (failureCount, error) => {
       const status = typeof error === 'object' && error && 'status' in error
         ? Number((error as { status?: unknown }).status)
