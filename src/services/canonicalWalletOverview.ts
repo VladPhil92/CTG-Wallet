@@ -1,6 +1,8 @@
 export const CANONICAL_WALLET_OVERVIEW_VERSION = 'ctg-wallet-overview-v2' as const
 export const CANONICAL_COP_BALANCE_AUTHORITY = 'legacy_wallets' as const
 
+const EVM_ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/
+
 export interface CanonicalWalletBalance {
   accountId: string
   currency: string
@@ -163,12 +165,18 @@ function parseIdentity(value: unknown): CanonicalWalletIdentity | null {
 
 function parseExternalAccount(value: unknown): CanonicalExternalAccount {
   const row = requireRecord(value, 'EXTERNAL_ACCOUNT_INVALID')
+  const chainFamily = requireOneOf(row.chainFamily, ['evm', 'bitcoin'] as const, 'EXTERNAL_ACCOUNT_CHAIN_INVALID')
+  const rawAddress = requireString(row.address, 'EXTERNAL_ACCOUNT_ADDRESS_INVALID')
+  if (chainFamily === 'evm' && !EVM_ADDRESS_RE.test(rawAddress)) {
+    throw new CanonicalWalletOverviewError('EXTERNAL_ACCOUNT_ADDRESS_INVALID')
+  }
+
   return {
     id: requireString(row.id, 'EXTERNAL_ACCOUNT_ID_INVALID'),
     provider: requireOneOf(row.provider, ['privy', 'external'] as const, 'EXTERNAL_ACCOUNT_PROVIDER_INVALID'),
-    chainFamily: requireOneOf(row.chainFamily, ['evm', 'bitcoin'] as const, 'EXTERNAL_ACCOUNT_CHAIN_INVALID'),
+    chainFamily,
     accountKind: requireOneOf(row.accountKind, ['embedded', 'external', 'watch_only'] as const, 'EXTERNAL_ACCOUNT_KIND_INVALID'),
-    address: requireString(row.address, 'EXTERNAL_ACCOUNT_ADDRESS_INVALID'),
+    address: chainFamily === 'evm' ? rawAddress.toLowerCase() : rawAddress,
     status: requireOneOf(row.status, ['pending', 'verified', 'revoked'] as const, 'EXTERNAL_ACCOUNT_STATUS_INVALID'),
     isPrimary: requireBoolean(row.isPrimary, 'EXTERNAL_ACCOUNT_PRIMARY_INVALID'),
     legacyPreserved: requireBoolean(row.legacyPreserved, 'EXTERNAL_ACCOUNT_LEGACY_INVALID'),
