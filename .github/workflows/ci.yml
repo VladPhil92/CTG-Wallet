@@ -2,53 +2,52 @@ name: CI
 
 on:
   push:
-    branches: [master, main, develop]
+    branches: [master]
   pull_request:
-    branches: [master, main, develop]
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ctg-wallet-ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  test:
-    runs-on: ubuntu-latest
-    
-    strategy:
-      matrix:
-        node-version: [20.x]
-    
+  quality:
+    name: Lint, typecheck, tests and build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - name: Checkout code
         uses: actions/checkout@v6
-      
-      - name: Setup Node.js ${{ matrix.node-version }}
+
+      - name: Setup Node.js
         uses: actions/setup-node@v6
         with:
-          node-version: ${{ matrix.node-version }}
-      
+          node-version: '22.22.0'
+
       - name: Install dependencies
         run: npm install --no-audit --no-fund
-      
-      - name: Run linter
-        run: npm run lint
-      
-      - name: Run type check
-        run: npm run type-check
-      
-      - name: Run tests
-        run: npm run test -- --run
-      
+
+      - name: Production dependency audit
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Run quality gate
+        run: npm run check
+
       - name: Generate coverage report
-        run: npm run test:coverage -- --run
-      
+        run: npm run test:coverage
+
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@v5
         with:
           files: ./coverage/coverage-final.json
           flags: unittests
-          name: codecov-umbrella
+          name: ctg-wallet
           fail_ci_if_error: false
-      
-      - name: Build
-        run: npm run build
-      
+
       - name: Upload build artifacts
         uses: actions/upload-artifact@v7
         with:
@@ -57,30 +56,31 @@ jobs:
           retention-days: 7
 
   e2e:
-    runs-on: ubuntu-latest
-    
+    name: Browser E2E
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - name: Checkout code
         uses: actions/checkout@v6
-      
+
       - name: Setup Node.js
         uses: actions/setup-node@v6
         with:
-          node-version: '20.x'
-      
+          node-version: '22.22.0'
+
       - name: Install dependencies
         run: npm install --no-audit --no-fund
-      
-      - name: Install Playwright browsers
-        run: npx playwright install --with-deps
-      
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
       - name: Run E2E tests
         run: npm run test:e2e
-      
+
       - name: Upload E2E test results
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: playwright-report
+          name: playwright-report-${{ github.sha }}
           path: playwright-report/
           retention-days: 7
