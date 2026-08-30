@@ -134,6 +134,7 @@ describe('canonical CTG One wallet overview contract', () => {
     expect(parsed.identity?.linkMode).toBe('legacy_preserve')
     expect(parsed.externalAccounts).toHaveLength(1)
     expect(parsed.externalAccounts[0].legacyPreserved).toBe(true)
+    expect(parsed.externalAccounts[0].address).toBe('0x1111111111111111111111111111111111111111')
     expect(parsed.capabilities.moneyMovement).toBe(false)
     expect(parsed.blockchain?.network).toBe('polygon')
     expect(parsed.blockchain?.positions.map(position => position.symbol)).toEqual(['POL', 'CTG'])
@@ -175,6 +176,13 @@ describe('canonical CTG One wallet overview contract', () => {
         externalAccounts: [{ ...baseOverview.externalAccounts[0], isPrimary: 'yes' }],
       }),
       'EXTERNAL_ACCOUNT_PRIMARY_INVALID',
+    )
+    expectCode(
+      () => parseCanonicalWalletOverview({
+        ...baseOverview,
+        externalAccounts: [{ ...baseOverview.externalAccounts[0], address: '0x1234' }],
+      }),
+      'EXTERNAL_ACCOUNT_ADDRESS_INVALID',
     )
   })
 
