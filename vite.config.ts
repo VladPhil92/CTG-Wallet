@@ -3,6 +3,34 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 
+function manualChunkName(id: string): string | undefined {
+  if (!id.includes('node_modules')) return undefined
+
+  if (
+    id.includes('/react/') ||
+    id.includes('/react-dom/') ||
+    id.includes('/react-router-dom/')
+  ) {
+    return 'vendor-react'
+  }
+
+  if (
+    id.includes('/ethers/') ||
+    id.includes('/viem/') ||
+    id.includes('/@privy-io/')
+  ) {
+    return 'vendor-web3'
+  }
+
+  if (id.includes('/zustand/') || id.includes('/@tanstack/react-query/')) {
+    return 'vendor-data'
+  }
+
+  if (id.includes('/recharts/')) return 'vendor-charts'
+
+  return undefined
+}
+
 export default defineConfig({
   plugins: [
     react(),
@@ -71,12 +99,7 @@ export default defineConfig({
     chunkSizeWarningLimit: 650,
     rollupOptions: {
       output: {
-        manualChunks: {
-          'vendor-react': ['react', 'react-dom', 'react-router-dom'],
-          'vendor-web3': ['ethers', 'viem', '@privy-io/react-auth'],
-          'vendor-data': ['zustand', '@tanstack/react-query'],
-          'vendor-charts': ['recharts'],
-        },
+        manualChunks: manualChunkName,
       },
     },
   },
