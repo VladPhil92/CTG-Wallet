@@ -1,6 +1,7 @@
 export const CTG_ONE_WALLET_OVERVIEW_VERSION = 'ctg-wallet-overview-v2' as const
 export const CTG_ONE_COP_BALANCE_AUTHORITY = 'legacy_wallets' as const
 export const CTG_ONE_POLYGON_CHAIN_ID = 137 as const
+export const CTG_ONE_COP_TOP_UP_PATH = '/dashboard/depositos' as const
 
 const DEFAULT_CTG_ONE_BASE_URL = 'https://ctgone.com'
 
@@ -23,4 +24,17 @@ export function getCtgOneBaseUrl(): string {
 
 export function getCanonicalWalletOverviewUrl(): string {
   return `${getCtgOneBaseUrl()}/api/wallet/overview`
+}
+
+/**
+ * Only canonical CTG One relative paths may be handed off from the wallet.
+ * The overview parser independently pins the COP top-up action to this exact
+ * path, preventing a server response from turning the client into an open URL
+ * redirector.
+ */
+export function getCtgOneCopTopUpUrl(path: typeof CTG_ONE_COP_TOP_UP_PATH): string {
+  if (path !== CTG_ONE_COP_TOP_UP_PATH) {
+    throw new Error('Unsupported CTG One COP top-up path')
+  }
+  return `${getCtgOneBaseUrl()}${path}`
 }
