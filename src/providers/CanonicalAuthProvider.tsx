@@ -10,12 +10,16 @@ import React, {
 } from 'react'
 
 const supabaseUrl = import.meta.env.VITE_CTG_ONE_SUPABASE_URL?.trim() ?? ''
-const supabaseAnonKey = import.meta.env.VITE_CTG_ONE_SUPABASE_ANON_KEY?.trim() ?? ''
+const supabasePublicKey = (
+  import.meta.env.VITE_CTG_ONE_SUPABASE_PUBLISHABLE_KEY?.trim()
+  || import.meta.env.VITE_CTG_ONE_SUPABASE_ANON_KEY?.trim()
+  || ''
+)
 
-export const isCanonicalAuthConfigured = Boolean(supabaseUrl && supabaseAnonKey)
+export const isCanonicalAuthConfigured = Boolean(supabaseUrl && supabasePublicKey)
 
 const canonicalSupabase = isCanonicalAuthConfigured
-  ? createClient(supabaseUrl, supabaseAnonKey, {
+  ? createClient(supabaseUrl, supabasePublicKey, {
       auth: {
         autoRefreshToken: true,
         persistSession: true,
@@ -140,8 +144,8 @@ export function CanonicalAuthProvider({ children }: { children: ReactNode }) {
     const token = data.session?.access_token
     if (!token) return undefined
 
-    // The token is used only as transport. Authorization on CTG One re-validates
-    // it with Supabase Auth before any wallet read or identity-link operation.
+    // getSession() is used only to retrieve transport material. CTG One validates
+    // the bearer JWT server-side with Auth before making authorization decisions.
     return token
   }, [])
 
