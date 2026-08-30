@@ -81,6 +81,15 @@ function requireBoolean(value: unknown, code: string): boolean {
   return value
 }
 
+function requireLiteralBoolean<T extends boolean>(
+  value: unknown,
+  expected: T,
+  code: string,
+): T {
+  if (value !== expected) throw new CanonicalWalletOverviewError(code)
+  return expected
+}
+
 function requireSafeInteger(value: unknown, code: string): number {
   if (typeof value !== 'number' || !Number.isSafeInteger(value)) {
     throw new CanonicalWalletOverviewError(code)
@@ -99,6 +108,11 @@ function parseBlockchainPosition(value: unknown): CanonicalBlockchainPosition {
     throw new CanonicalWalletOverviewError('BLOCKCHAIN_AUTHORITY_INVALID')
   }
 
+  const decimals = requireSafeInteger(row.decimals, 'BLOCKCHAIN_DECIMALS_INVALID')
+  if (decimals < 0 || decimals > 255) {
+    throw new CanonicalWalletOverviewError('BLOCKCHAIN_DECIMALS_INVALID')
+  }
+
   return {
     authority: 'blockchain',
     network: 'polygon',
@@ -107,7 +121,7 @@ function parseBlockchainPosition(value: unknown): CanonicalBlockchainPosition {
     assetKind,
     assetAddress: row.assetAddress === null ? null : requireString(row.assetAddress, 'BLOCKCHAIN_ASSET_ADDRESS_INVALID'),
     symbol: requireString(row.symbol, 'BLOCKCHAIN_SYMBOL_INVALID'),
-    decimals: requireSafeInteger(row.decimals, 'BLOCKCHAIN_DECIMALS_INVALID'),
+    decimals,
     rawBalance: requireString(row.rawBalance, 'BLOCKCHAIN_RAW_BALANCE_INVALID'),
     formattedBalance: requireString(row.formattedBalance, 'BLOCKCHAIN_FORMATTED_BALANCE_INVALID'),
   }
@@ -191,13 +205,13 @@ export function parseCanonicalWalletOverview(value: unknown): CanonicalWalletOve
     },
     blockchain: parseBlockchain(root.blockchain),
     capabilities: {
-      copBalanceRead: requireBoolean(capabilities.copBalanceRead, 'COP_READ_CAPABILITY_INVALID') as true,
-      walletIdentityRead: requireBoolean(capabilities.walletIdentityRead, 'IDENTITY_READ_CAPABILITY_INVALID') as true,
-      activityRead: requireBoolean(capabilities.activityRead, 'ACTIVITY_READ_CAPABILITY_INVALID') as true,
+      copBalanceRead: requireLiteralBoolean(capabilities.copBalanceRead, true, 'COP_READ_CAPABILITY_INVALID'),
+      walletIdentityRead: requireLiteralBoolean(capabilities.walletIdentityRead, true, 'IDENTITY_READ_CAPABILITY_INVALID'),
+      activityRead: requireLiteralBoolean(capabilities.activityRead, true, 'ACTIVITY_READ_CAPABILITY_INVALID'),
       journalPosting: false,
       moneyMovement: false,
       blockchainBalances: requireBoolean(capabilities.blockchainBalances, 'BLOCKCHAIN_READ_CAPABILITY_INVALID'),
-      investmentPositions: requireBoolean(capabilities.investmentPositions, 'INVESTMENT_CAPABILITY_INVALID') as false,
+      investmentPositions: requireLiteralBoolean(capabilities.investmentPositions, false, 'INVESTMENT_CAPABILITY_INVALID'),
     },
   }
 }
