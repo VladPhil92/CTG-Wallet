@@ -14,6 +14,7 @@ import { PinScreen } from '@/components/ui/PinScreen'
 import { NavBar, type TabId } from '@/components/ui/AssetIcon'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { InstallBanner } from '@/components/ui/InstallBanner'
+import { CanonicalWalletIdentityGate } from '@/components/CanonicalWalletIdentityGate'
 import { WelcomeView } from './screens/WelcomeScreen'
 
 const HomeScreen      = React.lazy(() => import('./screens/HomeScreen'))
@@ -203,7 +204,11 @@ export default function App() {
               error:   { iconTheme: { primary:T.red, secondary:T.bg } },
             }}
           />
-          <PhoneShell><WalletApp/></PhoneShell>
+          <PhoneShell>
+            <CanonicalWalletIdentityGate>
+              <WalletApp/>
+            </CanonicalWalletIdentityGate>
+          </PhoneShell>
         </QueryClientProvider>
       </PrivyProvider>
     </CanonicalAuthProvider>
