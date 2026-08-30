@@ -39,11 +39,10 @@ export function useAuth(): AuthState {
   const { ready: privyReady, authenticated: privyAuthenticated, linkWallet } = usePrivy()
   const { wallets } = useWallets()
 
-  const primaryWallet = useMemo(() => {
-    if (!wallets.length) return null
-    const embedded = wallets.find(w => w.walletClientType === 'privy')
-    return embedded || wallets[0]
-  }, [wallets])
+  const embeddedWallet = useMemo(
+    () => wallets.find(wallet => wallet.walletClientType === 'privy') ?? null,
+    [wallets],
+  )
 
   const user: WalletUser | null = useMemo(() => {
     if (!canonical.isAuthenticated || !canonical.user) return null
@@ -56,7 +55,7 @@ export function useAuth(): AuthState {
 
     return {
       id: canonical.user.id,
-      address: primaryWallet?.address || '',
+      address: embeddedWallet?.address || '',
       username: email ? `@${email.split('@')[0]}` : '@user',
       displayName: profileName || fallbackName,
       avatarUrl: typeof canonical.user.user_metadata?.avatar_url === 'string'
@@ -66,7 +65,7 @@ export function useAuth(): AuthState {
       ecosystemRole: 'CTG One Member',
       createdAt: canonical.user.created_at ? new Date(canonical.user.created_at).getTime() : 0,
     }
-  }, [canonical.isAuthenticated, canonical.user, primaryWallet])
+  }, [canonical.isAuthenticated, canonical.user, embeddedWallet])
 
   const handleLogout = useCallback(async () => {
     // Canonical sign-out is authoritative. Privy observes this through the JWT
@@ -79,7 +78,7 @@ export function useAuth(): AuthState {
     isAuthenticated: canonical.isAuthenticated,
     isLoading: canonical.isLoading,
     user,
-    walletAddress: primaryWallet?.address || null,
+    walletAddress: embeddedWallet?.address || null,
     signInWithPassword: canonical.signInWithPassword,
     logout: handleLogout,
     linkWallet,
@@ -99,9 +98,13 @@ export function useWalletSigner() {
   const getEthersProvider = useCallback(async () => {
     if (!isAuthenticated) throw new Error('Canonical CTG One session required')
 
-    const embedded = wallets.find(w => w.walletClientType === 'privy')
-    const wallet = embedded || wallets[0]
-    if (!wallet) throw new Error('No Privy wallet connected to canonical CTG identity')
+    const embeddedWallet = wallets.find(wallet => wallet.walletClientType === 'privy')
+    if (!embeddedWallet) {
+      throw new CanonicalIdentityError(
+        'CANONICAL_WALLET_NOT_LINKED',
+        'No Privy embedded wallet is available for the canonical CTG identity.',
+      )
+    }
 
     if (!canonicalOverview) {
       throw new CanonicalIdentityError(
@@ -115,9 +118,9 @@ export function useWalletSigner() {
     const canonicalWallet = resolveVerifiedPrimaryPrivyEvmWallet(
       canonicalOverview.externalAccounts,
     )
-    assertCanonicalWalletAddress(wallet.address, canonicalWallet.address)
+    assertCanonicalWalletAddress(embeddedWallet.address, canonicalWallet.address)
 
-    const eip1193Provider = await wallet.getEthereumProvider()
+    const eip1193Provider = await embeddedWallet.getEthereumProvider()
     const { BrowserProvider } = await import('ethers')
     return new BrowserProvider(eip1193Provider as import('ethers').Eip1193Provider)
   }, [canonicalOverview, canonicalOverviewPending, isAuthenticated, wallets])
