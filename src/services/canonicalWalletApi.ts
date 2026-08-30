@@ -1,6 +1,7 @@
 import {
   CTG_ONE_POLYGON_CHAIN_ID,
   getCanonicalWalletIdentityLinkUrl,
+  getCanonicalWalletIntentAuthorizationUrl,
   getCanonicalWalletIntentsUrl,
   getCanonicalWalletOverviewUrl,
   getCtgOneCopTopUpUrl,
@@ -126,6 +127,8 @@ export async function linkCanonicalWalletIdentity(
 const SUPPORTED_CRYPTO_SEND_ASSETS = new Set(['POL', 'CTG', 'USDC', 'USDT'])
 const EVM_ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/
 const BASE_UNITS_RE = /^[1-9][0-9]*$/
+const SHA256_RE = /^[0-9a-f]{64}$/
+const WALLET_AUTHORIZATION_VERSION = 'ctg-wallet-authorization-v1' as const
 
 export interface CanonicalCryptoSendIntentRequest {
   idempotencyKey: string
@@ -138,6 +141,15 @@ export interface CanonicalCryptoSendIntentRequest {
 export interface CanonicalWalletIntentCreationResult {
   intent: CanonicalWalletIntent
   replayed: boolean
+}
+
+export interface CanonicalWalletIntentAuthorizationResult {
+  version: typeof WALLET_AUTHORIZATION_VERSION
+  intent: CanonicalWalletIntent
+  replayed: boolean
+  authorizedAt: string
+  authorizedWalletAddress: string
+  simulationDigestSha256: string
 }
 
 function normalizeCryptoSendIntentRequest(
@@ -249,6 +261,112 @@ export async function createCanonicalCryptoSendIntent(
   }
 
   return { intent, replayed: body.replayed }
+}
+
+/**
+ * Advances an already simulated durable intent to `authorized` only. The server
+ * independently derives the verified primary Privy wallet; the client validates
+ * that returned address against the wallet used for the read-only simulation.
+ * No signer is requested and no transaction is transmitted by this API method.
+ */
+export async function authorizeCanonicalCryptoSendIntent(
+  accessToken: string,
+  createdIntent: CanonicalWalletIntent,
+  simulationDigestSha256: string,
+  expectedWalletAddress: string,
+  signal?: AbortSignal,
+): Promise<CanonicalWalletIntentAuthorizationResult> {
+  const token = accessToken.trim()
+  if (!token) throw new CanonicalWalletApiError('CANONICAL_SESSION_REQUIRED', 401)
+  if (createdIntent.status !== 'created' || createdIntent.kind !== 'crypto_send') {
+    throw new CanonicalWalletApiError('WALLET_AUTH_INTENT_NOT_CREATED', 409)
+  }
+
+  const digest = simulationDigestSha256.trim().toLowerCase()
+  if (!SHA256_RE.test(digest)) {
+    throw new CanonicalWalletApiError('WALLET_AUTH_SIMULATION_DIGEST_INVALID', 400)
+  }
+
+  const walletAddress = expectedWalletAddress.trim().toLowerCase()
+  if (!EVM_ADDRESS_RE.test(walletAddress)) {
+    throw new CanonicalWalletApiError('WALLET_AUTH_EXPECTED_WALLET_INVALID', 400)
+  }
+
+  const response = await fetch(getCanonicalWalletIntentAuthorizationUrl(createdIntent.id), {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      version: WALLET_AUTHORIZATION_VERSION,
+      simulationDigestSha256: digest,
+    }),
+    cache: 'no-store',
+    credentials: 'omit',
+    signal,
+  })
+
+  if (!response.ok) throw await readApiError(response, 'WALLET_AUTH_FAILED')
+
+  let body: unknown
+  try {
+    body = await response.json()
+  } catch {
+    throw new CanonicalWalletApiError('WALLET_AUTH_CONTRACT_VIOLATION', 502)
+  }
+
+  if (
+    !isRecord(body)
+    || body.version !== WALLET_AUTHORIZATION_VERSION
+    || typeof body.replayed !== 'boolean'
+    || typeof body.authorizedAt !== 'string'
+    || Number.isNaN(Date.parse(body.authorizedAt))
+    || typeof body.authorizedWalletAddress !== 'string'
+    || typeof body.simulationDigestSha256 !== 'string'
+  ) {
+    throw new CanonicalWalletApiError('WALLET_AUTH_CONTRACT_VIOLATION', 502)
+  }
+
+  let intent: CanonicalWalletIntent
+  try {
+    intent = parseCanonicalWalletIntent(body.intent)
+  } catch {
+    throw new CanonicalWalletApiError('WALLET_AUTH_CONTRACT_VIOLATION', 502)
+  }
+
+  const authorizedWalletAddress = body.authorizedWalletAddress.toLowerCase()
+  const responseDigest = body.simulationDigestSha256.toLowerCase()
+  if (
+    authorizedWalletAddress !== walletAddress
+    || responseDigest !== digest
+    || intent.id !== createdIntent.id
+    || intent.canonicalUserId !== createdIntent.canonicalUserId
+    || intent.status !== 'authorized'
+    || intent.kind !== createdIntent.kind
+    || intent.rail !== createdIntent.rail
+    || intent.chainId !== createdIntent.chainId
+    || intent.assetSymbol !== createdIntent.assetSymbol
+    || intent.amountBaseUnits !== createdIntent.amountBaseUnits
+    || intent.amountCents !== createdIntent.amountCents
+    || intent.destinationAddress?.toLowerCase() !== createdIntent.destinationAddress?.toLowerCase()
+    || intent.idempotencyKey !== createdIntent.idempotencyKey
+    || intent.txHash !== null
+    || intent.externalReference !== null
+    || intent.settledAt !== null
+  ) {
+    throw new CanonicalWalletApiError('WALLET_AUTH_CONTRACT_VIOLATION', 502)
+  }
+
+  return {
+    version: WALLET_AUTHORIZATION_VERSION,
+    intent,
+    replayed: body.replayed,
+    authorizedAt: body.authorizedAt,
+    authorizedWalletAddress,
+    simulationDigestSha256: responseDigest,
+  }
 }
 
 export function getCanonicalCopTopUpHandoffUrl(overview: CanonicalWalletOverview): string | null {
