@@ -146,10 +146,10 @@ describe('canonical CTG One wallet overview contract', () => {
   })
 
   it('accepts an overview without blockchain data during staged rollout', () => {
-    const { blockchain: _blockchain, ...withoutBlockchain } = baseOverview
     const parsed = parseCanonicalWalletOverview({
-      ...withoutBlockchain,
-      capabilities: { ...withoutBlockchain.capabilities, blockchainBalances: false },
+      ...baseOverview,
+      blockchain: undefined,
+      capabilities: { ...baseOverview.capabilities, blockchainBalances: false },
     })
 
     expect(parsed.blockchain).toBeUndefined()
