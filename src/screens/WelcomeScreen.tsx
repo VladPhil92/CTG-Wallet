@@ -1,7 +1,10 @@
 /**
  * Welcome Screen
- * First screen users see when opening CTG Wallet
- * Handles login/signup flow with Privy
+ * First screen users see when opening CTG Wallet.
+ *
+ * WelcomeView is deliberately authentication-provider agnostic so CI can verify
+ * the public shell without inventing a Privy identity or wallet. The runtime
+ * WelcomeScreen remains wired to the real auth adapter.
  */
 
 import { T, fs } from '@/components/ui/tokens'
@@ -12,13 +15,12 @@ interface Props {
   onComplete: () => void
 }
 
-export default function WelcomeScreen({ onComplete: _onComplete }: Props) {
-  const { login, isLoading } = useAuth()
+interface WelcomeViewProps {
+  onGetStarted: () => void
+  isLoading?: boolean
+}
 
-  const handleGetStarted = () => {
-    login()
-  }
-
+export function WelcomeView({ onGetStarted, isLoading = false }: WelcomeViewProps) {
   return (
     <div style={{
       flex: 1,
@@ -27,9 +29,7 @@ export default function WelcomeScreen({ onComplete: _onComplete }: Props) {
       padding: '40px 24px',
       background: `linear-gradient(180deg, ${T.bg} 0%, ${T.bg1} 100%)`,
     }}>
-      {/* Logo & Branding */}
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
-        {/* CTG Logo */}
         <img
           src="/logo-ctg.png"
           alt="CTG One"
@@ -51,7 +51,7 @@ export default function WelcomeScreen({ onComplete: _onComplete }: Props) {
         }}>
           CTG Wallet
         </h1>
-        
+
         <p style={{
           fontSize: fs.base,
           color: T.w40,
@@ -63,7 +63,6 @@ export default function WelcomeScreen({ onComplete: _onComplete }: Props) {
           Tu billetera cripto para el ecosistema CTG One en Polygon
         </p>
 
-        {/* Features */}
         <div style={{ width: '100%', maxWidth: 300 }}>
           {[
             { icon: '🔐', text: 'Seguridad MPC — sin seed phrase' },
@@ -85,15 +84,14 @@ export default function WelcomeScreen({ onComplete: _onComplete }: Props) {
         </div>
       </div>
 
-      {/* Action Buttons */}
       <div style={{ paddingTop: 20 }}>
         <Button
           label={isLoading ? 'Cargando...' : 'Comenzar'}
-          onClick={handleGetStarted}
+          onClick={onGetStarted}
           disabled={isLoading}
           style={{ marginBottom: 12 }}
         />
-        
+
         <p style={{
           fontSize: fs.xs,
           color: T.w25,
@@ -112,7 +110,6 @@ export default function WelcomeScreen({ onComplete: _onComplete }: Props) {
         </p>
       </div>
 
-      {/* Version */}
       <p style={{
         fontSize: 9,
         color: T.w15,
@@ -123,4 +120,9 @@ export default function WelcomeScreen({ onComplete: _onComplete }: Props) {
       </p>
     </div>
   )
+}
+
+export default function WelcomeScreen({ onComplete: _onComplete }: Props) {
+  const { login, isLoading } = useAuth()
+  return <WelcomeView onGetStarted={login} isLoading={isLoading} />
 }

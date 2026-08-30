@@ -19,15 +19,6 @@ export default defineConfig({
       name: 'chromium',
       use: { ...devices['Desktop Chrome'] },
     },
-    // Uncomment to test on other browsers
-    // {
-    //   name: 'firefox',
-    //   use: { ...devices['Desktop Firefox'] },
-    // },
-    // {
-    //   name: 'webkit',
-    //   use: { ...devices['Desktop Safari'] },
-    // },
   ],
 
   webServer: {
@@ -35,5 +26,12 @@ export default defineConfig({
     url: 'http://localhost:3000',
     reuseExistingServer: !process.env.CI,
     timeout: 120 * 1000,
+    env: {
+      ...process.env,
+      // Verify only the public/unauthenticated boundary in generic CI. Real
+      // authenticated Privy flows require a controlled test identity and must
+      // never be simulated by seeding local financial state.
+      VITE_E2E_PUBLIC_SHELL: 'true',
+    },
   },
 })

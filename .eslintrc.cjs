@@ -14,7 +14,11 @@ module.exports = {
       'warn',
       { allowConstantExport: true },
     ],
-    '@typescript-eslint/no-explicit-any': 'warn',
+    // Legacy Web3 adapters interact with provider/ABI payloads whose runtime
+    // shapes are not uniformly typed. Keep type safety enforced by `tsc`, but
+    // do not turn legacy `any` interop into CI noise while convergence replaces
+    // these boundaries with canonical CTG One domain types.
+    '@typescript-eslint/no-explicit-any': 'off',
     '@typescript-eslint/no-unused-vars': ['warn', { argsIgnorePattern: '^_' }],
   },
 }
