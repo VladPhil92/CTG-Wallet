@@ -18,7 +18,8 @@
     "test:ui": "vitest --ui",
     "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
-    "check": "npm run lint && npm run type-check && npm run test:run && npm run build",
+    "test:platform": "node scripts/test-platform-contract.mjs",
+    "check": "npm run test:platform && npm run lint && npm run type-check && npm run test:run && npm run build",
     "mobile:sync": "cap sync",
     "mobile:android": "cap open android",
     "mobile:ios": "cap open ios"
