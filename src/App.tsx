@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { Toaster } from 'react-hot-toast'
 import { useWalletStore } from '@/store/walletStore'
 import { useWalletDataSync } from '@/hooks'
+import { useCanonicalWalletOverview } from '@/hooks/useCanonicalWalletOverview'
 import { hasPin, verifyPin, hasBiometricCredential, authenticateWithBiometric } from '@/services/securityService'
 import { useAuth } from '@/services/authService'
 import { PrivyProvider } from '@/providers/PrivyProvider'
@@ -76,7 +77,11 @@ const WalletApp: React.FC = () => {
     if (isAuthenticated && canonicalUser) setUser(canonicalUser)
   }, [canonicalUser, isAuthenticated, setUser])
 
+  // Legacy market/network polling remains separate from the canonical financial
+  // read model. The canonical query is memory-only and becomes the authority for
+  // COP balance, KYC, wallet identity, activity and capability flags.
   useWalletDataSync()
+  useCanonicalWalletOverview()
 
   const navTabs: TabId[] = ['home','portfolio','swap','offramp','profile']
   const activeTab = navTabs.includes(screen as TabId) ? screen as TabId : 'home'
