@@ -84,6 +84,7 @@ const baseOverview = {
       status: 'approved',
       currency: 'COP',
       amountCents: 125000,
+      direction: null,
       reference: 'BANK-001',
       occurredAt: '2026-08-30T05:00:00.000Z',
       settledAt: '2026-08-30T05:20:00.000Z',
@@ -96,6 +97,7 @@ const baseOverview = {
       status: 'created',
       currency: 'CTG',
       amountCents: null,
+      direction: null,
       reference: null,
       occurredAt: '2026-08-30T05:30:00.000Z',
       settledAt: null,
@@ -109,6 +111,47 @@ const baseOverview = {
     moneyMovement: false,
     blockchainBalances: true,
     investmentPositions: false,
+  },
+}
+
+const ledgerOverview = {
+  ...baseOverview,
+  balance: {
+    ...baseOverview.balance,
+    authority: 'ctg_ledger_v2',
+    journalPostingEnabled: true,
+  },
+  activity: [
+    {
+      id: '11111111-1111-4111-8111-111111111111',
+      source: 'ledger_entry',
+      kind: 'ledger.topup',
+      rail: 'wallet_topup_claim',
+      status: 'posted',
+      currency: 'COP',
+      amountCents: 125000,
+      direction: 'credit',
+      reference: 'BANK-001',
+      occurredAt: '2026-08-30T05:20:00.000Z',
+      settledAt: '2026-08-30T05:20:00.000Z',
+    },
+    {
+      id: '22222222-2222-4222-8222-222222222222',
+      source: 'ledger_entry',
+      kind: 'ledger.consumption',
+      rail: 'ecosystem_purchase',
+      status: 'posted',
+      currency: 'COP',
+      amountCents: 25000,
+      direction: 'debit',
+      reference: 'ORDER-001',
+      occurredAt: '2026-08-30T05:40:00.000Z',
+      settledAt: '2026-08-30T05:40:00.000Z',
+    },
+  ],
+  capabilities: {
+    ...baseOverview.capabilities,
+    journalPosting: true,
   },
 }
 
@@ -152,6 +195,17 @@ describe('canonical CTG One wallet overview contract', () => {
     expect(parsed.activity.map(item => item.source)).toEqual(['legacy_transaction', 'wallet_intent'])
     expect(parsed.activity[0].settledAt).toBe(baseOverview.activity[0].settledAt)
     expect(parsed.activity[1].amountCents).toBeNull()
+  })
+
+  it('accepts canonical ledger authority only with matching journal state and explicit ledger direction', () => {
+    const parsed = parseCanonicalWalletOverview(ledgerOverview)
+
+    expect(parsed.balance.authority).toBe('ctg_ledger_v2')
+    expect(parsed.balance.journalPostingEnabled).toBe(true)
+    expect(parsed.capabilities.journalPosting).toBe(true)
+    expect(parsed.capabilities.moneyMovement).toBe(false)
+    expect(parsed.activity.map(item => item.source)).toEqual(['ledger_entry', 'ledger_entry'])
+    expect(parsed.activity.map(item => item.direction)).toEqual(['credit', 'debit'])
   })
 
   it('accepts the additive COP top-up handoff without enabling generic money movement', () => {
@@ -284,13 +338,20 @@ describe('canonical CTG One wallet overview contract', () => {
     )
   })
 
-  it('fails closed if journal authority or money movement is advertised', () => {
+  it('fails closed on partial journal cutover or browser money movement', () => {
     expectCode(
       () => parseCanonicalWalletOverview({
         ...baseOverview,
         balance: { ...baseOverview.balance, journalPostingEnabled: true },
       }),
-      'JOURNAL_AUTHORITY_UNEXPECTED',
+      'JOURNAL_AUTHORITY_MISMATCH',
+    )
+    expectCode(
+      () => parseCanonicalWalletOverview({
+        ...ledgerOverview,
+        capabilities: { ...ledgerOverview.capabilities, journalPosting: false },
+      }),
+      'JOURNAL_CAPABILITY_MISMATCH',
     )
     expectCode(
       () => parseCanonicalWalletOverview({
@@ -298,6 +359,16 @@ describe('canonical CTG One wallet overview contract', () => {
         capabilities: { ...baseOverview.capabilities, moneyMovement: true },
       }),
       'MONEY_MOVEMENT_CAPABILITY_UNEXPECTED',
+    )
+  })
+
+  it('requires explicit direction for authoritative ledger activity', () => {
+    expectCode(
+      () => parseCanonicalWalletOverview({
+        ...ledgerOverview,
+        activity: [{ ...ledgerOverview.activity[0], direction: null }],
+      }),
+      'LEDGER_ACTIVITY_DIRECTION_REQUIRED',
     )
   })
 
