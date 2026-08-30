@@ -1,5 +1,7 @@
 import {
+  CTG_ONE_POLYGON_CHAIN_ID,
   getCanonicalWalletIdentityLinkUrl,
+  getCanonicalWalletIntentsUrl,
   getCanonicalWalletOverviewUrl,
   getCtgOneCopTopUpUrl,
 } from '@/config/ctgOne'
@@ -7,6 +9,11 @@ import {
   loadCanonicalWalletOverview,
   type CanonicalWalletOverview,
 } from '@/services/canonicalWalletOverview'
+import {
+  WALLET_INTENT_CONTRACT_VERSION,
+  parseCanonicalWalletIntent,
+  type CanonicalWalletIntent,
+} from '@/services/walletIntentContract'
 
 export class CanonicalWalletApiError extends Error {
   constructor(
@@ -27,6 +34,10 @@ async function readApiError(response: Response, fallbackCode: string): Promise<C
     // Preserve the generic error code when the upstream response is not JSON.
   }
   return new CanonicalWalletApiError(code, response.status)
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 export async function fetchCanonicalWalletOverview(
@@ -110,6 +121,134 @@ export async function linkCanonicalWalletIdentity(
   if (typeof body !== 'object' || body === null || (body as { ok?: unknown }).ok !== true) {
     throw new CanonicalWalletApiError('WALLET_IDENTITY_LINK_CONTRACT_VIOLATION', 502)
   }
+}
+
+const SUPPORTED_CRYPTO_SEND_ASSETS = new Set(['POL', 'CTG', 'USDC', 'USDT'])
+const EVM_ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/
+const BASE_UNITS_RE = /^[1-9][0-9]*$/
+
+export interface CanonicalCryptoSendIntentRequest {
+  idempotencyKey: string
+  chainId: typeof CTG_ONE_POLYGON_CHAIN_ID
+  assetSymbol: string
+  amountBaseUnits: string
+  destinationAddress: string
+}
+
+export interface CanonicalWalletIntentCreationResult {
+  intent: CanonicalWalletIntent
+  replayed: boolean
+}
+
+function normalizeCryptoSendIntentRequest(
+  input: CanonicalCryptoSendIntentRequest,
+): CanonicalCryptoSendIntentRequest {
+  const idempotencyKey = input.idempotencyKey.trim()
+  if (idempotencyKey.length < 16 || idempotencyKey.length > 128) {
+    throw new CanonicalWalletApiError('INTENT_IDEMPOTENCY_KEY_INVALID', 400)
+  }
+  if (input.chainId !== CTG_ONE_POLYGON_CHAIN_ID) {
+    throw new CanonicalWalletApiError('WALLET_INTENT_CHAIN_UNSUPPORTED', 400)
+  }
+
+  const assetSymbol = input.assetSymbol.trim().toUpperCase()
+  if (!SUPPORTED_CRYPTO_SEND_ASSETS.has(assetSymbol)) {
+    throw new CanonicalWalletApiError('WALLET_INTENT_ASSET_UNSUPPORTED', 400)
+  }
+
+  const amountBaseUnits = input.amountBaseUnits.trim()
+  if (amountBaseUnits.length > 78 || !BASE_UNITS_RE.test(amountBaseUnits)) {
+    throw new CanonicalWalletApiError('WALLET_INTENT_AMOUNT_INVALID', 400)
+  }
+
+  const destinationAddress = input.destinationAddress.trim().toLowerCase()
+  if (!EVM_ADDRESS_RE.test(destinationAddress)) {
+    throw new CanonicalWalletApiError('WALLET_INTENT_DESTINATION_INVALID', 400)
+  }
+
+  return {
+    idempotencyKey,
+    chainId: CTG_ONE_POLYGON_CHAIN_ID,
+    assetSymbol,
+    amountBaseUnits,
+    destinationAddress,
+  }
+}
+
+/**
+ * Records a durable crypto-send intent in CTG One without authorizing or
+ * broadcasting it. This is the first lifecycle step only: created ≠ authorized
+ * and a successful response must never be interpreted as money movement.
+ */
+export async function createCanonicalCryptoSendIntent(
+  accessToken: string,
+  input: CanonicalCryptoSendIntentRequest,
+  signal?: AbortSignal,
+): Promise<CanonicalWalletIntentCreationResult> {
+  const token = accessToken.trim()
+  if (!token) throw new CanonicalWalletApiError('CANONICAL_SESSION_REQUIRED', 401)
+
+  const request = normalizeCryptoSendIntentRequest(input)
+  const response = await fetch(getCanonicalWalletIntentsUrl(), {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      version: WALLET_INTENT_CONTRACT_VERSION,
+      kind: 'crypto_send',
+      idempotencyKey: request.idempotencyKey,
+      rail: 'polygon',
+      chainId: request.chainId,
+      assetSymbol: request.assetSymbol,
+      amountBaseUnits: request.amountBaseUnits,
+      destinationAddress: request.destinationAddress,
+    }),
+    cache: 'no-store',
+    credentials: 'omit',
+    signal,
+  })
+
+  if (!response.ok) throw await readApiError(response, 'WALLET_INTENT_CREATE_FAILED')
+
+  let body: unknown
+  try {
+    body = await response.json()
+  } catch {
+    throw new CanonicalWalletApiError('WALLET_INTENT_CREATE_CONTRACT_VIOLATION', 502)
+  }
+
+  if (!isRecord(body) || typeof body.replayed !== 'boolean') {
+    throw new CanonicalWalletApiError('WALLET_INTENT_CREATE_CONTRACT_VIOLATION', 502)
+  }
+
+  let intent: CanonicalWalletIntent
+  try {
+    intent = parseCanonicalWalletIntent(body.intent)
+  } catch {
+    throw new CanonicalWalletApiError('WALLET_INTENT_CREATE_CONTRACT_VIOLATION', 502)
+  }
+
+  if (
+    intent.status !== 'created'
+    || intent.kind !== 'crypto_send'
+    || intent.rail !== 'polygon'
+    || intent.chainId !== request.chainId
+    || intent.assetSymbol !== request.assetSymbol
+    || intent.amountBaseUnits !== request.amountBaseUnits
+    || intent.amountCents !== null
+    || intent.destinationAddress?.toLowerCase() !== request.destinationAddress
+    || intent.idempotencyKey.trim() !== request.idempotencyKey
+    || intent.txHash !== null
+    || intent.externalReference !== null
+    || intent.settledAt !== null
+  ) {
+    throw new CanonicalWalletApiError('WALLET_INTENT_CREATE_CONTRACT_VIOLATION', 502)
+  }
+
+  return { intent, replayed: body.replayed }
 }
 
 export function getCanonicalCopTopUpHandoffUrl(overview: CanonicalWalletOverview): string | null {
