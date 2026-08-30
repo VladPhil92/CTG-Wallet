@@ -18,6 +18,7 @@ const [
   privyProvider,
   app,
   onboarding,
+  historyScreen,
   ci,
   android,
   ios,
@@ -39,6 +40,7 @@ const [
   read('src/providers/PrivyProvider.tsx'),
   read('src/App.tsx'),
   read('src/screens/OnboardingScreen.tsx'),
+  read('src/screens/HistoryScreen.tsx'),
   read('.github/workflows/ci.yml'),
   read('.github/workflows/android.yml'),
   read('.github/workflows/ios.yml'),
@@ -132,6 +134,11 @@ assert.ok(onboarding.includes('Tutorial state is UX-only.'), 'Onboarding must ex
 for (const forbiddenClaim of ['Tu wallet ya está lista.', 'Retira a Bancolombia', 'Retira a Bancolombia, Davivienda o Nequi']) {
   assert.ok(!onboarding.includes(forbiddenClaim), `Onboarding must not advertise unavailable financial capability: ${forbiddenClaim}`)
 }
+
+assert.ok(historyScreen.includes('useCanonicalWalletOverview()'), 'History must consume the canonical CTG One Wallet V2 read model.')
+assert.ok(historyScreen.includes('canonical.data?.activity'), 'History must render the canonical activity feed.')
+assert.ok(!historyScreen.includes('useWalletStore(s => s.transactions)'), 'History must not use local wallet transactions as the financial activity authority.')
+assert.ok(historyScreen.includes('El historial local permanece oculto'), 'History must fail closed instead of substituting local activity when CTG One is unavailable.')
 
 assert.ok(privyProvider.includes("ethereum: { createOnLogin: 'off' }"), 'Privy automatic embedded-wallet creation must stay disabled during convergence.')
 assert.ok(!privyProvider.includes("createOnLogin: 'users-without-wallets'"), 'Convergence must never silently provision a replacement Privy wallet.')
