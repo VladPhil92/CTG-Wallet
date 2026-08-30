@@ -11,6 +11,9 @@ const [
   vite,
   canonicalConfig,
   canonicalOverview,
+  canonicalApi,
+  identityLinkHook,
+  privyProvider,
   ci,
   android,
   ios,
@@ -25,6 +28,9 @@ const [
   read('vite.config.ts'),
   read('src/config/ctgOne.ts'),
   read('src/services/canonicalWalletOverview.ts'),
+  read('src/services/canonicalWalletApi.ts'),
+  read('src/hooks/useCanonicalWalletIdentityLink.ts'),
+  read('src/providers/PrivyProvider.tsx'),
   read('.github/workflows/ci.yml'),
   read('.github/workflows/android.yml'),
   read('.github/workflows/ios.yml'),
@@ -52,6 +58,7 @@ for (const fragment of [
 }
 
 assert.ok(env.includes('VITE_CTG_ONE_BASE_URL=https://ctgone.com'), 'Client config must explicitly target the canonical CTG One origin.')
+assert.ok(env.includes('VITE_CANONICAL_WALLET_IDENTITY_LINK_ENABLED=false'), 'Trusted identity linking must remain disabled by default.')
 assert.ok(!env.includes('VITE_API_KEY='), 'A server API key must never be modeled as a public Vite variable.')
 assert.ok(!/VITE_CTG_TOKEN_ADDRESS=0x[0-9a-fA-F]{40}/.test(env), 'Production CTG token address must not be copied into the client template without deployment evidence.')
 
@@ -70,9 +77,32 @@ for (const path of ['/api/wallet', '/api/auth', '/api/investment']) {
 assert.ok(canonicalConfig.includes("CTG_ONE_WALLET_OVERVIEW_VERSION = 'ctg-wallet-overview-v2'"), 'Canonical overview version must be centralized.')
 assert.ok(canonicalConfig.includes("CTG_ONE_COP_BALANCE_AUTHORITY = 'legacy_wallets'"), 'COP authority must remain centralized and transitional.')
 assert.ok(canonicalConfig.includes('CTG_ONE_POLYGON_CHAIN_ID = 137'), 'Polygon chain authority must remain centralized.')
+assert.ok(canonicalConfig.includes("CTG_ONE_WALLET_IDENTITY_LINK_PATH = '/api/wallet/identity/link'"), 'Trusted identity-link endpoint must be pinned to CTG One.')
 assert.ok(canonicalOverview.includes('CTG_ONE_WALLET_OVERVIEW_VERSION'), 'Overview parser must consume the centralized CTG One contract.')
 assert.ok(canonicalOverview.includes('CTG_ONE_COP_BALANCE_AUTHORITY'), 'Overview parser must consume the centralized COP authority.')
 assert.ok(canonicalOverview.includes('CTG_ONE_POLYGON_CHAIN_ID'), 'Overview parser must consume the centralized chain identity.')
+
+for (const fragment of [
+  "Authorization: `Bearer ${canonicalToken}`",
+  "'Privy-ID-Token': identityToken",
+  'body: JSON.stringify({ linkMode })',
+  "credentials: 'omit'",
+]) {
+  assert.ok(canonicalApi.includes(fragment), `Trusted identity-link client is missing transport invariant: ${fragment}`)
+}
+for (const forbidden of ['walletAddress:', 'evmAddress:', 'expectedLegacyWalletAddress:']) {
+  assert.ok(!canonicalApi.includes(forbidden), `Trusted identity-link client must not submit browser wallet provenance: ${forbidden}`)
+}
+
+assert.ok(identityLinkHook.includes("VITE_CANONICAL_WALLET_IDENTITY_LINK_ENABLED === 'true'"), 'Identity linking must require its dedicated rollout flag.')
+assert.ok(identityLinkHook.includes("VITE_PRIVY_JWT_AUTH_ENABLED === 'true'"), 'Identity linking must also require canonical Privy JWT auth.')
+assert.ok(identityLinkHook.includes('retry: false'), 'Identity conflicts must not be retried automatically.')
+assert.ok(identityLinkHook.includes('invalidateQueries'), 'Successful identity linking must refresh the canonical read model.')
+assert.ok(identityLinkHook.includes('refetchQueries'), 'Signing must wait for a refreshed canonical read model after linking.')
+
+assert.ok(privyProvider.includes("ethereum: { createOnLogin: 'off' }"), 'Privy automatic embedded-wallet creation must stay disabled during convergence.')
+assert.ok(!privyProvider.includes("createOnLogin: 'users-without-wallets'"), 'Convergence must never silently provision a replacement Privy wallet.')
+assert.ok(!privyProvider.includes("createOnLogin: 'all-users'"), 'Convergence must never auto-provision wallets for all users.')
 
 for (const workflow of [ci, android, ios, androidRelease, iosRelease]) {
   assert.ok(workflow.includes("node-version: '22.22.0'"), 'All wallet CI/release workflows must use the reviewed Node 22 runtime.')
