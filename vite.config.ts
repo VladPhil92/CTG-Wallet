@@ -1,4 +1,4 @@
-import path from 'node:path'
+import { fileURLToPath, URL } from 'node:url'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
@@ -79,7 +79,10 @@ export default defineConfig({
   ],
   resolve: {
     alias: {
-      '@': path.resolve(__dirname, './src'),
+      '@': fileURLToPath(new URL('./src', import.meta.url)),
+      '@solana-program/system': fileURLToPath(
+        new URL('./src/shims/solana-program-system.ts', import.meta.url),
+      ),
     },
   },
   server: {
