@@ -13,7 +13,10 @@ const [
   canonicalOverview,
   canonicalApi,
   identityLinkHook,
+  identityGate,
   privyProvider,
+  app,
+  onboarding,
   ci,
   android,
   ios,
@@ -30,7 +33,10 @@ const [
   read('src/services/canonicalWalletOverview.ts'),
   read('src/services/canonicalWalletApi.ts'),
   read('src/hooks/useCanonicalWalletIdentityLink.ts'),
+  read('src/components/CanonicalWalletIdentityGate.tsx'),
   read('src/providers/PrivyProvider.tsx'),
+  read('src/App.tsx'),
+  read('src/screens/OnboardingScreen.tsx'),
   read('.github/workflows/ci.yml'),
   read('.github/workflows/android.yml'),
   read('.github/workflows/ios.yml'),
@@ -66,7 +72,7 @@ for (const token of ['#050505', '#C9A962', '#D4B676', '#A68B4B', '#34D399', '#F8
   assert.ok(tokens.includes(token), `Wallet visual contract has drifted from CTG One: ${token}`)
 }
 assert.ok(tokens.includes("'Outfit'"), 'Wallet headings must remain aligned with CTG One Outfit typography.')
-assert.ok(tokens.includes("'DM Sans'"), 'Wallet body typography must remain aligned with CTG One DM Sans.')
+assert.ok(tokens.includes("'DM Sans'"), 'Wallet body typography must remain aligned with CTG One DM Sans typography.')
 assert.ok(tokens.includes('prefers-reduced-motion'), 'Wallet visual system must retain reduced-motion accessibility.')
 
 assert.ok(vite.includes("handler: 'NetworkOnly'"), 'Sensitive canonical API data must stay network-only in the PWA.')
@@ -96,9 +102,32 @@ for (const forbidden of ['walletAddress:', 'evmAddress:', 'expectedLegacyWalletA
 
 assert.ok(identityLinkHook.includes("VITE_CANONICAL_WALLET_IDENTITY_LINK_ENABLED === 'true'"), 'Identity linking must require its dedicated rollout flag.')
 assert.ok(identityLinkHook.includes("VITE_PRIVY_JWT_AUTH_ENABLED === 'true'"), 'Identity linking must also require canonical Privy JWT auth.')
+assert.ok(identityLinkHook.includes('useIdentityToken()'), 'Trusted linking must use the Privy identity token rather than a browser wallet claim.')
 assert.ok(identityLinkHook.includes('retry: false'), 'Identity conflicts must not be retried automatically.')
 assert.ok(identityLinkHook.includes('invalidateQueries'), 'Successful identity linking must refresh the canonical read model.')
 assert.ok(identityLinkHook.includes('refetchQueries'), 'Signing must wait for a refreshed canonical read model after linking.')
+
+for (const fragment of [
+  "identityLink.mutate('legacy_preserve')",
+  "overview.data.identity?.status === 'verified'",
+  'resolveVerifiedPrimaryPrivyEvmWallet(',
+  'assertCanonicalWalletAddress(',
+  "overview.data.identity?.status === 'revoked'",
+  "overview.data.identity?.linkMode === 'new'",
+]) {
+  assert.ok(identityGate.includes(fragment), `Canonical identity gate is missing fail-closed invariant: ${fragment}`)
+}
+assert.ok(!identityGate.includes("identityLink.mutate('new')"), 'Legacy rollout must never fall back to a new-wallet link mutation.')
+assert.ok(!identityGate.includes("mutateAsync('new')"), 'Legacy rollout must never auto-provision a new wallet through the identity gate.')
+assert.ok(identityGate.includes('Local onboarding/PIN state can never bypass it.'), 'Identity gate must remain explicitly independent from local UX state.')
+
+assert.ok(app.includes('<CanonicalWalletIdentityGate>'), 'Canonical wallet identity gate must wrap the authenticated application surface.')
+assert.ok(app.indexOf('<CanonicalWalletIdentityGate>') < app.indexOf('<WalletApp/>'), 'Canonical identity gate must be evaluated before WalletApp renders local onboarding or PIN state.')
+
+assert.ok(onboarding.includes('Tutorial state is UX-only.'), 'Onboarding must explicitly remain UX-only state.')
+for (const forbiddenClaim of ['Tu wallet ya está lista.', 'Retira a Bancolombia', 'Retira a Bancolombia, Davivienda o Nequi']) {
+  assert.ok(!onboarding.includes(forbiddenClaim), `Onboarding must not advertise unavailable financial capability: ${forbiddenClaim}`)
+}
 
 assert.ok(privyProvider.includes("ethereum: { createOnLogin: 'off' }"), 'Privy automatic embedded-wallet creation must stay disabled during convergence.')
 assert.ok(!privyProvider.includes("createOnLogin: 'users-without-wallets'"), 'Convergence must never silently provision a replacement Privy wallet.')
