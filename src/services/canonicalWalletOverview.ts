@@ -74,6 +74,16 @@ export interface CanonicalWalletActivityItem {
   settledAt: string | null
 }
 
+export type CanonicalCopTopUpRail = 'bank_transfer' | 'bre_b_qr'
+
+export interface CanonicalCopTopUpAction {
+  currency: 'COP'
+  submissionMode: 'ctg_one_web'
+  path: '/dashboard/depositos'
+  rails: CanonicalCopTopUpRail[]
+  requiresKyc: true
+}
+
 export interface CanonicalWalletOverview {
   version: typeof CANONICAL_WALLET_OVERVIEW_VERSION
   asOf: string
@@ -85,6 +95,7 @@ export interface CanonicalWalletOverview {
   identity: CanonicalWalletIdentity | null
   externalAccounts: CanonicalExternalAccount[]
   blockchain?: CanonicalBlockchainPortfolio
+  copTopUp?: CanonicalCopTopUpAction
   activity: CanonicalWalletActivityItem[]
   capabilities: {
     copBalanceRead: true
@@ -94,6 +105,7 @@ export interface CanonicalWalletOverview {
     moneyMovement: false
     blockchainBalances: boolean
     investmentPositions: false
+    copTopUp: boolean
   }
 }
 
@@ -271,6 +283,41 @@ function parseBlockchain(value: unknown): CanonicalBlockchainPortfolio | undefin
   }
 }
 
+function parseCopTopUp(value: unknown, enabled: boolean): CanonicalCopTopUpAction | undefined {
+  if (!enabled) {
+    if (value !== undefined) throw new CanonicalWalletOverviewError('COP_TOP_UP_CAPABILITY_MISMATCH')
+    return undefined
+  }
+
+  const row = requireRecord(value, 'COP_TOP_UP_ACTION_REQUIRED')
+  if (
+    row.currency !== 'COP' ||
+    row.submissionMode !== 'ctg_one_web' ||
+    row.path !== '/dashboard/depositos' ||
+    row.requiresKyc !== true
+  ) {
+    throw new CanonicalWalletOverviewError('COP_TOP_UP_ACTION_INVALID')
+  }
+  if (!Array.isArray(row.rails) || row.rails.length === 0) {
+    throw new CanonicalWalletOverviewError('COP_TOP_UP_RAILS_INVALID')
+  }
+
+  const rails = row.rails.map((rail) =>
+    requireOneOf(rail, ['bank_transfer', 'bre_b_qr'] as const, 'COP_TOP_UP_RAIL_INVALID'),
+  )
+  if (new Set(rails).size !== rails.length) {
+    throw new CanonicalWalletOverviewError('COP_TOP_UP_RAILS_DUPLICATED')
+  }
+
+  return {
+    currency: 'COP',
+    submissionMode: 'ctg_one_web',
+    path: '/dashboard/depositos',
+    rails,
+    requiresKyc: true,
+  }
+}
+
 function parseActivityItem(value: unknown): CanonicalWalletActivityItem {
   const row = requireRecord(value, 'ACTIVITY_ITEM_INVALID')
   return {
@@ -324,6 +371,17 @@ export function parseCanonicalWalletOverview(value: unknown): CanonicalWalletOve
     throw new CanonicalWalletOverviewError('ACTIVITY_INVALID')
   }
 
+  // copTopUp is an additive V2 field. Its absence is interpreted as disabled so
+  // old CTG One deployments fail closed while clients roll forward independently.
+  const copTopUpEnabled = capabilities.copTopUp === undefined
+    ? false
+    : requireBoolean(capabilities.copTopUp, 'COP_TOP_UP_CAPABILITY_INVALID')
+  const copTopUp = parseCopTopUp(root.copTopUp, copTopUpEnabled)
+
+  if (copTopUpEnabled && kycStatus !== 'verified') {
+    throw new CanonicalWalletOverviewError('COP_TOP_UP_KYC_MISMATCH')
+  }
+
   return {
     version: CANONICAL_WALLET_OVERVIEW_VERSION,
     asOf: requireString(root.asOf, 'OVERVIEW_AS_OF_INVALID'),
@@ -342,6 +400,7 @@ export function parseCanonicalWalletOverview(value: unknown): CanonicalWalletOve
     identity: parseIdentity(root.identity),
     externalAccounts: root.externalAccounts.map(parseExternalAccount),
     blockchain: parseBlockchain(root.blockchain),
+    ...(copTopUp ? { copTopUp } : {}),
     activity: root.activity.map(parseActivityItem),
     capabilities: {
       copBalanceRead: requireLiteralBoolean(capabilities.copBalanceRead, true, 'COP_READ_CAPABILITY_INVALID'),
@@ -351,6 +410,7 @@ export function parseCanonicalWalletOverview(value: unknown): CanonicalWalletOve
       moneyMovement: false,
       blockchainBalances: requireBoolean(capabilities.blockchainBalances, 'BLOCKCHAIN_READ_CAPABILITY_INVALID'),
       investmentPositions: requireLiteralBoolean(capabilities.investmentPositions, false, 'INVESTMENT_CAPABILITY_INVALID'),
+      copTopUp: copTopUpEnabled,
     },
   }
 }

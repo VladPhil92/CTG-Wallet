@@ -1,26 +1,22 @@
 name: Android Build
 
 on:
-  pull_request:
-    branches: [master]
-    paths:
-      - 'src/**'
-      - 'android/**'
-      - 'capacitor.config.ts'
-      - 'package.json'
-      - 'vite.config.ts'
   push:
     branches: [master]
     paths:
-      - 'src/**'
       - 'android/**'
       - 'capacitor.config.ts'
       - 'package.json'
-      - 'vite.config.ts'
+      - 'package-lock.json'
+      - '.github/workflows/android.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  group: ctg-wallet-android-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build-android:

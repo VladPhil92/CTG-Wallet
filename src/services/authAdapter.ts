@@ -1,111 +1,129 @@
 /**
- * Auth Adapter
+ * CTG One Wallet authentication adapter.
  *
- * Uses real @privy-io/react-auth SDK.
- * Set VITE_PRIVY_APP_ID in .env.local to configure.
+ * Canonical identity is Supabase/CTG One. Privy remains a wallet custody and
+ * signing provider synchronized from the canonical JWT when enabled.
  */
 
 import { useCallback, useMemo } from 'react'
 import { usePrivy, useWallets } from '@privy-io/react-auth'
+import { useCanonicalWalletOverview } from '@/hooks/useCanonicalWalletOverview'
+import { useCanonicalAuth } from '@/providers/CanonicalAuthProvider'
+import {
+  assertCanonicalWalletAddress,
+  CanonicalIdentityError,
+  resolveVerifiedPrimaryPrivyEvmWallet,
+} from '@/services/canonicalIdentity'
 import type { WalletUser } from '@/types'
-
-// ═══════════════════════════════════════════════════════════════
-// PRIVY SDK — Real auth hooks (re-exported for uniform interface)
-// ═══════════════════════════════════════════════════════════════
 
 export { usePrivy, useWallets }
 
-// ═══════════════════════════════════════════════════════════════
-// AUTH HOOKS — Same interface regardless of mode
-// ═══════════════════════════════════════════════════════════════
-
-/** Auth state exposed to the app */
 export interface AuthState {
   isAuthenticated: boolean
   isLoading: boolean
   user: WalletUser | null
   walletAddress: string | null
-  login: () => void
+  signInWithPassword: (email: string, password: string) => Promise<void>
   logout: () => Promise<void>
   linkWallet: () => void
+  privyReady: boolean
+  privyAuthenticated: boolean
 }
 
 /**
- * Primary auth hook — used by App.tsx and screens
+ * Primary auth hook — the canonical Supabase user id is the only CTG identity.
+ * Privy user ids must never be copied into the app as CTG user ids.
  */
 export function useAuth(): AuthState {
-  const { ready, authenticated, user: privyUser, login, logout, linkWallet } = usePrivy()
+  const canonical = useCanonicalAuth()
+  const { ready: privyReady, authenticated: privyAuthenticated, linkWallet } = usePrivy()
   const { wallets } = useWallets()
 
-  const primaryWallet = useMemo(() => {
-    if (!wallets.length) return null
-    const embedded = wallets.find(w => w.walletClientType === 'privy')
-    return embedded || wallets[0]
-  }, [wallets])
+  const embeddedWallet = useMemo(
+    () => wallets.find(wallet => wallet.walletClientType === 'privy') ?? null,
+    [wallets],
+  )
 
   const user: WalletUser | null = useMemo(() => {
-    if (!authenticated || !privyUser) return null
+    if (!canonical.isAuthenticated || !canonical.user) return null
 
-    const email = privyUser.email?.address
-    const google = privyUser.google
-    const apple = privyUser.apple
-
-    let displayName = 'Usuario CTG'
-    if (google?.name) displayName = google.name
-    else if (apple?.email) displayName = apple.email.split('@')[0]
-    else if (email) displayName = email.split('@')[0]
-
-    let username = '@user'
-    if (email) username = `@${email.split('@')[0]}`
-    else if (google?.email) username = `@${google.email.split('@')[0]}`
+    const email = canonical.user.email ?? ''
+    const fallbackName = email ? email.split('@')[0] : 'Usuario CTG'
+    const profileName = typeof canonical.user.user_metadata?.full_name === 'string'
+      ? canonical.user.user_metadata.full_name.trim()
+      : ''
 
     return {
-      id: privyUser.id,
-      address: primaryWallet?.address || '',
-      username,
-      displayName,
-      avatarUrl: undefined,
+      id: canonical.user.id,
+      address: embeddedWallet?.address || '',
+      username: email ? `@${email.split('@')[0]}` : '@user',
+      displayName: profileName || fallbackName,
+      avatarUrl: typeof canonical.user.user_metadata?.avatar_url === 'string'
+        ? canonical.user.user_metadata.avatar_url
+        : undefined,
       kycStatus: 'none' as const,
       ecosystemRole: 'CTG One Member',
-      // Legacy records without a provider creation timestamp use the Unix epoch
-      // instead of render-time Date.now(), keeping this memo deterministic.
-      createdAt: privyUser.createdAt ? new Date(privyUser.createdAt).getTime() : 0,
+      createdAt: canonical.user.created_at ? new Date(canonical.user.created_at).getTime() : 0,
     }
-  }, [authenticated, privyUser, primaryWallet])
+  }, [canonical.isAuthenticated, canonical.user, embeddedWallet])
 
   const handleLogout = useCallback(async () => {
-    await logout()
-  }, [logout])
+    // Canonical sign-out is authoritative. Privy observes this through the JWT
+    // sync hook and clears its derived auth state; no independent Privy login
+    // lifecycle is allowed to keep the CTG session alive.
+    await canonical.signOut()
+  }, [canonical])
 
   return {
-    isAuthenticated: authenticated,
-    isLoading: !ready,
+    isAuthenticated: canonical.isAuthenticated,
+    isLoading: canonical.isLoading,
     user,
-    walletAddress: primaryWallet?.address || null,
-    login,
+    walletAddress: embeddedWallet?.address || null,
+    signInWithPassword: canonical.signInWithPassword,
     logout: handleLogout,
     linkWallet,
+    privyReady,
+    privyAuthenticated,
   }
 }
 
-/**
- * Get wallet signer for transactions
- */
 export function useWalletSigner() {
   const { wallets } = useWallets()
+  const { isAuthenticated } = useCanonicalAuth()
+  const {
+    data: canonicalOverview,
+    isPending: canonicalOverviewPending,
+  } = useCanonicalWalletOverview()
 
   const getEthersProvider = useCallback(async () => {
-    const embedded = wallets.find(w => w.walletClientType === 'privy')
-    const wallet = embedded || wallets[0]
+    if (!isAuthenticated) throw new Error('Canonical CTG One session required')
 
-    if (!wallet) {
-      throw new Error('No wallet connected')
+    const embeddedWallet = wallets.find(wallet => wallet.walletClientType === 'privy')
+    if (!embeddedWallet) {
+      throw new CanonicalIdentityError(
+        'CANONICAL_WALLET_NOT_LINKED',
+        'No Privy embedded wallet is available for the canonical CTG identity.',
+      )
     }
 
-    const eip1193Provider = await wallet.getEthereumProvider()
+    if (!canonicalOverview) {
+      throw new CanonicalIdentityError(
+        'CANONICAL_WALLET_UNAVAILABLE',
+        canonicalOverviewPending
+          ? 'Canonical wallet identity verification is still pending.'
+          : 'Canonical wallet identity verification is unavailable. Signing remains disabled.',
+      )
+    }
+
+    const canonicalWallet = resolveVerifiedPrimaryPrivyEvmWallet(
+      canonicalOverview.externalAccounts,
+    )
+    assertCanonicalWalletAddress(embeddedWallet.address, canonicalWallet.address)
+
+    const eip1193Provider = await embeddedWallet.getEthereumProvider()
     const { BrowserProvider } = await import('ethers')
     return new BrowserProvider(eip1193Provider as import('ethers').Eip1193Provider)
-  }, [wallets])
+  }, [canonicalOverview, canonicalOverviewPending, isAuthenticated, wallets])
 
   const getSigner = useCallback(async () => {
     const provider = await getEthersProvider()
@@ -115,9 +133,6 @@ export function useWalletSigner() {
   return { getEthersProvider, getSigner }
 }
 
-/**
- * Check onboarding completion status
- */
 export function useOnboardingStatus() {
   const { isAuthenticated, walletAddress } = useAuth()
 

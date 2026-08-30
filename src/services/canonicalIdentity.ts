@@ -15,6 +15,15 @@ export interface CanonicalIdentityEnvelope {
   legacyPreserved: boolean
 }
 
+export interface CanonicalWalletAccountCandidate {
+  provider: 'privy' | 'external'
+  chainFamily: 'evm' | 'bitcoin'
+  address: string
+  status: 'pending' | 'verified' | 'revoked'
+  isPrimary: boolean
+  legacyPreserved: boolean
+}
+
 export class CanonicalIdentityError extends Error {
   constructor(
     public readonly code:
@@ -22,7 +31,10 @@ export class CanonicalIdentityError extends Error {
       | 'INVALID_PRIVY_USER_ID'
       | 'INVALID_EVM_ADDRESS'
       | 'INVALID_LEGACY_EVM_ADDRESS'
-      | 'LEGACY_WALLET_MISMATCH',
+      | 'LEGACY_WALLET_MISMATCH'
+      | 'CANONICAL_WALLET_NOT_LINKED'
+      | 'CANONICAL_WALLET_AMBIGUOUS'
+      | 'CANONICAL_WALLET_UNAVAILABLE',
     message: string,
   ) {
     super(message)
@@ -32,6 +44,62 @@ export class CanonicalIdentityError extends Error {
 
 export function normalizeEvmAddress(address: string): string {
   return address.trim().toLowerCase()
+}
+
+export function assertCanonicalWalletAddress(
+  activeWalletAddress: string,
+  expectedCanonicalWalletAddress: string,
+): void {
+  const active = activeWalletAddress.trim()
+  const expected = expectedCanonicalWalletAddress.trim()
+
+  if (!EVM_ADDRESS_RE.test(active)) {
+    throw new CanonicalIdentityError(
+      'INVALID_EVM_ADDRESS',
+      'A valid active EVM wallet address is required.',
+    )
+  }
+
+  if (!EVM_ADDRESS_RE.test(expected)) {
+    throw new CanonicalIdentityError(
+      'INVALID_LEGACY_EVM_ADDRESS',
+      'The canonical linked EVM wallet address is invalid.',
+    )
+  }
+
+  if (normalizeEvmAddress(active) !== normalizeEvmAddress(expected)) {
+    throw new CanonicalIdentityError(
+      'LEGACY_WALLET_MISMATCH',
+      'The active Privy wallet does not match the canonical CTG wallet. Signing must stop for operator review.',
+    )
+  }
+}
+
+export function resolveVerifiedPrimaryPrivyEvmWallet(
+  externalAccounts: readonly CanonicalWalletAccountCandidate[],
+): CanonicalWalletAccountCandidate {
+  const candidates = externalAccounts.filter(account =>
+    account.provider === 'privy' &&
+    account.chainFamily === 'evm' &&
+    account.isPrimary &&
+    account.status === 'verified',
+  )
+
+  if (candidates.length === 0) {
+    throw new CanonicalIdentityError(
+      'CANONICAL_WALLET_NOT_LINKED',
+      'No verified primary Privy EVM wallet is linked to the canonical CTG identity.',
+    )
+  }
+
+  if (candidates.length > 1) {
+    throw new CanonicalIdentityError(
+      'CANONICAL_WALLET_AMBIGUOUS',
+      'More than one verified primary Privy EVM wallet is linked to the canonical CTG identity. Signing must stop for operator review.',
+    )
+  }
+
+  return candidates[0]
 }
 
 export function buildCanonicalIdentityEnvelope(
@@ -64,21 +132,8 @@ export function buildCanonicalIdentityEnvelope(
 
   const expectedLegacy = input.expectedLegacyWalletAddress?.trim() || null
 
-  if (expectedLegacy && !EVM_ADDRESS_RE.test(expectedLegacy)) {
-    throw new CanonicalIdentityError(
-      'INVALID_LEGACY_EVM_ADDRESS',
-      'The expected legacy wallet address is invalid.',
-    )
-  }
-
-  if (
-    expectedLegacy &&
-    normalizeEvmAddress(expectedLegacy) !== normalizeEvmAddress(walletAddress)
-  ) {
-    throw new CanonicalIdentityError(
-      'LEGACY_WALLET_MISMATCH',
-      'The active wallet does not match the recorded legacy CTG wallet. Migration must stop for operator review.',
-    )
+  if (expectedLegacy) {
+    assertCanonicalWalletAddress(walletAddress, expectedLegacy)
   }
 
   return {

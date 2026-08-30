@@ -1,8 +1,8 @@
 /**
- * Auth Provider
+ * Privy wallet provider.
  *
- * Wraps the app with the real @privy-io/react-auth PrivyProvider.
- * Requires VITE_PRIVY_APP_ID in .env.local.
+ * Canonical CTG authentication is owned by Supabase. Privy is subordinate to
+ * that identity and is used only for verified wallet custody/signing.
  */
 
 import { PrivyProvider as PrivyProviderBase } from '@privy-io/react-auth'
@@ -27,7 +27,10 @@ export function PrivyProvider({ children }: PrivyProviderProps) {
         defaultChain: polygonMainnet,
         supportedChains: [polygonMainnet, polygonAmoy],
         embeddedWallets: {
-          ethereum: { createOnLogin: 'users-without-wallets' },
+          // Never silently provision a replacement wallet during convergence.
+          // Existing wallets are recovered through the verified canonical Privy
+          // identity; new wallet creation must be a later explicit flow.
+          ethereum: { createOnLogin: 'off' },
         },
       }}
     >

@@ -1,173 +1,238 @@
-/**
- * History Screen
- * Full transaction history with grouping by date, subtotals, and CSV export.
- */
-
 import { useState } from 'react'
-import { useWalletStore } from '@/store/walletStore'
-import { ScreenHeader } from '@/components/ui/primitives'
-import { T, fs } from '@/components/ui/tokens'
-import { ASSETS } from '@/constants'
-import { fmtCrypto, fmtUSD, fmtDateGroup, shortenAddress, groupBy, txLabel } from '@/utils'
-import { formatDistanceToNow, format } from 'date-fns'
+import { format, formatDistanceToNow } from 'date-fns'
 import { es } from 'date-fns/locale'
-import type { Transaction, FiatCurrency } from '@/types'
 import toast from 'react-hot-toast'
 
-// ── CSV EXPORT ────────────────────────────────────────────
-function exportCSV(transactions: Transaction[], currency: FiatCurrency, rate: number) {
-  if (transactions.length === 0) { toast.error('Sin transacciones para exportar'); return }
-  const header = `Fecha,Tipo,Activo,Cantidad,USD,${currency},Hash,Estado`
-  const rows = transactions.map(tx => [
-    `"${format(new Date(tx.timestamp), 'yyyy-MM-dd HH:mm')}",`,
-    `"${txLabel(tx.type)}",`,
-    `"${tx.asset}",`,
-    `"${tx.amount}",`,
-    `"${(tx.amountUSD ?? 0).toFixed(2)}",`,
-    `"${((tx.amountUSD ?? 0) * rate).toFixed(2)}",`,
-    `"${tx.hash ?? ''}",`,
-    `"${tx.status}"`,
-  ].join(''))
-  const csv  = [header, ...rows].join('\n')
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
-  const url  = URL.createObjectURL(blob)
-  const a    = document.createElement('a')
-  a.href     = url
-  a.download = `ctg-wallet-historial-${format(new Date(), 'yyyyMMdd')}.csv`
-  document.body.appendChild(a)
-  a.click()
-  document.body.removeChild(a)
-  URL.revokeObjectURL(url)
-  toast.success('CSV descargado')
-}
+import { useCanonicalWalletOverview } from '@/hooks/useCanonicalWalletOverview'
+import { ScreenHeader } from '@/components/ui/primitives'
+import { T, fs } from '@/components/ui/tokens'
+import { groupBy, fmtDateGroup } from '@/utils'
+import type { CanonicalWalletActivityItem } from '@/services/canonicalWalletOverview'
 
 interface Props { onBack: () => void }
 
-type FilterType = 'all' | 'send' | 'receive' | 'swap' | 'offramp'
+type FilterType = 'all' | CanonicalWalletActivityItem['source']
 
 const FILTER_LABELS: Record<FilterType, string> = {
-  all:     'Todos',
-  send:    'Enviados',
-  receive: 'Recibidos',
-  swap:    'Swaps',
-  offramp: 'Retiros',
+  all: 'Todos',
+  legacy_transaction: 'Movimientos',
+  wallet_intent: 'Intenciones',
 }
 
-const TX_META: Record<string, { icon: string; color: string; label: string }> = {
-  send:    { icon: '↑', color: T.red,   label: 'Enviado'  },
-  receive: { icon: '↓', color: T.green, label: 'Recibido' },
-  swap:    { icon: '⇄', color: T.teal,  label: 'Swap'     },
-  offramp: { icon: '🏦', color: T.gold,  label: 'Retiro'   },
+const KIND_LABELS: Record<string, string> = {
+  deposit: 'Depósito',
+  topup: 'Recarga',
+  wallet_topup: 'Recarga',
+  onramp: 'Depósito',
+  receive: 'Recibido',
+  reward: 'Recompensa',
+  withdrawal: 'Retiro',
+  withdraw: 'Retiro',
+  offramp: 'Retiro a banco',
+  send: 'Enviado',
+  transfer: 'Transferencia',
+  swap: 'Swap',
+  buy: 'Compra',
+  sell: 'Venta',
 }
 
-function StatusBadge({ status }: { status: Transaction['status'] }) {
-  const map = {
-    confirmed: { label: 'Confirmado', color: T.green },
-    pending:   { label: 'Pendiente',  color: T.gold  },
-    failed:    { label: 'Fallido',    color: T.red   },
+function humanize(value: string) {
+  const cleaned = value.trim().replace(/[_-]+/g, ' ')
+  if (!cleaned) return 'Actividad'
+  return cleaned.charAt(0).toUpperCase() + cleaned.slice(1)
+}
+
+function activityKindLabel(kind: string) {
+  return KIND_LABELS[kind.toLowerCase()] ?? humanize(kind)
+}
+
+function sourceLabel(source: CanonicalWalletActivityItem['source']) {
+  return source === 'legacy_transaction' ? 'Movimiento conciliado' : 'Intento Wallet V2'
+}
+
+function statusMeta(status: string) {
+  const normalized = status.toLowerCase()
+  if (['approved', 'reconciled', 'confirmed', 'completed', 'settled', 'success'].includes(normalized)) {
+    return { label: humanize(status), color: T.green }
   }
-  const s = map[status] ?? map.confirmed
-  return (
-    <span style={{
-      fontSize: 9, fontWeight: 700, padding: '2px 7px', borderRadius: 20,
-      background: `${s.color}15`, color: s.color, border: `1px solid ${s.color}30`,
-      textTransform: 'uppercase', letterSpacing: '0.06em',
-    }}>
-      {s.label}
-    </span>
-  )
+  if (['pending', 'submitted', 'processing', 'review', 'under_review', 'created'].includes(normalized)) {
+    return { label: humanize(status), color: T.gold }
+  }
+  if (['failed', 'rejected', 'cancelled', 'canceled', 'expired'].includes(normalized)) {
+    return { label: humanize(status), color: T.red }
+  }
+  return { label: humanize(status), color: T.w40 }
 }
 
-function TxDetail({ tx }: { tx: Transaction }) {
-  const meta = TX_META[tx.type] ?? TX_META.send
+function activityDirection(kind: string) {
+  const normalized = kind.toLowerCase()
+  if (['deposit', 'topup', 'wallet_topup', 'onramp', 'receive', 'reward'].includes(normalized)) {
+    return { icon: '↓', sign: '+', color: T.green }
+  }
+  if (['withdrawal', 'withdraw', 'offramp', 'send', 'sell'].includes(normalized)) {
+    return { icon: '↑', sign: '−', color: T.red }
+  }
+  if (['swap', 'transfer', 'buy'].includes(normalized)) {
+    return { icon: '⇄', sign: '', color: T.teal }
+  }
+  return { icon: '•', sign: '', color: T.gold }
+}
 
+function formatMoney(cents: number | null, currency: string) {
+  if (cents === null) return 'Monto no declarado'
+  try {
+    return new Intl.NumberFormat(currency === 'COP' ? 'es-CO' : 'en-US', {
+      style: 'currency',
+      currency,
+      minimumFractionDigits: currency === 'COP' ? 0 : 2,
+      maximumFractionDigits: currency === 'COP' ? 0 : 2,
+    }).format(cents / 100)
+  } catch {
+    return `${(cents / 100).toLocaleString('es-CO')} ${currency}`
+  }
+}
+
+function parsedDate(value: string) {
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? null : date
+}
+
+function relativeDate(value: string) {
+  const date = parsedDate(value)
+  if (!date) return 'Fecha no disponible'
+  return formatDistanceToNow(date, { addSuffix: true, locale: es })
+}
+
+function absoluteDate(value: string | null) {
+  if (!value) return '—'
+  const date = parsedDate(value)
+  if (!date) return '—'
+  return format(date, 'yyyy-MM-dd HH:mm')
+}
+
+function csvCell(value: string | number | null) {
+  const text = value === null ? '' : String(value)
+  return `"${text.replace(/"/g, '""')}"`
+}
+
+function exportCanonicalCSV(activity: CanonicalWalletActivityItem[]) {
+  if (activity.length === 0) {
+    toast.error('Sin actividad canónica para exportar')
+    return
+  }
+
+  const header = ['Fecha', 'Fuente', 'Tipo', 'Canal', 'Estado', 'Moneda', 'Monto', 'Referencia', 'Liquidada']
+  const rows = activity.map((item) => [
+    absoluteDate(item.occurredAt),
+    item.source,
+    item.kind,
+    item.rail,
+    item.status,
+    item.currency,
+    item.amountCents === null ? '' : (item.amountCents / 100).toFixed(2),
+    item.reference,
+    absoluteDate(item.settledAt),
+  ].map(csvCell).join(','))
+
+  const csv = [header.map(csvCell).join(','), ...rows].join('\n')
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
+  const url = URL.createObjectURL(blob)
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = `ctg-one-wallet-actividad-${format(new Date(), 'yyyyMMdd')}.csv`
+  document.body.appendChild(anchor)
+  anchor.click()
+  document.body.removeChild(anchor)
+  URL.revokeObjectURL(url)
+  toast.success('Actividad canónica exportada')
+}
+
+function ActivityDetail({ item }: { item: CanonicalWalletActivityItem }) {
   return (
     <div style={{ padding: '12px 0 4px', borderTop: `1px solid ${T.w04}`, marginTop: 10 }}>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-        {tx.hash && (
-          <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-            <span style={{ fontSize: fs.xs, color: T.w40 }}>Hash</span>
-            <span style={{ fontSize: fs.xs, color: T.w60, fontFamily: 'monospace' }}>{tx.hash.slice(0, 14)}…{tx.hash.slice(-6)}</span>
-          </div>
-        )}
-        {tx.to && (
-          <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-            <span style={{ fontSize: fs.xs, color: T.w40 }}>Para</span>
-            <span style={{ fontSize: fs.xs, color: T.w60, fontFamily: 'monospace' }}>{shortenAddress(tx.to)}</span>
-          </div>
-        )}
-        {tx.toAsset && (
-          <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-            <span style={{ fontSize: fs.xs, color: T.w40 }}>Recibiste</span>
-            <span style={{ fontSize: fs.xs, color: T.green, fontWeight: 600 }}>
-              {fmtCrypto(tx.toAmount ?? '0', ASSETS[tx.toAsset]?.decimals ?? 18)} {tx.toAsset}
-            </span>
-          </div>
-        )}
-        {tx.fiatAmount && (
-          <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-            <span style={{ fontSize: fs.xs, color: T.w40 }}>Monto fiat</span>
-            <span style={{ fontSize: fs.xs, color: T.w60 }}>{tx.fiatAmount.toLocaleString()} {tx.fiatCurrency}</span>
-          </div>
-        )}
-        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-          <span style={{ fontSize: fs.xs, color: T.w40 }}>Fee red</span>
-          <span style={{ fontSize: fs.xs, color: T.w60 }}>{fmtUSD(tx.feeUSD)}</span>
-        </div>
-        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-          <span style={{ fontSize: fs.xs, color: T.w40 }}>Tipo</span>
-          <span style={{ fontSize: fs.xs, color: meta.color, fontWeight: 600 }}>{meta.label}</span>
-        </div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+        <DetailRow label="Fuente" value={sourceLabel(item.source)} />
+        <DetailRow label="Canal" value={item.rail ? humanize(item.rail) : '—'} />
+        <DetailRow label="Referencia" value={item.reference ?? '—'} mono={Boolean(item.reference)} />
+        <DetailRow label="Registrada" value={absoluteDate(item.occurredAt)} />
+        <DetailRow label="Liquidada" value={absoluteDate(item.settledAt)} />
       </div>
     </div>
   )
 }
 
+function DetailRow({ label, value, mono = false }: { label: string; value: string; mono?: boolean }) {
+  return (
+    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16 }}>
+      <span style={{ fontSize: fs.xs, color: T.w40 }}>{label}</span>
+      <span style={{
+        fontSize: fs.xs,
+        color: T.w60,
+        textAlign: 'right',
+        overflowWrap: 'anywhere',
+        fontFamily: mono ? 'monospace' : 'inherit',
+      }}>
+        {value}
+      </span>
+    </div>
+  )
+}
+
 export default function HistoryScreen({ onBack }: Props) {
-  const transactions = useWalletStore(s => s.transactions)
-  const currency     = useWalletStore(s => s.currency)
-  const fiatRates    = useWalletStore(s => s.fiatRates)
+  const canonical = useCanonicalWalletOverview()
+  const activity = canonical.data?.activity ?? []
 
-  const [filter,   setFilter]   = useState<FilterType>('all')
+  const [filter, setFilter] = useState<FilterType>('all')
   const [expanded, setExpanded] = useState<string | null>(null)
-  const [search,   setSearch]   = useState('')
+  const [search, setSearch] = useState('')
 
-  const rate = fiatRates[currency]?.rate ?? 1
-  const curSymbol = { COP: '$', USD: '$', EUR: '€', MXN: '$' }[currency] ?? '$'
-
-  const filtered = transactions
-    .filter(tx => filter === 'all' || tx.type === filter)
-    .filter(tx => {
-      if (!search.trim()) return true
-      const q = search.toLowerCase()
-      return (
-        tx.asset.toLowerCase().includes(q) ||
-        tx.type.toLowerCase().includes(q) ||
-        (tx.description?.toLowerCase().includes(q) ?? false) ||
-        (tx.toAsset?.toLowerCase().includes(q) ?? false) ||
-        (tx.hash?.toLowerCase().includes(q) ?? false)
-      )
+  const filtered = activity
+    .filter(item => filter === 'all' || item.source === filter)
+    .filter(item => {
+      const q = search.trim().toLowerCase()
+      if (!q) return true
+      return [
+        item.kind,
+        item.rail ?? '',
+        item.status,
+        item.currency,
+        item.reference ?? '',
+        sourceLabel(item.source),
+      ].some(value => value.toLowerCase().includes(q))
     })
 
-  // Group by date label
-  const grouped = groupBy(filtered, tx => fmtDateGroup(tx.timestamp))
+  const grouped = groupBy(filtered, item => {
+    const date = parsedDate(item.occurredAt)
+    return date ? fmtDateGroup(date.getTime()) : 'Sin fecha'
+  })
   const groupOrder = ['Hoy', 'Ayer', 'Esta semana', 'Este mes']
   const dateKeys = [
-    ...groupOrder.filter(k => k in grouped),
-    ...Object.keys(grouped).filter(k => !groupOrder.includes(k)),
+    ...groupOrder.filter(key => key in grouped),
+    ...Object.keys(grouped).filter(key => !groupOrder.includes(key)),
   ]
 
   return (
     <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
       <ScreenHeader
-        title="Historial"
+        title="Actividad CTG One"
         onBack={onBack}
         right={
           <div style={{ display: 'flex', gap: 6 }}>
             <button
-              onClick={() => exportCSV(filtered, currency, rate)}
-              style={{ background: T.w04, border: `1px solid ${T.brd}`, borderRadius: 20, padding: '4px 10px', cursor: 'pointer', fontSize: fs.xs, fontWeight: 700, color: T.w40 }}
-              title="Exportar CSV"
+              onClick={() => exportCanonicalCSV(filtered)}
+              disabled={canonical.isLoading || canonical.isError || filtered.length === 0}
+              style={{
+                background: T.w04,
+                border: `1px solid ${T.brd}`,
+                borderRadius: 20,
+                padding: '4px 10px',
+                cursor: filtered.length > 0 ? 'pointer' : 'not-allowed',
+                fontSize: fs.xs,
+                fontWeight: 700,
+                color: T.w40,
+                opacity: filtered.length > 0 ? 1 : 0.45,
+              }}
+              title="Exportar actividad canónica a CSV"
             >
               CSV
             </button>
@@ -182,7 +247,18 @@ export default function HistoryScreen({ onBack }: Props) {
         }
       />
 
-      {/* Search input */}
+      <div style={{ margin: '10px 20px 0', padding: '10px 12px', borderRadius: 12, border: `1px solid ${T.gold}28`, background: `${T.gold}0D` }}>
+        <p style={{ margin: 0, fontSize: fs.xs, color: T.w40, lineHeight: 1.55 }}>
+          Fuente financiera: Wallet V2 de CTG One. Esta vista no mezcla el historial local del dispositivo como sustituto del registro canónico.
+        </p>
+      </div>
+
+      {canonical.isError && (
+        <p role="alert" style={{ margin: '10px 20px 0', color: T.red, fontSize: fs.xs, lineHeight: 1.5 }}>
+          No fue posible validar la actividad con CTG One. El historial local permanece oculto para evitar presentar datos no autoritativos.
+        </p>
+      )}
+
       <div style={{ padding: '10px 20px 0', position: 'relative' }}>
         <svg
           width={13} height={13} viewBox="0 0 24 24" fill="none"
@@ -193,14 +269,16 @@ export default function HistoryScreen({ onBack }: Props) {
         </svg>
         <input
           value={search}
-          onChange={e => setSearch(e.target.value)}
-          placeholder="Buscar por activo, tipo o hash..."
+          onChange={event => setSearch(event.target.value)}
+          placeholder="Buscar tipo, canal, estado o referencia..."
+          disabled={canonical.isLoading || canonical.isError}
           style={{
             width: '100%', padding: '9px 12px 9px 32px',
             background: T.bg3, border: `1px solid ${T.brd}`,
             borderRadius: 20, fontSize: fs.xs, color: T.w,
             outline: 'none', boxSizing: 'border-box' as const,
             fontFamily: 'inherit',
+            opacity: canonical.isError ? 0.5 : 1,
           }}
         />
         {search && (
@@ -211,100 +289,101 @@ export default function HistoryScreen({ onBack }: Props) {
         )}
       </div>
 
-      {/* Filter chips */}
       <div style={{ display: 'flex', gap: 6, padding: '10px 20px 0', overflowX: 'auto' }}>
-        {(Object.keys(FILTER_LABELS) as FilterType[]).map(f => (
+        {(Object.keys(FILTER_LABELS) as FilterType[]).map(value => (
           <button
-            key={f}
-            onClick={() => setFilter(f)}
+            key={value}
+            onClick={() => setFilter(value)}
+            disabled={canonical.isLoading || canonical.isError}
             style={{
               flexShrink: 0,
               padding: '6px 14px', borderRadius: 20,
-              border: `1px solid ${filter === f ? T.gold : T.brd}`,
-              background: filter === f ? `${T.gold}15` : 'transparent',
-              color: filter === f ? T.gold : T.w40,
-              fontSize: fs.xs, fontWeight: filter === f ? 700 : 400,
-              cursor: 'pointer', fontFamily: 'inherit',
+              border: `1px solid ${filter === value ? T.gold : T.brd}`,
+              background: filter === value ? `${T.gold}15` : 'transparent',
+              color: filter === value ? T.gold : T.w40,
+              fontSize: fs.xs, fontWeight: filter === value ? 700 : 400,
+              cursor: canonical.isError ? 'not-allowed' : 'pointer', fontFamily: 'inherit',
+              opacity: canonical.isError ? 0.5 : 1,
             }}
           >
-            {FILTER_LABELS[f]}
+            {FILTER_LABELS[value]}
           </button>
         ))}
       </div>
 
-      {/* Count */}
       <p style={{ fontSize: fs.xs, color: T.w25, margin: '8px 20px 4px' }}>
-        {filtered.length} transacci{filtered.length === 1 ? 'ón' : 'ones'}
+        {canonical.isLoading ? 'Sincronizando actividad…' : `${filtered.length} registro${filtered.length === 1 ? '' : 's'} canónico${filtered.length === 1 ? '' : 's'}`}
       </p>
 
-      {/* List grouped by date */}
       <div style={{ flex: 1, overflowY: 'auto', padding: '0 20px 20px' }}>
-        {filtered.length === 0 ? (
+        {!canonical.isLoading && !canonical.isError && filtered.length === 0 ? (
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: 260, gap: 12 }}>
             <div style={{ fontSize: 40 }}>📋</div>
-            <p style={{ fontSize: fs.base, color: T.w40, margin: 0 }}>Sin transacciones</p>
-            <p style={{ fontSize: fs.xs, color: T.w25, margin: 0 }}>
-              {filter === 'all' ? 'Aún no has realizado ninguna operación.' : `No hay transacciones de tipo "${FILTER_LABELS[filter]}".`}
+            <p style={{ fontSize: fs.base, color: T.w40, margin: 0 }}>Sin actividad canónica</p>
+            <p style={{ fontSize: fs.xs, color: T.w25, margin: 0, textAlign: 'center' }}>
+              {filter === 'all'
+                ? 'CTG One todavía no reporta movimientos para esta cuenta.'
+                : `No hay registros en “${FILTER_LABELS[filter]}”.`}
             </p>
           </div>
         ) : (
           dateKeys.map(dateKey => {
-            const group    = grouped[dateKey] ?? []
-            const dayUSD   = group.reduce((sum, tx) => sum + (tx.amountUSD ?? 0), 0)
-            const dayLocal = dayUSD * rate
-
+            const group = grouped[dateKey] ?? []
             return (
               <div key={dateKey}>
-                {/* Date header + subtotal */}
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 0 6px', borderBottom: `1px solid ${T.brd}`, marginBottom: 2 }}>
                   <span style={{ fontSize: fs.xs, fontWeight: 700, color: T.w40, textTransform: 'uppercase', letterSpacing: '0.1em' }}>{dateKey}</span>
-                  <span style={{ fontSize: fs.xs, color: T.w25 }}>{curSymbol}{Math.round(dayLocal).toLocaleString()} {currency}</span>
+                  <span style={{ fontSize: fs.xs, color: T.w25 }}>{group.length} registro{group.length === 1 ? '' : 's'}</span>
                 </div>
 
-                {group.map((tx) => {
-                  const meta       = TX_META[tx.type] ?? TX_META.send
-                  const asset      = ASSETS[tx.asset]
-                  const isExpanded = expanded === tx.id
-                  const timeAgo    = formatDistanceToNow(new Date(tx.timestamp), { addSuffix: true, locale: es })
-                  const localVal   = (tx.amountUSD ?? 0) * rate
+                {group.map(item => {
+                  const key = `${item.source}:${item.id}`
+                  const direction = activityDirection(item.kind)
+                  const status = statusMeta(item.status)
+                  const isExpanded = expanded === key
 
                   return (
                     <div
-                      key={tx.id}
-                      onClick={() => setExpanded(isExpanded ? null : (tx.id ?? null))}
+                      key={key}
+                      onClick={() => setExpanded(isExpanded ? null : key)}
                       style={{ padding: '13px 0', borderBottom: `1px solid ${T.w04}`, cursor: 'pointer' }}
                     >
                       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                         <div style={{
                           width: 38, height: 38, borderRadius: '50%', flexShrink: 0,
-                          background: `${meta.color}15`, border: `1px solid ${meta.color}30`,
+                          background: `${direction.color}15`, border: `1px solid ${direction.color}30`,
                           display: 'flex', alignItems: 'center', justifyContent: 'center',
-                          fontSize: 16, color: meta.color, fontWeight: 700,
+                          fontSize: 16, color: direction.color, fontWeight: 700,
                         }}>
-                          {meta.icon}
+                          {direction.icon}
                         </div>
                         <div style={{ flex: 1, minWidth: 0 }}>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 3 }}>
-                            <span style={{ fontSize: fs.sm, fontWeight: 600, color: T.w }}>{meta.label}</span>
-                            <span style={{ fontSize: fs.sm, fontWeight: 600, color: meta.color }}>
-                              {tx.type === 'receive' ? '+' : '-'}{fmtCrypto(tx.amount, asset?.decimals ?? 18)} {tx.asset}
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 3 }}>
+                            <span style={{ fontSize: fs.sm, fontWeight: 600, color: T.w }}>{activityKindLabel(item.kind)}</span>
+                            <span style={{ fontSize: fs.sm, fontWeight: 650, color: direction.color, textAlign: 'right' }}>
+                              {item.amountCents === null ? '—' : `${direction.sign}${formatMoney(item.amountCents, item.currency)}`}
                             </span>
                           </div>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                            <span style={{ fontSize: fs.xs, color: T.w40 }}>{timeAgo}</span>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                              <span style={{ fontSize: fs.xs, color: T.w40 }}>{curSymbol}{Math.round(localVal).toLocaleString()}</span>
-                              <StatusBadge status={tx.status} />
-                            </div>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+                            <span style={{ fontSize: fs.xs, color: T.w40 }}>{relativeDate(item.occurredAt)}</span>
+                            <span style={{
+                              fontSize: 9, fontWeight: 700, padding: '2px 7px', borderRadius: 20,
+                              background: `${status.color}15`, color: status.color, border: `1px solid ${status.color}30`,
+                              textTransform: 'uppercase', letterSpacing: '0.06em',
+                            }}>
+                              {status.label}
+                            </span>
                           </div>
                         </div>
-                        <svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke={T.w25} strokeWidth={2}
+                        <svg
+                          width={12} height={12} viewBox="0 0 24 24" fill="none" stroke={T.w25} strokeWidth={2}
                           strokeLinecap="round" strokeLinejoin="round"
-                          style={{ transform: isExpanded ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s', flexShrink: 0 }}>
-                          <path d="M6 9l6 6 6-6"/>
+                          style={{ transform: isExpanded ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s' }}
+                        >
+                          <polyline points="6 9 12 15 18 9" />
                         </svg>
                       </div>
-                      {isExpanded && <TxDetail tx={tx} />}
+                      {isExpanded && <ActivityDetail item={item} />}
                     </div>
                   )
                 })}

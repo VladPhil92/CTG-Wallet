@@ -3,10 +3,10 @@ import { test, expect } from '@playwright/test'
 /**
  * Browser contract for the current CTG Wallet authentication boundary.
  *
- * The app intentionally renders WelcomeScreen until Privy has authenticated the
- * user. Home/portfolio assertions require an authenticated Privy fixture and
- * must not be faked with browser-local state: doing so would bypass the exact
- * identity boundary this repository is converging toward.
+ * The app intentionally renders the canonical CTG One sign-in surface until a
+ * Supabase session exists. Portfolio assertions require a controlled canonical
+ * identity fixture; browser-local state must never bypass the real identity
+ * boundary this repository is converging toward.
  */
 test.describe('Unauthenticated wallet shell', () => {
   test.beforeEach(async ({ page }) => {
@@ -15,8 +15,8 @@ test.describe('Unauthenticated wallet shell', () => {
 
   test('loads the CTG Wallet welcome boundary', async ({ page }) => {
     await expect(page.getByRole('heading', { name: 'CTG Wallet' })).toBeVisible()
-    await expect(page.getByText('Tu billetera cripto para el ecosistema CTG One en Polygon')).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Comenzar' })).toBeVisible()
+    await expect(page.getByText('Tu billetera del ecosistema CTG One')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Iniciar sesión' })).toBeVisible()
   })
 
   test('does not expose authenticated portfolio content before login', async ({ page }) => {
@@ -36,8 +36,8 @@ test.describe('Unauthenticated wallet shell', () => {
   })
 })
 
-// Authenticated E2E needs a controlled Privy test identity. Keep these explicit
-// rather than bypassing authentication with mocked financial state.
+// Authenticated E2E needs a controlled canonical Supabase + Privy test identity.
+// Keep these explicit rather than bypassing authentication with mocked financial state.
 test.describe('Authenticated critical flows (fixture required)', () => {
   test.skip('renders canonical home and portfolio after trusted login', async () => {})
   test.skip('completes send transaction flow', async () => {})

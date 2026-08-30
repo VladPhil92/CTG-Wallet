@@ -1,26 +1,22 @@
 name: iOS Build
 
 on:
-  pull_request:
-    branches: [master]
-    paths:
-      - 'src/**'
-      - 'ios/**'
-      - 'capacitor.config.ts'
-      - 'package.json'
-      - 'vite.config.ts'
   push:
     branches: [master]
     paths:
-      - 'src/**'
       - 'ios/**'
       - 'capacitor.config.ts'
       - 'package.json'
-      - 'vite.config.ts'
+      - 'package-lock.json'
+      - '.github/workflows/ios.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  group: ctg-wallet-ios-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build-ios:

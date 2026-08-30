@@ -1,0 +1,336 @@
+import type { ReactNode } from 'react'
+import { useMemo } from 'react'
+import { usePrivy, useWallets } from '@privy-io/react-auth'
+import { Badge, Button, Spinner } from '@/components/ui/primitives'
+import { T, br, fs } from '@/components/ui/tokens'
+import { useCanonicalWalletIdentityLink } from '@/hooks/useCanonicalWalletIdentityLink'
+import { useCanonicalWalletOverview } from '@/hooks/useCanonicalWalletOverview'
+import { useCanonicalAuth } from '@/providers/CanonicalAuthProvider'
+import {
+  assertCanonicalWalletAddress,
+  CanonicalIdentityError,
+  resolveVerifiedPrimaryPrivyEvmWallet,
+} from '@/services/canonicalIdentity'
+
+interface Props {
+  children: ReactNode
+}
+
+type GateIssue = {
+  code: string
+  title: string
+  detail: string
+  operatorReview: boolean
+}
+
+function issueFromError(error: unknown): GateIssue {
+  const code =
+    typeof error === 'object' && error !== null && 'code' in error && typeof error.code === 'string'
+      ? error.code
+      : 'WALLET_IDENTITY_UNAVAILABLE'
+
+  if (
+    code === 'WALLET_IDENTITY_CONFLICT' ||
+    code === 'LEGACY_WALLET_MISMATCH' ||
+    code === 'CANONICAL_WALLET_AMBIGUOUS' ||
+    code === 'LEGACY_MIGRATION_EVIDENCE_REQUIRED' ||
+    code === 'LEGACY_PROVIDER_IDENTITY_MISMATCH'
+  ) {
+    return {
+      code,
+      title: 'Revisión de identidad requerida',
+      detail: 'CTG One detectó una discrepancia en la identidad o en la wallet registrada. La app no intentará reparar, reemplazar ni volver a vincular la wallet automáticamente.',
+      operatorReview: true,
+    }
+  }
+
+  if (code === 'RATE_LIMITED') {
+    return {
+      code,
+      title: 'Vinculación temporalmente limitada',
+      detail: 'Se alcanzó el límite de intentos del boundary de identidad. No se realizarán reintentos automáticos.',
+      operatorReview: false,
+    }
+  }
+
+  if (
+    code === 'UNAUTHENTICATED' ||
+    code === 'CANONICAL_SESSION_REQUIRED' ||
+    code === 'PRIVY_SESSION_REQUIRED' ||
+    code === 'PRIVY_IDENTITY_TOKEN_REQUIRED'
+  ) {
+    return {
+      code,
+      title: 'Sesión de identidad incompleta',
+      detail: 'Se requieren simultáneamente la sesión canónica CTG One y la sesión Privy derivada de esa identidad antes de vincular o firmar.',
+      operatorReview: false,
+    }
+  }
+
+  return {
+    code,
+    title: 'Identidad de wallet no disponible',
+    detail: 'No fue posible verificar de forma segura la identidad de wallet. Las operaciones Web3 permanecen bloqueadas.',
+    operatorReview: false,
+  }
+}
+
+function GateShell({
+  badge,
+  title,
+  detail,
+  children,
+}: {
+  badge: string
+  title: string
+  detail: string
+  children?: ReactNode
+}) {
+  return (
+    <div
+      style={{
+        flex: 1,
+        display: 'flex',
+        flexDirection: 'column',
+        justifyContent: 'center',
+        padding: '32px 28px',
+        background: `linear-gradient(180deg, ${T.bg} 0%, ${T.bg1} 100%)`,
+      }}
+    >
+      <div
+        style={{
+          border: `1px solid ${T.brd}`,
+          background: T.bg2,
+          borderRadius: br.lg,
+          padding: 24,
+          boxShadow: '0 20px 60px rgba(0,0,0,0.35)',
+        }}
+      >
+        <Badge label={badge} variant="gold" />
+        <div
+          aria-hidden="true"
+          style={{
+            width: 54,
+            height: 54,
+            borderRadius: '50%',
+            margin: '20px 0 18px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            background: T.goldD,
+            border: `1px solid ${T.brdA}`,
+            fontSize: 24,
+          }}
+        >
+          🔐
+        </div>
+        <h1 style={{ margin: '0 0 10px', color: T.w, fontSize: fs.xl, lineHeight: 1.2 }}>
+          {title}
+        </h1>
+        <p style={{ margin: 0, color: T.w60, fontSize: fs.sm, lineHeight: 1.6 }}>
+          {detail}
+        </p>
+        {children ? <div style={{ marginTop: 22 }}>{children}</div> : null}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Canonical identity gate. Local onboarding/PIN state can never bypass it.
+ *
+ * The only mutation exposed in this rollout is an explicit legacy-preservation
+ * request. There is intentionally no `new` wallet action here: new-wallet
+ * provisioning needs its own reviewed flow and must never happen as a fallback
+ * after missing evidence or a legacy mismatch.
+ */
+export function CanonicalWalletIdentityGate({ children }: Props) {
+  const canonical = useCanonicalAuth()
+  const { ready: privyReady, authenticated: privyAuthenticated } = usePrivy()
+  const { wallets } = useWallets()
+  const overview = useCanonicalWalletOverview()
+  const identityLink = useCanonicalWalletIdentityLink()
+
+  const embeddedWallet = useMemo(
+    () => wallets.find(wallet => wallet.walletClientType === 'privy') ?? null,
+    [wallets],
+  )
+
+  const verificationIssue = useMemo<GateIssue | null>(() => {
+    if (!overview.data || overview.data.identity?.status !== 'verified') return null
+
+    try {
+      const canonicalWallet = resolveVerifiedPrimaryPrivyEvmWallet(
+        overview.data.externalAccounts,
+      )
+      if (!embeddedWallet) {
+        throw new CanonicalIdentityError(
+          'CANONICAL_WALLET_NOT_LINKED',
+          'Verified canonical wallet exists but no embedded Privy wallet is active.',
+        )
+      }
+      assertCanonicalWalletAddress(embeddedWallet.address, canonicalWallet.address)
+      return null
+    } catch (error) {
+      return issueFromError(error)
+    }
+  }, [embeddedWallet, overview.data])
+
+  if (canonical.isLoading || !canonical.isAuthenticated) {
+    return children
+  }
+
+  if (overview.isPending) {
+    return (
+      <GateShell
+        badge="Identidad canónica"
+        title="Verificando tu CTG One Wallet"
+        detail="Estamos consultando el registro canónico antes de habilitar la experiencia de wallet."
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: T.w40, fontSize: fs.sm }}>
+          <Spinner size={18} />
+          Validando identidad y wallet primaria…
+        </div>
+      </GateShell>
+    )
+  }
+
+  if (overview.error || !overview.data) {
+    const issue = issueFromError(overview.error)
+    return (
+      <GateShell badge="Fail closed" title={issue.title} detail={issue.detail}>
+        <Button
+          label="Volver a verificar"
+          variant="ghost"
+          loading={overview.isFetching}
+          onClick={() => { void overview.refetch() }}
+        />
+      </GateShell>
+    )
+  }
+
+  if (overview.data.identity?.status === 'verified') {
+    if (!privyReady) {
+      return (
+        <GateShell
+          badge="Custodia Privy"
+          title="Preparando la wallet segura"
+          detail="La identidad CTG One ya está verificada. Esperamos a que el proveedor de custodia confirme la sesión derivada antes de continuar."
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: T.w40, fontSize: fs.sm }}>
+            <Spinner size={18} />
+            Inicializando custodia…
+          </div>
+        </GateShell>
+      )
+    }
+
+    if (!privyAuthenticated || !embeddedWallet) {
+      return (
+        <GateShell
+          badge="Firma bloqueada"
+          title="La identidad está vinculada, pero la custodia no está disponible"
+          detail="No se habilitará una wallet alternativa ni se creará una nueva automáticamente. Verifica la configuración de custom auth de Privy antes de operar."
+        >
+          <Button
+            label="Revisar estado canónico"
+            variant="ghost"
+            loading={overview.isFetching}
+            onClick={() => { void overview.refetch() }}
+          />
+        </GateShell>
+      )
+    }
+
+    if (verificationIssue) {
+      return (
+        <GateShell
+          badge={verificationIssue.operatorReview ? 'Revisión manual' : 'Fail closed'}
+          title={verificationIssue.title}
+          detail={verificationIssue.detail}
+        >
+          <p style={{ margin: 0, color: T.w25, fontSize: fs.xs }}>
+            Código: {verificationIssue.code}
+          </p>
+        </GateShell>
+      )
+    }
+
+    return children
+  }
+
+  if (overview.data.identity?.status === 'revoked') {
+    return (
+      <GateShell
+        badge="Revisión manual"
+        title="La vinculación de wallet está revocada"
+        detail="Una identidad revocada no puede reactivarse desde el cliente. Se requiere revisión de operador antes de cualquier nueva vinculación o firma."
+      />
+    )
+  }
+
+  if (overview.data.identity?.linkMode === 'new') {
+    return (
+      <GateShell
+        badge="Aprovisionamiento pendiente"
+        title="La cuenta requiere un flujo de wallet nueva"
+        detail="Esta fase no crea wallets nuevas. El aprovisionamiento será un flujo explícito separado; nunca se usará como fallback frente a una migración legacy."
+      />
+    )
+  }
+
+  if (!identityLink.featureEnabled) {
+    return (
+      <GateShell
+        badge="Migración protegida"
+        title="La vinculación legacy aún no está habilitada"
+        detail="Tu sesión CTG One está activa, pero el rollout de vinculación permanece cerrado hasta completar la configuración Privy, el inventario legacy y las verificaciones de producción."
+      />
+    )
+  }
+
+  if (identityLink.error) {
+    const issue = issueFromError(identityLink.error)
+    return (
+      <GateShell
+        badge={issue.operatorReview ? 'Revisión manual' : 'Vinculación detenida'}
+        title={issue.title}
+        detail={issue.detail}
+      >
+        <p style={{ margin: '0 0 16px', color: T.w25, fontSize: fs.xs }}>
+          Código: {issue.code}
+        </p>
+        {!issue.operatorReview ? (
+          <Button
+            label="Volver a verificar"
+            variant="ghost"
+            onClick={() => {
+              identityLink.reset()
+              void overview.refetch()
+            }}
+          />
+        ) : null}
+      </GateShell>
+    )
+  }
+
+  return (
+    <GateShell
+      badge="Wallet legacy"
+      title="Vincula tu wallet existente"
+      detail="CTG One verificará la sesión Supabase, el token de identidad Privy y la evidencia legacy almacenada en servidor. La app no enviará una dirección de wallet ni podrá sustituir la registrada."
+    >
+      <Button
+        label="Vincular wallet existente"
+        disabled={!identityLink.canLink}
+        loading={identityLink.isPending}
+        onClick={() => identityLink.mutate('legacy_preserve')}
+      />
+      {!identityLink.canLink ? (
+        <p style={{ margin: '12px 0 0', color: T.w25, fontSize: fs.xs, lineHeight: 1.5 }}>
+          Se requiere la sesión Privy derivada de CTG One y un token de identidad disponible antes de continuar.
+        </p>
+      ) : null}
+    </GateShell>
+  )
+}

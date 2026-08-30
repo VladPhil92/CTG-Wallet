@@ -112,6 +112,14 @@ const baseOverview = {
   },
 }
 
+const enabledTopUp = {
+  currency: 'COP',
+  submissionMode: 'ctg_one_web',
+  path: '/dashboard/depositos',
+  rails: ['bank_transfer', 'bre_b_qr'],
+  requiresKyc: true,
+}
+
 function expectCode(fn: () => unknown, code: string) {
   try {
     fn()
@@ -136,12 +144,92 @@ describe('canonical CTG One wallet overview contract', () => {
     expect(parsed.externalAccounts[0].legacyPreserved).toBe(true)
     expect(parsed.externalAccounts[0].address).toBe('0x1111111111111111111111111111111111111111')
     expect(parsed.capabilities.moneyMovement).toBe(false)
+    expect(parsed.capabilities.copTopUp).toBe(false)
+    expect(parsed.copTopUp).toBeUndefined()
     expect(parsed.blockchain?.network).toBe('polygon')
     expect(parsed.blockchain?.positions.map(position => position.symbol)).toEqual(['POL', 'CTG'])
     expect(parsed.blockchain?.positions.every(position => position.authority === 'blockchain')).toBe(true)
     expect(parsed.activity.map(item => item.source)).toEqual(['legacy_transaction', 'wallet_intent'])
     expect(parsed.activity[0].settledAt).toBe(baseOverview.activity[0].settledAt)
     expect(parsed.activity[1].amountCents).toBeNull()
+  })
+
+  it('accepts the additive COP top-up handoff without enabling generic money movement', () => {
+    const parsed = parseCanonicalWalletOverview({
+      ...baseOverview,
+      copTopUp: enabledTopUp,
+      capabilities: { ...baseOverview.capabilities, copTopUp: true },
+    })
+
+    expect(parsed.capabilities.copTopUp).toBe(true)
+    expect(parsed.capabilities.moneyMovement).toBe(false)
+    expect(parsed.copTopUp).toEqual(enabledTopUp)
+  })
+
+  it('fails closed when COP top-up capability and action disagree', () => {
+    expectCode(
+      () => parseCanonicalWalletOverview({
+        ...baseOverview,
+        copTopUp: enabledTopUp,
+      }),
+      'COP_TOP_UP_CAPABILITY_MISMATCH',
+    )
+
+    expectCode(
+      () => parseCanonicalWalletOverview({
+        ...baseOverview,
+        capabilities: { ...baseOverview.capabilities, copTopUp: true },
+      }),
+      'COP_TOP_UP_ACTION_REQUIRED',
+    )
+  })
+
+  it('fails closed on unsafe or malformed COP top-up actions', () => {
+    for (const [field, value, code] of [
+      ['currency', 'USD', 'COP_TOP_UP_ACTION_INVALID'],
+      ['submissionMode', 'direct_api', 'COP_TOP_UP_ACTION_INVALID'],
+      ['path', 'https://evil.invalid', 'COP_TOP_UP_ACTION_INVALID'],
+      ['requiresKyc', false, 'COP_TOP_UP_ACTION_INVALID'],
+    ] as const) {
+      expectCode(
+        () => parseCanonicalWalletOverview({
+          ...baseOverview,
+          copTopUp: { ...enabledTopUp, [field]: value },
+          capabilities: { ...baseOverview.capabilities, copTopUp: true },
+        }),
+        code,
+      )
+    }
+
+    expectCode(
+      () => parseCanonicalWalletOverview({
+        ...baseOverview,
+        copTopUp: { ...enabledTopUp, rails: ['pse'] },
+        capabilities: { ...baseOverview.capabilities, copTopUp: true },
+      }),
+      'COP_TOP_UP_RAIL_INVALID',
+    )
+
+    expectCode(
+      () => parseCanonicalWalletOverview({
+        ...baseOverview,
+        copTopUp: { ...enabledTopUp, rails: ['bank_transfer', 'bank_transfer'] },
+        capabilities: { ...baseOverview.capabilities, copTopUp: true },
+      }),
+      'COP_TOP_UP_RAILS_DUPLICATED',
+    )
+  })
+
+  it('requires verified canonical KYC when COP top-up is advertised', () => {
+    expectCode(
+      () => parseCanonicalWalletOverview({
+        ...baseOverview,
+        user: { ...baseOverview.user, kycStatus: 'pending' },
+        copTopUp: enabledTopUp,
+        capabilities: { ...baseOverview.capabilities, copTopUp: true },
+      }),
+      'COP_TOP_UP_KYC_MISMATCH',
+    )
   })
 
   it('fails closed on an unsupported overview version', () => {
