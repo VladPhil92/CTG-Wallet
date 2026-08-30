@@ -7,7 +7,13 @@
 
 import { useCallback, useMemo } from 'react'
 import { usePrivy, useWallets } from '@privy-io/react-auth'
+import { useCanonicalWalletOverview } from '@/hooks/useCanonicalWalletOverview'
 import { useCanonicalAuth } from '@/providers/CanonicalAuthProvider'
+import {
+  assertCanonicalWalletAddress,
+  CanonicalIdentityError,
+  resolveVerifiedPrimaryPrivyEvmWallet,
+} from '@/services/canonicalIdentity'
 import type { WalletUser } from '@/types'
 
 export { usePrivy, useWallets }
@@ -85,6 +91,10 @@ export function useAuth(): AuthState {
 export function useWalletSigner() {
   const { wallets } = useWallets()
   const { isAuthenticated } = useCanonicalAuth()
+  const {
+    data: canonicalOverview,
+    isPending: canonicalOverviewPending,
+  } = useCanonicalWalletOverview()
 
   const getEthersProvider = useCallback(async () => {
     if (!isAuthenticated) throw new Error('Canonical CTG One session required')
@@ -93,10 +103,24 @@ export function useWalletSigner() {
     const wallet = embedded || wallets[0]
     if (!wallet) throw new Error('No Privy wallet connected to canonical CTG identity')
 
+    if (!canonicalOverview) {
+      throw new CanonicalIdentityError(
+        'CANONICAL_WALLET_UNAVAILABLE',
+        canonicalOverviewPending
+          ? 'Canonical wallet identity verification is still pending.'
+          : 'Canonical wallet identity verification is unavailable. Signing remains disabled.',
+      )
+    }
+
+    const canonicalWallet = resolveVerifiedPrimaryPrivyEvmWallet(
+      canonicalOverview.externalAccounts,
+    )
+    assertCanonicalWalletAddress(wallet.address, canonicalWallet.address)
+
     const eip1193Provider = await wallet.getEthereumProvider()
     const { BrowserProvider } = await import('ethers')
     return new BrowserProvider(eip1193Provider as import('ethers').Eip1193Provider)
-  }, [isAuthenticated, wallets])
+  }, [canonicalOverview, canonicalOverviewPending, isAuthenticated, wallets])
 
   const getSigner = useCallback(async () => {
     const provider = await getEthersProvider()
