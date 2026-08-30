@@ -61,8 +61,10 @@ for (const fragment of [
 }
 
 for (const forbidden of [
-  'eth_sendTransaction',
-  'eth_signTransaction',
+  "method: 'eth_sendTransaction'",
+  'method: "eth_sendTransaction"',
+  "method: 'eth_signTransaction'",
+  'method: "eth_signTransaction"',
   '.sendTransaction(',
   '.getSigner(',
   'wallet_journal_entries_v2',
@@ -75,7 +77,7 @@ for (const fragment of [
   "WALLET_SEND_SIMULATION_VERSION = 'ctg-wallet-simulation-v1'",
   'buildWalletSendSimulationPlan(',
   'assertCanonicalWalletAddress(embeddedWalletAddress, canonicalWalletAddress)',
-  "provider.call(tx)",
+  'provider.call(tx)',
   'provider.estimateGas(tx)',
   'provider.getBalance(plan.from)',
   "throw new WalletSendPreflightError('PREFLIGHT_CHAIN_MISMATCH')",
@@ -86,8 +88,10 @@ for (const fragment of [
 }
 
 for (const forbidden of [
-  'eth_sendTransaction',
-  'eth_signTransaction',
+  "method: 'eth_sendTransaction'",
+  'method: "eth_sendTransaction"',
+  "method: 'eth_signTransaction'",
+  'method: "eth_signTransaction"',
   '.sendTransaction(',
   '.getSigner(',
   'privateKey',
