@@ -2,6 +2,7 @@ export const CTG_ONE_WALLET_OVERVIEW_VERSION = 'ctg-wallet-overview-v2' as const
 export const CTG_ONE_COP_BALANCE_AUTHORITY = 'legacy_wallets' as const
 export const CTG_ONE_POLYGON_CHAIN_ID = 137 as const
 export const CTG_ONE_COP_TOP_UP_PATH = '/dashboard/depositos' as const
+export const CTG_ONE_WALLET_IDENTITY_LINK_PATH = '/api/wallet/identity/link' as const
 
 const DEFAULT_CTG_ONE_BASE_URL = 'https://ctgone.com'
 
@@ -24,6 +25,10 @@ export function getCtgOneBaseUrl(): string {
 
 export function getCanonicalWalletOverviewUrl(): string {
   return `${getCtgOneBaseUrl()}/api/wallet/overview`
+}
+
+export function getCanonicalWalletIdentityLinkUrl(): string {
+  return `${getCtgOneBaseUrl()}${CTG_ONE_WALLET_IDENTITY_LINK_PATH}`
 }
 
 /**
