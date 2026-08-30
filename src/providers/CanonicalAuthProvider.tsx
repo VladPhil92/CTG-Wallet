@@ -1,6 +1,6 @@
 /* eslint-disable react-refresh/only-export-components -- context hooks and configuration intentionally share the provider module */
 import { createClient, type User } from '@supabase/supabase-js'
-import React, {
+import {
   createContext,
   useCallback,
   useContext,
