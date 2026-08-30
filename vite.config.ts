@@ -80,9 +80,6 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
-      '@solana-program/system': fileURLToPath(
-        new URL('./src/shims/solana-program-system.ts', import.meta.url),
-      ),
     },
   },
   server: {
