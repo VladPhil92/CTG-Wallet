@@ -1,3 +1,4 @@
+/* eslint-disable react-refresh/only-export-components -- This legacy boundary module intentionally co-locates non-component error utilities. */
 /**
  * Error Boundary
  * Catches rendering errors in child components and shows a fallback UI.
@@ -35,7 +36,7 @@ export class ErrorBoundary extends Component<Props, State> {
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo) {
     console.error(`[ErrorBoundary${this.props.context ? `:${this.props.context}` : ''}]`, error, errorInfo)
-    
+
     // Report to external service (Sentry, etc.) when configured
     this.props.onError?.(error, errorInfo)
   }
@@ -118,7 +119,7 @@ export async function withRetry<T>(
   } = {}
 ): Promise<T> {
   const { retries = 3, delay = 1000, backoff = 2, onRetry } = options
-  
+
   let lastError: Error = new Error('Unknown error')
 
   for (let attempt = 0; attempt <= retries; attempt++) {
@@ -126,7 +127,7 @@ export async function withRetry<T>(
       return await fn()
     } catch (err) {
       lastError = err instanceof Error ? err : new Error(String(err))
-      
+
       if (attempt < retries) {
         const waitTime = delay * Math.pow(backoff, attempt)
         onRetry?.(attempt + 1, lastError)
