@@ -18,7 +18,7 @@
     "test:ui": "vitest --ui",
     "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
-    "test:platform": "node scripts/test-platform-contract.mjs",
+    "test:platform": "node scripts/test-platform-contract.mjs && node scripts/test-wallet-intent-transport.mjs",
     "check": "npm run test:platform && npm run lint && npm run type-check && npm run test:run && npm run build",
     "mobile:sync": "cap sync",
     "mobile:android": "cap open android",
