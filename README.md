@@ -2,7 +2,7 @@
 
 **Canonical installable wallet client for the CTG One ecosystem — web, PWA, Android and iOS.**
 
-CTG One Wallet is the mobile/Web3 client of the same wallet platform exposed through `ctgone.com`. The target is one CTG identity, one Saldo CTG experience and one normalized activity history while preserving the correct authority for every asset class.
+CTG One Wallet is the mobile/Web3 client of the wallet platform exposed through `ctgone.com`. The product target is one CTG identity, one Saldo CTG experience and one normalized activity history while preserving the correct authority for each asset class.
 
 ## Architecture in one minute
 
@@ -23,30 +23,29 @@ See [`docs/CTG_ONE_WALLET_ARCHITECTURE.md`](docs/CTG_ONE_WALLET_ARCHITECTURE.md)
 
 ## Current product state — August 30, 2026
 
-The convergence with `VladPhil92/ctg_one_website` now includes:
+The convergence with `VladPhil92/ctg_one_website` includes:
 
 - CTG One/Supabase as canonical product identity;
 - Privy subordinated to custody and cryptographic signing;
 - `ctg-wallet-overview-v2` as canonical authenticated read contract;
 - canonical Saldo CTG balance, KYC and normalized activity;
-- controlled COP authority cutover through `legacy_wallets` / `ctg_ledger_v2`;
+- controlled COP authority compatibility through `legacy_wallets` / `ctg_ledger_v2`;
 - protected handoff to CTG One for COP top-ups;
 - canonical Wallet V2 COP journal on CTG One;
 - server-created `ctg-wallet-intent-v1` crypto-send intents;
 - exact read-only Polygon preflight in the client;
 - independent trusted Polygon simulation in CTG One;
-- durable `created -> authorized` intent transition;
-- current **Submission V1** implementation for feature-gated signing/broadcast and immediate same-hash registration.
+- durable `created -> authorized` transition;
+- CTG One migration `0088_wallet_chain_reconciliation_v1`, already defining hash registration and trusted chain reconciliation;
+- feature-gated client signing/broadcast with same-hash recovery.
 
-### Critical contract correction in this phase
+### Critical cross-repository contract correction
 
-The browser no longer submits its local simulation digest as authorization evidence. The authorization request contains only the version contract; CTG One independently resolves the verified primary Privy wallet, executes trusted simulation through its server RPC, commits the server-generated SHA-256 digest and returns the durable authorization.
+The browser no longer submits its local simulation digest as authorization evidence. The authorization request contains only the authorization contract version. CTG One independently resolves the verified primary Privy wallet, executes trusted simulation through its server RPC, commits the server-generated SHA-256 digest and returns durable authorization evidence.
 
-This fixes the previous client/server mismatch and removes browser simulation evidence from the trust boundary.
+This removes browser simulation evidence from the trust boundary and aligns CTG-Wallet with the authorization API already deployed in the CTG One codebase.
 
-## Canonical crypto-send lifecycle
-
-The reviewed Polygon lifecycle is now:
+## Canonical Polygon send lifecycle
 
 ```text
 Authenticated CTG user
@@ -59,60 +58,66 @@ CTG One independent trusted simulation
       ↓
 created → authorized
       ↓
-Second explicit confirmation
+Second explicit user confirmation
       ↓
 Verified embedded Privy signer
       ↓
 Broadcast exact immutable transfer
       ↓
-Persist returned tx hash locally for recovery
+Persist returned tx hash locally BEFORE registration
       ↓
-POST same hash to CTG One
-      ↓
-CTG One trusted RPC verifies hash/from/to/value/calldata
+POST same hash to /submit
       ↓
 authorized → submitted
       ↓
-NEXT: confirmations / replacement / reorg / reconciliation
+POST version-only request to /reconcile
+      ↓
+CTG One trusted RPC reads Polygon
+      ↓
+Validate transaction / receipt / signer / destination / amount / calldata
+      ↓
+pending_external → confirmed_external → reconciled
+                         ↘ failed when trusted evidence requires it
 ```
 
-The server/client submission contract is `ctg-wallet-submission-v1`.
+Canonical contracts:
+
+- intent: `ctg-wallet-intent-v1`;
+- authorization: `ctg-wallet-authorization-v1`;
+- hash registration: `ctg-wallet-chain-submission-v1`;
+- trusted reconciliation: `ctg-wallet-chain-reconciliation-v1`.
 
 ### What `submitted` means
 
-`submitted` means CTG One has verified and durably registered the exact Polygon transaction hash broadcast by the canonical Privy signer. It does **not** mean the transaction is finalized, reconciled or economically settled.
+`submitted` means CTG One has durably bound an unconfirmed Polygon transaction hash to the authorized intent. It is **not** a declaration that the transaction is mined, final or economically reconciled.
 
-The next backend phase must observe confirmations, detect dropped/replaced transactions and reorgs, then progress through `pending_external`, `confirmed_external` and `reconciled` with explicit evidence.
+The `/reconcile` boundary is intentionally separate. The client sends only the reconciliation contract version. CTG One reads the canonical intent and trusted Polygon RPC itself, then derives transaction presence, receipt state, signer, recipient/token contract, value/calldata, block number, confirmation count and reconciliation evidence digest.
+
+CTG One currently uses a safe default finality threshold of 12 Polygon confirmations unless server configuration explicitly changes it.
 
 ### Same-hash recovery invariant
 
-Once Privy returns a transaction hash, the client persists that exact hash **before** attempting server registration. If registration fails because of propagation delay, network loss or backend unavailability:
+Once Privy returns a transaction hash, the client persists that exact hash **before** attempting server registration. If registration fails because of network loss, API unavailability or an interrupted response:
 
 1. the original hash remains the recovery object;
 2. the send UI blocks another broadcast;
 3. retry performs registration only;
-4. CTG One accepts an identical replay idempotently;
-5. a different hash is a conflict, never an automatic replacement.
+4. an identical registration replay is idempotent;
+5. the client never creates a replacement transaction merely because registration failed.
 
-This protects against duplicate sends caused by confusing “broadcast failed” with “registration response failed”.
+This protects against duplicate sends caused by confusing “broadcast completed but API response failed” with “transaction was never broadcast”.
 
 ## Fail-closed production rollout
 
-Real crypto broadcast is implemented but **disabled by default**.
-
-Client gate:
+Real crypto broadcast is implemented but **disabled by default**:
 
 ```env
 VITE_CANONICAL_WALLET_BROADCAST_ENABLED=false
 ```
 
-Paired CTG One server gate:
+The CTG One hash-registration and reconciliation boundaries are already represented by migration `0088` and the paired `/submit` and `/reconcile` APIs. The remaining production gate is operational: do not enable client broadcast until the target CTG One deployment is verified to be on the expected schema/code revision and a controlled canary proves the full lifecycle.
 
-```env
-WALLET_INTENT_SUBMISSION_ENABLED=false
-```
-
-Production activation requires both gates plus a controlled canary proving the complete `authorization → Privy signature → broadcast → same-hash registration` flow. Release/staging workflows in this repository explicitly keep the client broadcast gate false until that canary is approved.
+Staging and signed mobile release workflows explicitly force the client broadcast flag to `false` until that gate is approved.
 
 ## Saldo CTG flow
 
@@ -136,11 +141,11 @@ Canonical Wallet V2 ledger credit
 Wallet V2 balance + activity
 ```
 
-The real COP remains in the receiving bank account. Uploading payment evidence never credits money by itself. The wallet does not currently expose free COP withdrawal, user-to-user COP transfer or an internal P2P crypto marketplace.
+Uploading payment evidence never credits money by itself. CTG-Wallet does not currently expose free COP withdrawal, user-to-user COP transfer or an internal P2P crypto marketplace.
 
 ## Canonical ledger compatibility
 
-During the server cutover the client accepts exactly two reviewed COP authorities:
+During the controlled server cutover the client accepts exactly two reviewed COP authorities:
 
 - `legacy_wallets` — compatibility projection;
 - `ctg_ledger_v2` — canonical append-only Wallet V2 ledger authority.
@@ -166,7 +171,7 @@ The parser fails closed if the declared authority and journal-posting capability
 | E2E | Playwright 1 |
 | Lint | ESLint 10 flat config + typescript-eslint 8 |
 
-Node 24 LTS is pinned across CI, Android, iOS, staging and explicit mobile release workflows. Exact library versions live in `package.json`.
+Node 24.20 LTS is pinned across CI, Android, iOS, staging and explicit mobile release workflows. Exact library versions live in `package.json`.
 
 ## Local development
 
@@ -222,33 +227,36 @@ Capacitor packages the same product for native distribution. Normal CI validates
 - no browser-selected wallet provenance is trusted for identity linking;
 - browser simulation is not server authorization evidence;
 - only the dedicated execution module may obtain an ethers signer and call `sendTransaction()`;
-- a tx hash is registered immediately after broadcast and persisted first for same-hash recovery;
+- a tx hash is persisted before registration and recovery is same-hash only;
+- reconciliation evidence is derived server-side, never supplied by the client;
 - no client-side COP mutation;
 - no local activity fallback as financial authority;
-- blockchain finality/reconciliation remains a server responsibility.
+- blockchain finality/reconciliation remains a CTG One server responsibility.
 
 Do not open public issues containing vulnerability details, auth tokens, private keys, seeds or KYC material. Follow [`SECURITY.md`](SECURITY.md).
 
 ## Integrated development workflow
 
-`master` is the CTG-Wallet integration/release branch. `main` is the paired `ctg_one_website` integration branch. Cross-repository changes that alter identity, transaction semantics, financial authority or wallet API contracts must name their paired PR and deployment order.
+`master` is the CTG-Wallet integration/release branch. `main` is the paired `ctg_one_website` integration branch. Cross-repository changes that alter identity, transaction semantics, financial authority or wallet API contracts must name their paired contract and deployment order.
 
-Current phase pairing:
+Current canonical pairing:
 
-- `ctg_one_website`: Wallet Intent Submission V1 (`0088`, trusted hash verification, server gate);
-- `CTG-Wallet`: authorization contract correction + feature-gated Privy broadcast + same-hash recovery/registration.
+- `ctg_one_website` PR #288 / migration `0088_wallet_chain_reconciliation_v1`: durable hash registration and trusted Polygon reconciliation;
+- `CTG-Wallet`: authorization contract correction, Node 24 LTS modernization, feature-gated Privy broadcast, same-hash recovery and `/reconcile` consumption.
 
-### Next phase after green canary
+The exploratory CTG One PR #289 was closed unmerged after #288 became canonical; it must not be used as an integration reference.
 
-**Confirmation & Reconciliation V1**:
+## Next development phase
 
-- trusted Polygon watcher/indexer;
-- `submitted -> pending_external` observation;
-- explicit confirmation-depth policy;
-- replacement/drop/reorg detection;
-- `confirmed_external` only after sufficient chain evidence;
-- canonical reconciliation and normalized activity on web/mobile;
-- stuck-transaction and reconciliation-latency observability.
+After the controlled Polygon canary is green, the next work package is **production operationalization**, not another transaction-state redesign:
+
+- verify deployed CTG One schema/commit against migration `0088` or later;
+- collect canary evidence for authorization → signature → broadcast → registration → reconciliation;
+- add correlation IDs and metrics for signing, registration and reconciliation latency;
+- surface stuck/failed/reorg/replacement states consistently in canonical history;
+- add explicit rollback/runbook criteria;
+- harden signing-sensitive step-up/MFA and native secure storage;
+- only then consider enabling public production send/receive.
 
 Free COP withdrawal, P2P and multi-chain money movement remain outside the current release boundary.
 
