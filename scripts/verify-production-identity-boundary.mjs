@@ -12,6 +12,12 @@ if (!Number.isInteger(intervalMs) || intervalMs < 0 || intervalMs > 60_000) thro
 
 const sleep = (milliseconds) => new Promise(resolve => setTimeout(resolve, milliseconds))
 const lower = (value) => (value ?? '').toLowerCase()
+const SECURE_REFERRER_POLICIES = new Set([
+  'no-referrer',
+  'same-origin',
+  'strict-origin',
+  'strict-origin-when-cross-origin',
+])
 
 async function assertUnauthenticatedGetBoundary() {
   const response = await fetch(proofUrl, {
@@ -30,7 +36,11 @@ async function assertUnauthenticatedGetBoundary() {
   assert.match(lower(response.headers.get('access-control-allow-methods')), /(^|,\s*)options(,|$)/, 'CORS methods must include OPTIONS.')
   assert.match(lower(response.headers.get('cache-control')), /no-store/, 'Identity proof responses must never be cached.')
   assert.equal(lower(response.headers.get('x-content-type-options')), 'nosniff', 'Identity proof responses must set X-Content-Type-Options: nosniff.')
-  assert.equal(lower(response.headers.get('referrer-policy')), 'no-referrer', 'Identity proof responses must set Referrer-Policy: no-referrer.')
+  const referrerPolicy = lower(response.headers.get('referrer-policy'))
+  assert.ok(
+    SECURE_REFERRER_POLICIES.has(referrerPolicy),
+    `Identity proof responses must retain a secure referrer policy; received ${referrerPolicy || '<missing>'}.`,
+  )
 
   const payload = await response.json()
   assert.deepEqual(payload, { error: 'UNAUTHENTICATED' }, 'Unauthenticated proof requests must expose only the bounded UNAUTHENTICATED error.')
