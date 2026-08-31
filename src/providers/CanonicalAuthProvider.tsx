@@ -17,6 +17,9 @@ const supabasePublicKey = (
   || ''
 )
 
+const PASSWORD_RECOVERY_STORAGE_KEY = 'ctg_password_recovery_active'
+const DEFAULT_RECOVERY_URL = 'https://ctg-one-wallet.vercel.app/?ctg-recovery=1'
+
 export const isCanonicalAuthConfigured = Boolean(supabaseUrl && supabasePublicKey)
 
 const canonicalSupabase = isCanonicalAuthConfigured
@@ -30,14 +33,45 @@ const canonicalSupabase = isCanonicalAuthConfigured
     })
   : null
 
+export type AuthenticatorAssuranceLevel = 'aal1' | 'aal2' | null
+
+export interface CanonicalMfaFactor {
+  id: string
+  friendlyName?: string
+  status: string
+  createdAt?: string
+}
+
+export interface TotpEnrollment {
+  factorId: string
+  qrCode: string
+  secret: string
+  uri?: string
+}
+
 export interface CanonicalAuthState {
   isConfigured: boolean
   isAuthenticated: boolean
   isLoading: boolean
   user: User | null
   accessToken: string | null
+  isPasswordRecovery: boolean
+  accountSecurityLoading: boolean
+  accountSecurityError: string | null
+  currentAal: AuthenticatorAssuranceLevel
+  nextAal: AuthenticatorAssuranceLevel
+  mfaFactors: CanonicalMfaFactor[]
   signInWithPassword: (email: string, password: string) => Promise<void>
   reauthenticateWithPassword: (password: string) => Promise<void>
+  requestPasswordReset: (email: string) => Promise<void>
+  completePasswordRecovery: (newPassword: string) => Promise<void>
+  changePassword: (currentPassword: string, newPassword: string) => Promise<void>
+  refreshAccountSecurity: () => Promise<void>
+  enrollTotp: () => Promise<TotpEnrollment>
+  verifyTotpEnrollment: (factorId: string, code: string) => Promise<void>
+  challengeMfa: (factorId: string, code: string) => Promise<void>
+  unenrollTotp: (factorId: string) => Promise<void>
+  signOutOtherSessions: () => Promise<void>
   signOut: () => Promise<void>
   getAccessToken: () => Promise<string | undefined>
 }
@@ -48,15 +82,95 @@ function normalizeEmail(value: string) {
   return value.trim().toLowerCase()
 }
 
+function getRecoveryRedirectUrl() {
+  const configured = import.meta.env.VITE_CTG_WALLET_RECOVERY_URL?.trim()
+  if (configured) return configured
+  if (typeof window !== 'undefined' && window.location?.origin) {
+    return `${window.location.origin}/?ctg-recovery=1`
+  }
+  return DEFAULT_RECOVERY_URL
+}
+
+function initialPasswordRecoveryState() {
+  if (typeof window === 'undefined') return false
+  return window.sessionStorage.getItem(PASSWORD_RECOVERY_STORAGE_KEY) === '1'
+}
+
+function setRecoveryStorage(active: boolean) {
+  if (typeof window === 'undefined') return
+  if (active) window.sessionStorage.setItem(PASSWORD_RECOVERY_STORAGE_KEY, '1')
+  else window.sessionStorage.removeItem(PASSWORD_RECOVERY_STORAGE_KEY)
+}
+
+function normalizeTotpCode(value: string) {
+  return value.replace(/\D/g, '').slice(0, 6)
+}
+
 export function CanonicalAuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [accessToken, setAccessToken] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(isCanonicalAuthConfigured)
+  const [isPasswordRecovery, setIsPasswordRecovery] = useState(initialPasswordRecoveryState)
+  const [accountSecurityLoading, setAccountSecurityLoading] = useState(false)
+  const [accountSecurityError, setAccountSecurityError] = useState<string | null>(null)
+  const [currentAal, setCurrentAal] = useState<AuthenticatorAssuranceLevel>(null)
+  const [nextAal, setNextAal] = useState<AuthenticatorAssuranceLevel>(null)
+  const [mfaFactors, setMfaFactors] = useState<CanonicalMfaFactor[]>([])
+
+  const clearAccountSecurity = useCallback(() => {
+    setCurrentAal(null)
+    setNextAal(null)
+    setMfaFactors([])
+    setAccountSecurityError(null)
+    setAccountSecurityLoading(false)
+  }, [])
 
   const clearSession = useCallback(() => {
     setUser(null)
     setAccessToken(null)
+    clearAccountSecurity()
+  }, [clearAccountSecurity])
+
+  const setRecoveryMode = useCallback((active: boolean) => {
+    setIsPasswordRecovery(active)
+    setRecoveryStorage(active)
   }, [])
+
+  const refreshAccountSecurity = useCallback(async () => {
+    if (!canonicalSupabase) {
+      clearAccountSecurity()
+      return
+    }
+
+    setAccountSecurityLoading(true)
+    setAccountSecurityError(null)
+    try {
+      const [aalResult, factorResult] = await Promise.all([
+        canonicalSupabase.auth.mfa.getAuthenticatorAssuranceLevel(),
+        canonicalSupabase.auth.mfa.listFactors(),
+      ])
+
+      if (aalResult.error) throw aalResult.error
+      if (factorResult.error) throw factorResult.error
+
+      setCurrentAal((aalResult.data.currentLevel ?? null) as AuthenticatorAssuranceLevel)
+      setNextAal((aalResult.data.nextLevel ?? null) as AuthenticatorAssuranceLevel)
+      setMfaFactors((factorResult.data.totp ?? []).map((factor) => ({
+        id: factor.id,
+        friendlyName: factor.friendly_name ?? undefined,
+        status: factor.status,
+        createdAt: factor.created_at ?? undefined,
+      })))
+    } catch {
+      setCurrentAal(null)
+      setNextAal(null)
+      setMfaFactors([])
+      setAccountSecurityError('No fue posible verificar el nivel de seguridad de la cuenta.')
+      throw new Error('CTG One account security state could not be verified')
+    } finally {
+      setAccountSecurityLoading(false)
+    }
+  }, [clearAccountSecurity])
 
   const validateSession = useCallback(async (token?: string | null) => {
     if (!canonicalSupabase) {
@@ -81,8 +195,13 @@ export function CanonicalAuthProvider({ children }: { children: ReactNode }) {
 
     setUser(data.user)
     setAccessToken(candidate)
+    try {
+      await refreshAccountSecurity()
+    } catch {
+      // AccountSecurityBoundary fails closed when this state cannot be verified.
+    }
     setIsLoading(false)
-  }, [clearSession])
+  }, [clearSession, refreshAccountSecurity])
 
   useEffect(() => {
     if (!canonicalSupabase) return
@@ -94,13 +213,18 @@ export function CanonicalAuthProvider({ children }: { children: ReactNode }) {
       void validateSession(data.session?.access_token)
     })
 
-    const { data: { subscription } } = canonicalSupabase.auth.onAuthStateChange((_event, session) => {
+    const { data: { subscription } } = canonicalSupabase.auth.onAuthStateChange((event, session) => {
       if (!mounted) return
+
+      if (event === 'PASSWORD_RECOVERY') setRecoveryMode(true)
+      if (event === 'SIGNED_OUT') setRecoveryMode(false)
+
       if (!session?.access_token) {
         clearSession()
         setIsLoading(false)
         return
       }
+
       void validateSession(session.access_token)
     })
 
@@ -108,13 +232,14 @@ export function CanonicalAuthProvider({ children }: { children: ReactNode }) {
       mounted = false
       subscription.unsubscribe()
     }
-  }, [clearSession, validateSession])
+  }, [clearSession, setRecoveryMode, validateSession])
 
   const signInWithPassword = useCallback(async (email: string, password: string) => {
     if (!canonicalSupabase) throw new Error('CTG One authentication is not configured')
     const normalized = normalizeEmail(email)
     if (!normalized || !password) throw new Error('Email and password are required')
 
+    setRecoveryMode(false)
     setIsLoading(true)
     const { data, error } = await canonicalSupabase.auth.signInWithPassword({
       email: normalized,
@@ -127,7 +252,7 @@ export function CanonicalAuthProvider({ children }: { children: ReactNode }) {
     }
 
     await validateSession(data.session.access_token)
-  }, [validateSession])
+  }, [setRecoveryMode, validateSession])
 
   const reauthenticateWithPassword = useCallback(async (password: string) => {
     if (!canonicalSupabase) throw new Error('CTG One authentication is not configured')
@@ -145,13 +270,118 @@ export function CanonicalAuthProvider({ children }: { children: ReactNode }) {
     await validateSession(data.session.access_token)
   }, [user, validateSession])
 
+  const requestPasswordReset = useCallback(async (email: string) => {
+    if (!canonicalSupabase) throw new Error('CTG One authentication is not configured')
+    const normalized = normalizeEmail(email)
+    if (!normalized) throw new Error('Email is required')
+
+    const { error } = await canonicalSupabase.auth.resetPasswordForEmail(normalized, {
+      redirectTo: getRecoveryRedirectUrl(),
+    })
+    if (error) throw new Error('Password recovery request failed')
+  }, [])
+
+  const completePasswordRecovery = useCallback(async (newPassword: string) => {
+    if (!canonicalSupabase || !isPasswordRecovery) {
+      throw new Error('No verified password recovery session is active')
+    }
+    if (newPassword.length < 12) throw new Error('Password must contain at least 12 characters')
+
+    const { error } = await canonicalSupabase.auth.updateUser({ password: newPassword })
+    if (error) throw error
+
+    setRecoveryMode(false)
+    const { error: signOutError } = await canonicalSupabase.auth.signOut({ scope: 'global' })
+    clearSession()
+    if (signOutError) throw signOutError
+  }, [clearSession, isPasswordRecovery, setRecoveryMode])
+
+  const signOutOtherSessions = useCallback(async () => {
+    if (!canonicalSupabase) throw new Error('CTG One authentication is not configured')
+    const { error } = await canonicalSupabase.auth.signOut({ scope: 'others' })
+    if (error) throw error
+  }, [])
+
+  const changePassword = useCallback(async (currentPassword: string, newPassword: string) => {
+    if (!canonicalSupabase) throw new Error('CTG One authentication is not configured')
+    if (newPassword.length < 12) throw new Error('Password must contain at least 12 characters')
+    if (currentPassword === newPassword) throw new Error('New password must be different')
+
+    await reauthenticateWithPassword(currentPassword)
+    const { error } = await canonicalSupabase.auth.updateUser({ password: newPassword })
+    if (error) throw error
+
+    await signOutOtherSessions()
+    await refreshAccountSecurity()
+  }, [reauthenticateWithPassword, refreshAccountSecurity, signOutOtherSessions])
+
+  const enrollTotp = useCallback(async (): Promise<TotpEnrollment> => {
+    if (!canonicalSupabase) throw new Error('CTG One authentication is not configured')
+    const { data, error } = await canonicalSupabase.auth.mfa.enroll({
+      factorType: 'totp',
+      friendlyName: 'CTG Wallet Authenticator',
+    })
+    if (error || !data?.id || !data.totp?.qr_code || !data.totp.secret) {
+      throw error ?? new Error('TOTP enrollment could not be created')
+    }
+
+    return {
+      factorId: data.id,
+      qrCode: data.totp.qr_code,
+      secret: data.totp.secret,
+      uri: data.totp.uri,
+    }
+  }, [])
+
+  const verifyTotpEnrollment = useCallback(async (factorId: string, code: string) => {
+    if (!canonicalSupabase) throw new Error('CTG One authentication is not configured')
+    const normalizedCode = normalizeTotpCode(code)
+    if (!factorId || normalizedCode.length !== 6) throw new Error('A valid TOTP code is required')
+
+    const { data: challenge, error: challengeError } = await canonicalSupabase.auth.mfa.challenge({ factorId })
+    if (challengeError || !challenge?.id) throw challengeError ?? new Error('MFA challenge failed')
+
+    const { error: verifyError } = await canonicalSupabase.auth.mfa.verify({
+      factorId,
+      challengeId: challenge.id,
+      code: normalizedCode,
+    })
+    if (verifyError) throw verifyError
+    await refreshAccountSecurity()
+  }, [refreshAccountSecurity])
+
+  const challengeMfa = useCallback(async (factorId: string, code: string) => {
+    if (!canonicalSupabase) throw new Error('CTG One authentication is not configured')
+    const normalizedCode = normalizeTotpCode(code)
+    if (!factorId || normalizedCode.length !== 6) throw new Error('A valid TOTP code is required')
+
+    const { data: challenge, error: challengeError } = await canonicalSupabase.auth.mfa.challenge({ factorId })
+    if (challengeError || !challenge?.id) throw challengeError ?? new Error('MFA challenge failed')
+
+    const { error: verifyError } = await canonicalSupabase.auth.mfa.verify({
+      factorId,
+      challengeId: challenge.id,
+      code: normalizedCode,
+    })
+    if (verifyError) throw verifyError
+    await refreshAccountSecurity()
+  }, [refreshAccountSecurity])
+
+  const unenrollTotp = useCallback(async (factorId: string) => {
+    if (!canonicalSupabase) throw new Error('CTG One authentication is not configured')
+    const { error } = await canonicalSupabase.auth.mfa.unenroll({ factorId })
+    if (error) throw error
+    await refreshAccountSecurity()
+  }, [refreshAccountSecurity])
+
   const signOut = useCallback(async () => {
     if (canonicalSupabase) {
-      const { error } = await canonicalSupabase.auth.signOut()
+      const { error } = await canonicalSupabase.auth.signOut({ scope: 'global' })
       if (error) throw error
     }
+    setRecoveryMode(false)
     clearSession()
-  }, [clearSession])
+  }, [clearSession, setRecoveryMode])
 
   const getAccessToken = useCallback(async () => {
     if (!canonicalSupabase) return undefined
@@ -167,18 +397,48 @@ export function CanonicalAuthProvider({ children }: { children: ReactNode }) {
     isLoading,
     user,
     accessToken,
+    isPasswordRecovery,
+    accountSecurityLoading,
+    accountSecurityError,
+    currentAal,
+    nextAal,
+    mfaFactors,
     signInWithPassword,
     reauthenticateWithPassword,
+    requestPasswordReset,
+    completePasswordRecovery,
+    changePassword,
+    refreshAccountSecurity,
+    enrollTotp,
+    verifyTotpEnrollment,
+    challengeMfa,
+    unenrollTotp,
+    signOutOtherSessions,
     signOut,
     getAccessToken,
   }), [
     accessToken,
+    accountSecurityError,
+    accountSecurityLoading,
+    challengeMfa,
+    changePassword,
+    completePasswordRecovery,
+    currentAal,
+    enrollTotp,
     getAccessToken,
     isLoading,
+    isPasswordRecovery,
+    mfaFactors,
+    nextAal,
     reauthenticateWithPassword,
+    refreshAccountSecurity,
+    requestPasswordReset,
     signInWithPassword,
     signOut,
+    signOutOtherSessions,
+    unenrollTotp,
     user,
+    verifyTotpEnrollment,
   ])
 
   return (
