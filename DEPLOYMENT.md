@@ -4,8 +4,8 @@ This repository ships the installable CTG One Wallet client as web/PWA plus Capa
 
 ## Runtime baseline
 
-- Node.js `22.22.0`
-- npm 10
+- Node.js `24.20.0` LTS
+- npm 11 on the reviewed Node 24 CI image
 - Java 21 for Android
 - Xcode/macOS runner for iOS
 - Capacitor 8
@@ -26,7 +26,28 @@ Start from `.env.example`.
 
 All `VITE_*` variables are public bundle values. Never place service-role keys, private provider secrets, signing keys, bank credentials or treasury keys in them. Server-secret integrations belong behind CTG One APIs.
 
+Canonical account authentication requires the CTG One Supabase public configuration (`VITE_CTG_ONE_SUPABASE_URL` plus the publishable/anon key). A staging deployment without those values is invalid even if the static bundle builds successfully.
+
 Before configuring a production CTG token address, verify it independently against the authoritative deployment record.
+
+## Legacy Vercel deployment — do not promote
+
+The historical Vercel project `ctg-one-wallet` contains deployments from the February/March 2026 development line. The inspected production deployment was built from commit `58a4c58e16ffdadd5a380db824e72e137395d1d3` (`feat: Phase 4 - fiat experience (Nequi-style)`). That source predates canonical CTG One/Supabase identity convergence, durable wallet intents, trusted server authorization/reconciliation and Canary Readiness.
+
+That deployed commit also retained the historical local-lock bypass:
+
+```ts
+if (!hasPin()) { unlock(); return true }
+```
+
+and used a fictitious `demo` fallback for biometric credential namespacing. It must therefore be treated only as legacy evidence, never as a financial release candidate or rollback target.
+
+The historical account-auth story has two distinct periods:
+
+1. an early demo adapter accepted login without validating real account credentials;
+2. later Vercel builds used real Privy authentication, but the missing-PIN local unlock bypass remained.
+
+Current releases must pass `scripts/test-auth-regression-boundary.mjs`, which prohibits those demo/bypass patterns and requires canonical Supabase credential/session validation plus fail-closed local PIN behavior.
 
 ## Web/PWA
 
@@ -50,15 +71,28 @@ Required GitHub environment/secrets:
 - `VERCEL_TOKEN`
 - `VERCEL_ORG_ID`
 - `VERCEL_PROJECT_ID`
-- `VITE_PRIVY_APP_ID` when Privy is enabled in that staging environment
+- `VITE_PRIVY_APP_ID`
+- `VITE_CTG_ONE_SUPABASE_URL`
+- `VITE_CTG_ONE_SUPABASE_PUBLISHABLE_KEY`
 
-The staging alias is `ctg-wallet-staging.vercel.app`.
+The staging workflow must keep both money-movement build gates explicitly closed:
+
+```env
+VITE_CANONICAL_WALLET_CANARY_BUILD=false
+VITE_CANONICAL_WALLET_BROADCAST_ENABLED=false
+```
+
+The workflow builds through Vercel's prebuilt path with explicit build-time variables, records the generated Preview Deployment as GitHub environment `staging`, and writes the exact Git SHA plus preview URL to the workflow summary. This prevents the deployed bundle from silently inheriting stale Vercel project build values.
+
+A fixed `ctg-wallet-staging.vercel.app` alias is not currently provisioned on the Vercel project and is therefore not a release invariant. Until a dedicated staging domain is explicitly created and verified, the canonical staging URL is the generated Vercel Preview URL recorded by the successful GitHub Deployment.
+
+A staging artifact is acceptable only when it is built from the current reviewed Git SHA, canonical auth is configured, CI is green, and no real-broadcast canary flags are enabled. Never use `ctg-one-wallet.vercel.app` as proof that the current wallet code has been deployed.
 
 ## Android validation
 
 `Android Build` runs on pull requests and relevant `master` changes. It:
 
-1. installs with Node 22;
+1. installs with Node 24.20;
 2. builds the web bundle;
 3. runs `cap sync android`;
 4. builds an unsigned/debug APK with Java 21;
@@ -115,16 +149,21 @@ For a production candidate:
 4. verify no unresolved PR review threads remain;
 5. merge to `master`;
 6. verify post-merge CI on the exact merge SHA;
-7. deploy web staging and run smoke tests against canonical CTG One APIs;
-8. generate signed Android/iOS artifacts explicitly;
-9. use store internal/test channels before broader rollout;
-10. monitor errors, auth/link failures, RPC degradation and transaction reconciliation before promotion.
+7. deploy web staging with both canary/broadcast flags false;
+8. verify a wrong account password is rejected by canonical Supabase auth;
+9. verify a first authenticated device is forced through PIN creation + confirmation and cannot auto-unlock when no PIN exists;
+10. verify logout/session invalidation prevents wallet access;
+11. verify canonical CTG One wallet identity gate and read model;
+12. only after those checks, consider a separately approved canary artifact;
+13. generate signed Android/iOS artifacts explicitly;
+14. use store internal/test channels before broader rollout;
+15. monitor errors, auth/link failures, RPC degradation and transaction reconciliation before promotion.
 
 ## Rollback principles
 
-Web/PWA can roll back to the previous known-good deployment, but a rollback must preserve API compatibility with the current CTG One backend.
+Web/PWA can roll back only to a previous known-good deployment that passed the current authentication and wallet security gates. The historical Vercel Phase 4 deployment is explicitly excluded from rollback eligibility.
 
-Native app releases cannot be recalled instantly from installed devices. Therefore canonical APIs must remain backward compatible for supported app versions, and irreversible wallet migrations must never depend on a single client release being universally installed.
+A rollback must preserve API compatibility with the current CTG One backend. Native app releases cannot be recalled instantly from installed devices. Therefore canonical APIs must remain backward compatible for supported app versions, and irreversible wallet migrations must never depend on a single client release being universally installed.
 
 If an identity migration detects a different legacy Privy/EVM address, stop the migration for operator review. Never recover by silently creating a new canonical wallet.
 

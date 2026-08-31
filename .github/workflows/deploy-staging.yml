@@ -5,6 +5,7 @@ on:
 
 permissions:
   contents: read
+  deployments: write
 
 jobs:
   deploy:
@@ -25,20 +26,51 @@ jobs:
 
       - name: Run quality gate
         run: npm run check
-
-      - name: Build staging bundle
-        run: npm run build
         env:
-          VITE_NETWORK: polygon
-          VITE_CTG_ONE_BASE_URL: https://ctgone.com
-          VITE_PRIVY_APP_ID: ${{ secrets.VITE_PRIVY_APP_ID }}
+          VITE_CANONICAL_WALLET_CANARY_BUILD: 'false'
           VITE_CANONICAL_WALLET_BROADCAST_ENABLED: 'false'
 
-      - name: Deploy to Vercel staging
-        uses: amondnet/vercel-action@v25
+      - name: Require canonical staging identity configuration
+        env:
+          CTG_ONE_SUPABASE_URL: ${{ secrets.VITE_CTG_ONE_SUPABASE_URL }}
+          CTG_ONE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_CTG_ONE_SUPABASE_PUBLISHABLE_KEY }}
+          PRIVY_APP_ID: ${{ secrets.VITE_PRIVY_APP_ID }}
+        run: |
+          test -n "$CTG_ONE_SUPABASE_URL"
+          test -n "$CTG_ONE_SUPABASE_PUBLISHABLE_KEY"
+          test -n "$PRIVY_APP_ID"
+
+      - name: Build and deploy reviewed Vercel staging artifact
+        id: vercel
+        uses: amondnet/vercel-action@v42
         with:
           vercel-token: ${{ secrets.VERCEL_TOKEN }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
           vercel-org-id: ${{ secrets.VERCEL_ORG_ID }}
           vercel-project-id: ${{ secrets.VERCEL_PROJECT_ID }}
           working-directory: ./
-          alias-domains: ctg-wallet-staging.vercel.app
+          vercel-build: true
+          github-deployment: true
+          github-deployment-environment: staging
+          build-env: |
+            VITE_NETWORK=polygon
+            VITE_CTG_ONE_BASE_URL=https://ctgone.com
+            VITE_PRIVY_APP_ID=${{ secrets.VITE_PRIVY_APP_ID }}
+            VITE_CTG_ONE_SUPABASE_URL=${{ secrets.VITE_CTG_ONE_SUPABASE_URL }}
+            VITE_CTG_ONE_SUPABASE_PUBLISHABLE_KEY=${{ secrets.VITE_CTG_ONE_SUPABASE_PUBLISHABLE_KEY }}
+            VITE_CANONICAL_WALLET_CANARY_BUILD=false
+            VITE_CANONICAL_WALLET_BROADCAST_ENABLED=false
+
+      - name: Record immutable staging deployment
+        env:
+          PREVIEW_URL: ${{ steps.vercel.outputs.preview-url }}
+        run: |
+          test -n "$PREVIEW_URL"
+          {
+            echo "## CTG Wallet staging deployment"
+            echo
+            echo "- Git SHA: \`${GITHUB_SHA}\`"
+            echo "- Vercel preview: ${PREVIEW_URL}"
+            echo "- Canary build gate: \`false\`"
+            echo "- Broadcast gate: \`false\`"
+          } >> "$GITHUB_STEP_SUMMARY"
