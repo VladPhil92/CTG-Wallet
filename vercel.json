@@ -11,8 +11,8 @@
       "VITE_CTG_ONE_SUPABASE_URL": "https://mdscwjvlihdiflcvghhk.supabase.co",
       "VITE_CTG_ONE_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_nWuNh6mfZX_l5uHPyDpW1Q_FwBvUdAJ",
       "VITE_CTG_WALLET_RECOVERY_URL": "https://ctg-one-wallet.vercel.app/?ctg-recovery=1",
-      "VITE_PRIVY_JWT_AUTH_ENABLED": "false",
-      "VITE_CANONICAL_WALLET_IDENTITY_LINK_ENABLED": "false",
+      "VITE_PRIVY_JWT_AUTH_ENABLED": "true",
+      "VITE_CANONICAL_WALLET_IDENTITY_LINK_ENABLED": "true",
       "VITE_CANONICAL_WALLET_CANARY_BUILD": "false",
       "VITE_CANONICAL_WALLET_BROADCAST_ENABLED": "false"
     }
