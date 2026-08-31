@@ -73,8 +73,10 @@ for (const fragment of [
 const authAdapter = sources.get('src/services/authAdapter.ts') ?? ''
 for (const fragment of [
   'LEGACY_WALLET_SIGNER_DISABLED_USE_CANONICAL_SEND',
-  'getEthersProvider: disabled',
-  'getSigner: disabled',
+  'const getEthersProvider = useCallback',
+  'const getSigner = useCallback',
+  'Promise<BrowserProvider>',
+  'Promise<Signer>',
 ]) {
   assert.ok(authAdapter.includes(fragment), `Legacy auth signer surface must fail closed: ${fragment}`)
 }
@@ -86,6 +88,7 @@ const blockchainService = sources.get('src/services/blockchainService.ts') ?? ''
 for (const fragment of [
   'LEGACY_BROWSER_PROVIDER_DISABLED_USE_CANONICAL_SEND',
   'LEGACY_SEND_DISABLED_USE_CANONICAL_INTENT',
+  'Promise<BrowserProvider>',
 ]) {
   assert.ok(blockchainService.includes(fragment), `Legacy blockchain signing surface must fail closed: ${fragment}`)
 }
