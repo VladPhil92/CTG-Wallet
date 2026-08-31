@@ -112,7 +112,7 @@ for (const fragment of [
   'same Git commit',
   'canonical `https://ctgone.com` origin',
   'successful candidate workflow run',
-  'expired candidate artifacts are rejected',
+  'Expired candidate artifacts are rejected',
   'candidate manifest V2',
   '`ctg-one-health.json`',
   'Render deployment commit',
