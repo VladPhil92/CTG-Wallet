@@ -3,11 +3,12 @@ import { spawnSync } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 
-const [vercelText, packageText, lockText, productionWorkflowText] = await Promise.all([
+const [vercelText, packageText, lockText, productionWorkflowText, identityBoundaryText] = await Promise.all([
   readFile(new URL('../vercel.json', import.meta.url), 'utf8'),
   readFile(new URL('../package.json', import.meta.url), 'utf8'),
   readFile(new URL('../package-lock.json', import.meta.url), 'utf8'),
   readFile(new URL('../.github/workflows/deploy-production.yml', import.meta.url), 'utf8'),
+  readFile(new URL('./verify-production-identity-boundary.mjs', import.meta.url), 'utf8'),
 ])
 const vercel = JSON.parse(vercelText)
 const packageJson = JSON.parse(packageText)
@@ -88,6 +89,33 @@ assert.ok(
   (productionWorkflowText.match(/verify-production-runtime-manifest\.mjs/g) ?? []).length >= 2,
   'Production governance must certify both the existing Git deployment and the final canonical alias.',
 )
+assert.ok(
+  productionWorkflowText.includes('node scripts/verify-production-identity-boundary.mjs'),
+  'Production governance must certify the CTG One identity boundary after the Wallet SHA is live.',
+)
+assert.ok(
+  productionWorkflowText.includes('CTG_ONE_IDENTITY_PROOF_URL: https://ctgone.com/api/wallet/identity/proof'),
+  'Identity-boundary certification must stay pinned to the canonical CTG One production endpoint.',
+)
+assert.ok(
+  productionWorkflowText.includes('WALLET_ORIGIN: https://ctg-one-wallet.vercel.app'),
+  'Identity-boundary certification must test the canonical production Wallet origin.',
+)
+for (const invariant of [
+  "assert.equal(response.status, 401",
+  "{ error: 'UNAUTHENTICATED' }",
+  "assert.equal(response.status, 204",
+  "assert.equal(response.status, 403",
+  "'access-control-allow-origin'",
+  "'cache-control'",
+  "'x-content-type-options'",
+  "'referrer-policy'",
+]) {
+  assert.ok(identityBoundaryText.includes(invariant), `Production identity boundary verifier is missing invariant: ${invariant}`)
+}
+for (const forbiddenCredential of ['SUPABASE_SERVICE_ROLE_KEY', 'PRIVY_APP_SECRET', 'VERCEL_TOKEN']) {
+  assert.ok(!identityBoundaryText.includes(forbiddenCredential), `Production identity boundary verifier must remain credential-free: ${forbiddenCredential}`)
+}
 
 assert.equal(
   packageJson.engines?.node,
