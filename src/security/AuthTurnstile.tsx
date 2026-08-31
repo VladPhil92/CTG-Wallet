@@ -1,3 +1,4 @@
+/* eslint-disable react-refresh/only-export-components -- Turnstile public configuration and widget intentionally share one security boundary */
 import { useEffect, useRef } from 'react'
 import { T } from '@/components/ui/tokens'
 
