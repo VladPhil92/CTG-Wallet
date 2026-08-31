@@ -64,4 +64,5 @@ jobs:
       - name: Build with money movement closed
         run: npm run build
         env:
+          VITE_CANONICAL_WALLET_CANARY_BUILD: 'false'
           VITE_CANONICAL_WALLET_BROADCAST_ENABLED: 'false'
