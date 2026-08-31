@@ -56,23 +56,18 @@ requireValue('VITE_PRIVY_APP_ID')
 const requiredTrueGates = [
   'VITE_PRIVY_JWT_AUTH_ENABLED',
   'VITE_CANONICAL_WALLET_IDENTITY_LINK_ENABLED',
+  'VITE_CANONICAL_WALLET_CANARY_BUILD',
 ]
 for (const gate of requiredTrueGates) {
   const current = requireValue(gate)
   if (current && current !== 'true') {
-    failures.push(`${gate} must be explicitly true for the controlled canonical identity activation profile.`)
+    failures.push(`${gate} must be explicitly true for the non-broadcast production canary-readiness profile.`)
   }
 }
 
-const requiredFalseGates = [
-  'VITE_CANONICAL_WALLET_CANARY_BUILD',
-  'VITE_CANONICAL_WALLET_BROADCAST_ENABLED',
-]
-for (const gate of requiredFalseGates) {
-  const current = requireValue(gate)
-  if (current && current !== 'false') {
-    failures.push(`${gate} must remain explicitly false while controlled identity activation is being certified.`)
-  }
+const broadcast = requireValue('VITE_CANONICAL_WALLET_BROADCAST_ENABLED')
+if (broadcast && broadcast !== 'false') {
+  failures.push('VITE_CANONICAL_WALLET_BROADCAST_ENABLED must remain explicitly false until a separately reviewed real-money canary is approved.')
 }
 
 if (failures.length > 0) {
@@ -81,4 +76,4 @@ if (failures.length > 0) {
   process.exit(1)
 }
 
-console.log(`CTG Wallet controlled identity activation preflight: PASS (${process.env.VERCEL_ENV ?? 'unknown'})`)
+console.log(`CTG Wallet non-broadcast canary readiness preflight: PASS (${process.env.VERCEL_ENV ?? 'unknown'})`)

@@ -158,18 +158,18 @@ assert.ok(
   'Vercel must never expose a Supabase secret key to the Vite client.',
 )
 
-assert.equal(buildEnv.VITE_PRIVY_JWT_AUTH_ENABLED, 'true', 'Controlled production must enable canonical CTG One to Privy JWT auth.')
-assert.equal(buildEnv.VITE_CANONICAL_WALLET_IDENTITY_LINK_ENABLED, 'true', 'Controlled production must enable explicit trusted canonical identity linking.')
-assert.equal(buildEnv.VITE_CANONICAL_WALLET_CANARY_BUILD, 'false', 'Controlled identity activation must not enable a financial canary build.')
-assert.equal(buildEnv.VITE_CANONICAL_WALLET_BROADCAST_ENABLED, 'false', 'Controlled identity activation must keep transaction broadcast disabled.')
+assert.equal(buildEnv.VITE_PRIVY_JWT_AUTH_ENABLED, 'true', 'Production readiness must preserve canonical CTG One to Privy JWT auth.')
+assert.equal(buildEnv.VITE_CANONICAL_WALLET_IDENTITY_LINK_ENABLED, 'true', 'Production readiness must preserve explicit trusted canonical identity linking.')
+assert.equal(buildEnv.VITE_CANONICAL_WALLET_CANARY_BUILD, 'true', 'Production readiness must enable only the non-broadcast canary preparation surface.')
+assert.equal(buildEnv.VITE_CANONICAL_WALLET_BROADCAST_ENABLED, 'false', 'Production readiness must keep transaction broadcast disabled.')
 
 for (const invariant of [
   'privyJwtAuth: true',
   'canonicalIdentityLink: true',
-  'canaryBuild: false',
+  'canaryBuild: true',
   'broadcast: false',
 ]) {
-  assert.ok(runtimeVerifierText.includes(invariant), `Production runtime verifier must certify controlled activation invariant: ${invariant}`)
+  assert.ok(runtimeVerifierText.includes(invariant), `Production runtime verifier must certify non-broadcast readiness invariant: ${invariant}`)
 }
 
-console.log('CTG Wallet Vercel controlled identity deployment contract: PASS')
+console.log('CTG Wallet Vercel non-broadcast canary readiness deployment contract: PASS')
