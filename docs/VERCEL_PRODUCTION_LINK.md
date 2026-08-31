@@ -14,7 +14,7 @@
 
 ## Deployment target
 
-The repaired production deployment must resolve to the current `master` merge `f0fa797530a783a8618be4a1038ddb06a520ca6d` or to a later descendant containing it.
+The repaired production deployment must resolve to the current capability-driven baseline `f0fa797530a783a8618be4a1038ddb06a520ca6d` or to a later descendant containing it.
 
 That baseline includes:
 
@@ -27,7 +27,18 @@ That baseline includes:
 
 ## Certification rule
 
-A Git connection alone does not prove production is current. Production is certified only when Vercel deployment metadata identifies `master` and a commit equal to or descended from the target baseline, the deployment reaches `READY`, and the canonical production domain resolves to that deployment.
+A Git connection alone does not prove production is current. Production is certified only when all of the following are true:
+
+1. Vercel deployment metadata identifies `master` and a commit equal to or descended from the target baseline;
+2. the deployment reaches `READY` and the canonical production domain resolves to that deployment;
+3. the build-time CTG One origin is exactly `https://ctgone.com`;
+4. the Vite artifact is pinned to the canonical CTG One Supabase project URL and an enabled Supabase publishable client key;
+5. no Supabase secret/service-role key is accepted by the public client contract;
+6. `VITE_PRIVY_APP_ID` is present for the client custody/signing layer;
+7. the normal artifact explicitly pins `VITE_PRIVY_JWT_AUTH_ENABLED=false`, `VITE_CANONICAL_WALLET_IDENTITY_LINK_ENABLED=false`, `VITE_CANONICAL_WALLET_CANARY_BUILD=false` and `VITE_CANONICAL_WALLET_BROADCAST_ENABLED=false`;
+8. the Vercel environment preflight passes before the Vite build begins.
+
+The repository pins the non-secret canonical origin, canonical public Supabase client configuration and closed rollout gates in `vercel.json`. The Supabase publishable key is intentionally browser-safe and is never an authorization substitute: database/API access remains governed by Supabase Auth, RLS and CTG One server-side authorization. Secrets such as service-role keys must never enter `VITE_*` variables or the client bundle.
 
 ## Safety boundary
 

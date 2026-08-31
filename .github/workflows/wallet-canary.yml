@@ -4,17 +4,12 @@ on:
   workflow_dispatch:
     inputs:
       candidate_run_id:
-        description: 'Successful Build Polygon Canary Candidate workflow run ID for this exact master commit and CTG One origin'
+        description: 'Successful Build Polygon Canary Candidate workflow run ID for this exact master commit and canonical CTG One origin'
         required: true
         type: string
       confirmation:
         description: 'Type I_UNDERSTAND_REAL_POLYGON_BROADCAST to build a real-broadcast canary artifact'
         required: true
-        type: string
-      ctg_one_base_url:
-        description: 'Canonical CTG One HTTPS origin; must exactly match the reviewed candidate manifest'
-        required: true
-        default: 'https://ctgone.com'
         type: string
 
 permissions:
@@ -24,6 +19,16 @@ permissions:
 concurrency:
   group: wallet-polygon-canary-${{ github.ref }}
   cancel-in-progress: false
+
+env:
+  CANONICAL_CTG_ONE_BASE_URL: https://ctgone.com
+  REQUIRED_SERVER_MIGRATION: '0091'
+  REQUIRED_SERVER_MIGRATION_COUNT: '91'
+  REVIEWED_CTG_ONE_REPOSITORY: VladPhil92/ctg_one_website
+  REVIEWED_CTG_ONE_REF: main
+  REVIEWED_CTG_ONE_COMMIT: 6acfa0762a53d27d05e476c3d2836ea8afec89c6
+  REVIEWED_CTG_ONE_MIGRATION_FILE: supabase/migrations/20260831050000_0091_wallet_canary_execution_guardrails_v1.sql
+  REVIEWED_CTG_ONE_MIGRATION_BLOB_SHA: 53fe0e0709ade188bf8d1f124d8a784f2f4da178
 
 jobs:
   build-canary:
@@ -36,22 +41,17 @@ jobs:
       - name: Require reviewed master source and real-money acknowledgement
         env:
           CONFIRMATION: ${{ inputs.confirmation }}
-          CTG_ONE_BASE_URL: ${{ inputs.ctg_one_base_url }}
         run: |
           set -euo pipefail
           test "$GITHUB_REF" = 'refs/heads/master'
           test "$CONFIRMATION" = "I_UNDERSTAND_REAL_POLYGON_BROADCAST"
-          case "$CTG_ONE_BASE_URL" in
-            https://*) ;;
-            *) echo "Canary CTG One origin must use HTTPS" >&2; exit 1 ;;
-          esac
+          test "$CANONICAL_CTG_ONE_BASE_URL" = 'https://ctgone.com'
 
       - name: Validate candidate run provenance and artifact
         env:
           GH_TOKEN: ${{ github.token }}
           CANDIDATE_RUN_ID: ${{ inputs.candidate_run_id }}
           EXPECTED_COMMIT: ${{ github.sha }}
-          EXPECTED_CTG_ONE_BASE_URL: ${{ inputs.ctg_one_base_url }}
         run: |
           set -euo pipefail
           case "$CANDIDATE_RUN_ID" in
@@ -79,16 +79,43 @@ jobs:
           gh run download "$CANDIDATE_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$expected_name" --dir candidate-artifact
           test -f candidate-artifact/canary-candidate-manifest.json
           test -f candidate-artifact/canary-candidate-files.sha256
+          test -f candidate-artifact/ctg-one-health.json
 
-          jq -e --arg sha "$EXPECTED_COMMIT" --arg origin "$EXPECTED_CTG_ONE_BASE_URL" '
-            .kind == "ctg-wallet-polygon-canary-candidate-v1" and
+          jq -e \
+            --arg sha "$EXPECTED_COMMIT" \
+            --arg origin "$CANONICAL_CTG_ONE_BASE_URL" \
+            --arg server_repo "$REVIEWED_CTG_ONE_REPOSITORY" \
+            --arg server_ref "$REVIEWED_CTG_ONE_REF" \
+            --arg server_commit "$REVIEWED_CTG_ONE_COMMIT" \
+            --arg migration "$REQUIRED_SERVER_MIGRATION" \
+            --arg migration_file "$REVIEWED_CTG_ONE_MIGRATION_FILE" \
+            --arg migration_blob "$REVIEWED_CTG_ONE_MIGRATION_BLOB_SHA" '
+            .kind == "ctg-wallet-polygon-canary-candidate-v2" and
             .repository == env.GITHUB_REPOSITORY and
             .commit == $sha and
             .sourceRef == "refs/heads/master" and
             .ctgOneBaseUrl == $origin and
             .chainId == 137 and
-            .requiredServerMigration == "0091" and
+            .requiredServerMigration == $migration and
+            .requiredServerMigrationCount == 91 and
+            .reviewedServerBaseline.repository == $server_repo and
+            .reviewedServerBaseline.ref == $server_ref and
+            .reviewedServerBaseline.commit == $server_commit and
+            .reviewedServerBaseline.migration.id == $migration and
+            .reviewedServerBaseline.migration.file == $migration_file and
+            .reviewedServerBaseline.migration.blobSha == $migration_blob and
+            .liveServerEvidence.file == "ctg-one-health.json" and
+            .liveServerEvidence.status == "ok" and
+            .liveServerEvidence.service == "ctg-one-web" and
+            .liveServerEvidence.deploymentProvider == "render" and
+            (.liveServerEvidence.deploymentCommit | test("^[0-9a-fA-F]{40}$")) and
+            .liveServerEvidence.deploymentBranch == "main" and
+            .liveServerEvidence.expectedDatabaseMigration == $migration and
+            .liveServerEvidence.databaseSchemaCompatible == true and
+            .liveServerEvidence.schemaCompatible == true and
+            .liveServerEvidence.schemaExpectedMigrationCount == 91 and
             .serverCanaryGuardrailsRequired == true and
+            .authenticatedExecutionPreflightStillRequired == true and
             .canaryBuildGate == true and
             .broadcastBuildGate == false and
             .realMoneyCapable == false and
@@ -96,6 +123,24 @@ jobs:
             .automaticDeployment == false and
             .artifactIntegrityFile == "canary-candidate-files.sha256"
           ' candidate-artifact/canary-candidate-manifest.json >/dev/null
+
+          jq -e \
+            --arg migration "$REQUIRED_SERVER_MIGRATION" '
+            .status == "ok" and
+            .service == "ctg-one-web" and
+            .checks.databaseSchemaCompatible == true and
+            .schema.compatible == true and
+            .schema.expectedMigrationCount == 91 and
+            .deployment.provider == "render" and
+            (.deployment.commit | test("^[0-9a-fA-F]{40}$")) and
+            .deployment.branch == "main" and
+            (.deployment.repository | test("ctg_one_website$"; "i")) and
+            .deployment.expectedDatabaseMigration == $migration
+          ' candidate-artifact/ctg-one-health.json >/dev/null
+
+          manifest_deploy_sha="$(jq -r '.liveServerEvidence.deploymentCommit' candidate-artifact/canary-candidate-manifest.json)"
+          health_deploy_sha="$(jq -r '.deployment.commit' candidate-artifact/ctg-one-health.json)"
+          test "$manifest_deploy_sha" = "$health_deploy_sha"
 
           (
             cd candidate-artifact
@@ -123,7 +168,7 @@ jobs:
         run: npm run build
         env:
           VITE_NETWORK: polygon
-          VITE_CTG_ONE_BASE_URL: ${{ inputs.ctg_one_base_url }}
+          VITE_CTG_ONE_BASE_URL: ${{ env.CANONICAL_CTG_ONE_BASE_URL }}
           VITE_PRIVY_APP_ID: ${{ secrets.VITE_PRIVY_APP_ID }}
           VITE_CTG_WALLET_BUILD_COMMIT: ${{ github.sha }}
           VITE_CANONICAL_WALLET_CANARY_BUILD: 'true'
@@ -139,7 +184,6 @@ jobs:
 
       - name: Write canary build manifest
         env:
-          CTG_ONE_BASE_URL: ${{ inputs.ctg_one_base_url }}
           CANDIDATE_RUN_ID: ${{ inputs.candidate_run_id }}
         run: |
           node <<'NODE'
@@ -151,7 +195,7 @@ jobs:
             sourceRef: process.env.GITHUB_REF,
             workflowRunId: process.env.GITHUB_RUN_ID,
             candidateWorkflowRunId: process.env.CANDIDATE_RUN_ID,
-            ctgOneBaseUrl: process.env.CTG_ONE_BASE_URL,
+            ctgOneBaseUrl: process.env.CANONICAL_CTG_ONE_BASE_URL,
             chainId: 137,
             protocols: {
               preflight: 'ctg-wallet-canary-preflight-v1',
@@ -161,13 +205,16 @@ jobs:
               reconciliation: 'ctg-wallet-chain-reconciliation-v1',
               evidence: 'ctg-wallet-canary-evidence-v1',
             },
-            requiredServerMigration: '0091',
+            requiredServerMigration: process.env.REQUIRED_SERVER_MIGRATION,
+            requiredServerMigrationCount: Number(process.env.REQUIRED_SERVER_MIGRATION_COUNT),
             serverCanaryGuardrailsRequired: true,
             candidateArtifactRequired: true,
             candidateCommitMatchRequired: true,
             candidateOriginMatchRequired: true,
+            candidateRuntimeEvidenceRequired: true,
             candidateIntegrityVerificationRequired: true,
             candidateWorkflowPathRequired: true,
+            authenticatedExecutionPreflightRequired: true,
             masterSourceRequired: true,
             broadcastBuildGate: true,
             durableClientBindingRequired: true,
@@ -179,7 +226,7 @@ jobs:
           }
           fs.writeFileSync('dist/canary-manifest.json', `${JSON.stringify(manifest, null, 2)}\n`)
           NODE
-          node -e "const m=JSON.parse(require('fs').readFileSync('dist/canary-manifest.json','utf8')); if(m.requiredServerMigration!=='0091'||m.serverCanaryGuardrailsRequired!==true||m.candidateArtifactRequired!==true||m.candidateCommitMatchRequired!==true||m.candidateOriginMatchRequired!==true||m.candidateIntegrityVerificationRequired!==true||m.candidateWorkflowPathRequired!==true||m.masterSourceRequired!==true||m.broadcastBuildGate!==true) process.exit(1)"
+          node -e "const m=JSON.parse(require('fs').readFileSync('dist/canary-manifest.json','utf8')); if(m.ctgOneBaseUrl!=='https://ctgone.com'||m.requiredServerMigration!=='0091'||m.requiredServerMigrationCount!==91||m.serverCanaryGuardrailsRequired!==true||m.candidateArtifactRequired!==true||m.candidateCommitMatchRequired!==true||m.candidateOriginMatchRequired!==true||m.candidateRuntimeEvidenceRequired!==true||m.candidateIntegrityVerificationRequired!==true||m.candidateWorkflowPathRequired!==true||m.authenticatedExecutionPreflightRequired!==true||m.masterSourceRequired!==true||m.broadcastBuildGate!==true) process.exit(1)"
 
       - name: Write immutable artifact digest inventory
         run: |
