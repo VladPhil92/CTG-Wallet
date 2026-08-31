@@ -10,7 +10,7 @@ This phase does not activate CTG One, does not change the server execution kill-
 
 ## Stage 1 — non-broadcast candidate
 
-Run `.github/workflows/wallet-canary-candidate.yml` for the exact CTG Wallet commit intended for review.
+Run `.github/workflows/wallet-canary-candidate.yml` from the reviewed `master` source for the exact CTG Wallet commit intended for review. The candidate workflow fails closed when invoked from any other branch or tag.
 
 The candidate:
 
@@ -32,21 +32,23 @@ The existing `.github/workflows/wallet-canary.yml` remains manual and still requ
 
 `I_UNDERSTAND_REAL_POLYGON_BROADCAST`
 
-It now also requires `candidate_run_id`.
+It now also requires `candidate_run_id` and refuses promotion from any source other than `master`.
 
 Before checkout or build, GitHub validates that this ID identifies:
 
 1. a `Build Polygon Canary Candidate` workflow run;
-2. triggered by `workflow_dispatch`;
-3. completed successfully;
-4. whose `head_sha` equals the exact commit currently being promoted;
-5. with a non-expired artifact named `ctg-wallet-polygon-canary-candidate-<same-commit>`.
+2. the exact candidate workflow path `.github/workflows/wallet-canary-candidate.yml`;
+3. triggered by `workflow_dispatch`;
+4. completed successfully;
+5. whose `head_branch` is `master`;
+6. whose `head_sha` equals the exact commit currently being promoted;
+7. with a non-expired artifact named `ctg-wallet-polygon-canary-candidate-<same-commit>`.
 
-A successful candidate workflow run for a different commit is rejected. Failed or incomplete candidate runs are rejected. Missing or expired candidate artifacts are rejected.
+A successful candidate workflow run for a different commit is rejected. A run from a different branch, tag or workflow path is rejected. Failed or incomplete candidate runs are rejected. Missing or expired candidate artifacts are rejected.
 
 Only after that evidence is accepted does the real workflow perform the ordinary fail-closed quality gate and then compile its isolated artifact with both reviewed canary flags enabled.
 
-The promoted `canary-manifest.json` records the candidate workflow run ID and requires both `candidateArtifactRequired:true` and `candidateCommitMatchRequired:true`.
+The promoted `canary-manifest.json` records the candidate workflow run ID and requires `candidateArtifactRequired:true`, `candidateCommitMatchRequired:true`, `candidateWorkflowPathRequired:true` and `masterSourceRequired:true`.
 
 ## Server boundary
 
@@ -75,23 +77,24 @@ Operational uncertainty must never be cleared by rebroadcasting.
 ## Promotion sequence
 
 1. Keep normal builds and CTG One execution fail-closed.
-2. Select one reviewed CTG Wallet commit.
-3. Run the non-broadcast candidate workflow for that commit.
+2. Select one reviewed CTG Wallet commit already present on `master`.
+3. Run the non-broadcast candidate workflow from `master` for that commit.
 4. Verify the candidate workflow succeeds and preserve its workflow run ID.
 5. Review the candidate manifest and SHA-256 inventory.
 6. If the candidate is rejected, change code and begin again from a new candidate run.
-7. If the candidate is accepted, invoke the real-broadcast workflow on the same commit and provide the successful candidate run ID plus the explicit real-money acknowledgement.
-8. The workflow verifies candidate run identity, success, commit equality and artifact freshness before building.
+7. If the candidate is accepted, invoke the real-broadcast workflow on the same `master` commit and provide the successful candidate run ID plus the explicit real-money acknowledgement.
+8. The workflow verifies master source, exact candidate workflow path, run identity, success, commit equality and artifact freshness before building.
 9. The real artifact remains upload-only and must not be automatically deployed.
 10. Keep `WALLET_CRYPTO_SEND_EXECUTION_MODE=disabled` until the separate server activation procedure and authenticated preflight are deliberately executed.
 
 ## Safety invariants
 
-- Candidate and promoted artifacts must come from the same Git commit.
+- Candidate and promoted artifacts must come from the same Git commit on `master`.
+- The candidate must originate from the exact candidate workflow path.
 - The candidate cannot broadcast.
 - The candidate does not require or accept the real-money acknowledgement.
 - The real artifact still requires the explicit real-money acknowledgement.
-- The real artifact cannot be built from a failed, incomplete, different-commit or expired candidate run.
+- The real artifact cannot be built from a failed, incomplete, different-commit, non-master, wrong-workflow or expired candidate run.
 - Neither workflow changes Supabase, CTG One runtime configuration or Polygon state.
 - Neither workflow deploys its artifact automatically.
 - A real Polygon transaction remains a separate operator action after server activation and authenticated preflight.
