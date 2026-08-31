@@ -33,7 +33,7 @@ for (const forbidden of [
   "if (!hasPin()) { unlock(); return true }",
   "?? 'demo'",
   "|| 'demo'",
-  "demo-user-001",
+  'demo-user-001',
   '_demoAuthenticated',
   'DemoPrivyProvider',
 ]) {
@@ -72,6 +72,10 @@ for (const fragment of [
   "name: 'PBKDF2'",
   'iterations: PBKDF2_ITERATIONS',
   'await setPin(pin)',
+  'export function getPinSecurityState()',
+  'attemptsRemaining:',
+  'stopAutoLock()',
+  'window.removeEventListener',
 ]) {
   assert.ok(securityService.includes(fragment), `Local PIN verification/hardening invariant missing: ${fragment}`)
 }
@@ -87,9 +91,14 @@ for (const forbidden of [
 for (const fragment of [
   'onForgotPin?: () => void',
   '¿Olvidaste tu PIN?',
-  'const MAX_ATTEMPTS = 5',
+  'getPinSecurityState',
+  'setSecurityState(getPinSecurityState())',
+  'securityState.attemptsRemaining',
 ]) {
   assert.ok(pinScreen.includes(fragment), `PIN lock/recovery UI invariant missing: ${fragment}`)
+}
+for (const forbidden of ['Demo PIN', 'demo PIN', 'DemoPrivyProvider']) {
+  assert.ok(!pinScreen.includes(forbidden), `PIN UI must not disclose or advertise demo credentials: ${forbidden}`)
 }
 
 for (const fragment of [
