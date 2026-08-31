@@ -1,0 +1,99 @@
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+
+const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8')
+const [candidate, envExample, config, doc] = await Promise.all([
+  read('.github/workflows/wallet-canary-candidate.yml'),
+  read('.env.example'),
+  read('src/config/ctgOne.ts'),
+  read('docs/WALLET_CANARY_CANDIDATE_VALIDATION.md'),
+])
+
+for (const fragment of [
+  'name: Build Polygon Canary Candidate',
+  'workflow_dispatch:',
+  'CANONICAL_CTG_ONE_BASE_URL: https://ctgone.com',
+  "REQUIRED_SERVER_MIGRATION: '0091'",
+  "REQUIRED_SERVER_MIGRATION_COUNT: '91'",
+  'REVIEWED_CTG_ONE_REPOSITORY: VladPhil92/ctg_one_website',
+  'REVIEWED_CTG_ONE_REF: main',
+  'REVIEWED_CTG_ONE_COMMIT: 6acfa0762a53d27d05e476c3d2836ea8afec89c6',
+  'REVIEWED_CTG_ONE_MIGRATION_FILE: supabase/migrations/20260831050000_0091_wallet_canary_execution_guardrails_v1.sql',
+  'REVIEWED_CTG_ONE_MIGRATION_BLOB_SHA: 53fe0e0709ade188bf8d1f124d8a784f2f4da178',
+  "test \"$GITHUB_REF\" = 'refs/heads/master'",
+  "test \"$CANONICAL_CTG_ONE_BASE_URL\" = 'https://ctgone.com'",
+  'Capture canonical CTG One public health evidence',
+  '"$CANONICAL_CTG_ONE_BASE_URL/api/health"',
+  "health.service !== 'ctg-one-web'",
+  "health.status !== 'ok'",
+  'health.checks?.databaseSchemaCompatible !== true',
+  'health.schema?.compatible !== true',
+  'health.schema?.expectedMigrationCount !== Number(process.env.REQUIRED_SERVER_MIGRATION_COUNT)',
+  'health.deployment?.expectedDatabaseMigration !== process.env.REQUIRED_SERVER_MIGRATION',
+  "health.deployment?.provider !== 'render'",
+  '/^[0-9a-f]{40}$/i.test(health.deployment?.commit ?? \'\')',
+  'health.deployment?.branch !== process.env.REVIEWED_CTG_ONE_REF',
+  '/ctg_one_website$/i.test(health.deployment.repository)',
+  "VITE_CANONICAL_WALLET_CANARY_BUILD: 'true'",
+  "VITE_CANONICAL_WALLET_BROADCAST_ENABLED: 'false'",
+  "kind: 'ctg-wallet-polygon-canary-candidate-v2'",
+  'reviewedServerBaseline:',
+  "file: 'ctg-one-health.json'",
+  'authenticatedExecutionPreflightStillRequired: true',
+  'broadcastBuildGate: false',
+  'realMoneyCapable: false',
+  'promotionRequired: true',
+  'automaticDeployment: false',
+  'canary-candidate-files.sha256',
+  "grep --fixed-strings './ctg-one-health.json' dist/canary-candidate-files.sha256",
+  "grep --fixed-strings './canary-candidate-manifest.json' dist/canary-candidate-files.sha256",
+  'Upload non-broadcast candidate only',
+]) {
+  assert.ok(candidate.includes(fragment), `Canary candidate workflow missing validation invariant: ${fragment}`)
+}
+
+for (const forbidden of [
+  'ctg_one_base_url:',
+  'inputs:',
+  "VITE_CANONICAL_WALLET_BROADCAST_ENABLED: 'true'",
+  'I_UNDERSTAND_REAL_POLYGON_BROADCAST',
+  'Authorization:',
+  'CTG_ONE_ACCESS_TOKEN',
+  'WALLET_CRYPTO_SEND_CANARY_ASSET_SYMBOL',
+  'WALLET_CRYPTO_SEND_CANARY_MAX_AMOUNT_BASE_UNITS',
+  'WALLET_CRYPTO_SEND_CANARY_DESTINATION_ADDRESS',
+  'vercel-action',
+  'firebase deploy',
+  'supabase db push',
+  'eth_sendTransaction',
+  'eth_sendRawTransaction',
+]) {
+  assert.ok(!candidate.includes(forbidden), `Candidate workflow crossed fail-closed validation boundary: ${forbidden}`)
+}
+
+assert.ok(envExample.includes('VITE_CTG_ONE_BASE_URL=https://ctgone.com'), 'Example environment must preserve the canonical CTG One origin.')
+assert.ok(config.includes("DEFAULT_CTG_ONE_BASE_URL = 'https://ctgone.com'"), 'Runtime config must preserve the canonical CTG One origin.')
+
+for (const fragment of [
+  'non-broadcast',
+  '`https://ctgone.com`',
+  '`/api/health`',
+  '`databaseSchemaCompatible=true`',
+  'migration `0091`',
+  '91 migrations',
+  'Render deployment commit',
+  'reviewed CTG One source baseline',
+  '`53fe0e0709ade188bf8d1f124d8a784f2f4da178`',
+  'no user token',
+  'authenticated execution preflight',
+  '`/api/wallet/canary/preflight`',
+  'does not authorize execution',
+  'does not deploy',
+  'does not sign or broadcast',
+  'SHA-256',
+  'fail closed',
+]) {
+  assert.ok(doc.includes(fragment), `Canary candidate validation documentation missing invariant: ${fragment}`)
+}
+
+console.log('CTG Wallet non-broadcast Canary Candidate Operational Validation V1 invariants: PASS')
