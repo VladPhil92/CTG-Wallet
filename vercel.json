@@ -39,7 +39,7 @@
       ]
     },
     {
-      "source": "/sw-security-refresh.js",
+      "source": "/security-sw-refresh.js",
       "headers": [
         { "key": "Cache-Control", "value": "no-store, no-cache, must-revalidate, max-age=0" }
       ]
