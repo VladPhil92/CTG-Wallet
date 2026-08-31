@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
 
 const [vercelText, packageText, lockText] = await Promise.all([
@@ -14,9 +15,23 @@ assert.equal(vercel.framework, 'vite', 'Vercel must keep the Wallet on the Vite 
 assert.equal(vercel.outputDirectory, 'dist', 'Vercel must publish the Vite dist directory.')
 assert.equal(vercel.installCommand, 'npm ci --no-audit --no-fund', 'Vercel must install the exact reviewed npm lockfile without dependency re-resolution.')
 assert.equal(vercel.buildCommand, 'npm run build:vercel', 'Vercel must run the reviewed fail-closed environment preflight before building.')
+assert.equal(vercel.ignoreCommand, 'node scripts/vercel-ignore-build.mjs', 'Vercel must apply the repository-owned build quota guard before automatic Git builds.')
 assert.ok(!String(vercel.installCommand).includes('npm install'), 'Vercel must not re-resolve dependencies during deployment.')
 assert.ok(!String(vercel.installCommand).includes('pnpm'), 'Vercel must not regress to the legacy pnpm install path.')
 assert.ok(!String(vercel.buildCommand).includes('pnpm'), 'Vercel must not regress to the legacy pnpm build path.')
+
+const ignoreBuildScript = new URL('./vercel-ignore-build.mjs', import.meta.url)
+const runIgnoreBuild = (branch) => {
+  const env = { ...process.env }
+  if (branch === undefined) delete env.VERCEL_GIT_COMMIT_REF
+  else env.VERCEL_GIT_COMMIT_REF = branch
+  return spawnSync(process.execPath, [ignoreBuildScript], { env, encoding: 'utf8' })
+}
+
+assert.equal(runIgnoreBuild('master').status, 1, 'The production branch must always continue to a Vercel build.')
+assert.equal(runIgnoreBuild('feat/example').status, 0, 'Feature branches must skip redundant automatic Vercel preview builds.')
+assert.equal(runIgnoreBuild('dependabot/npm_and_yarn/example').status, 0, 'Dependency branches must skip redundant automatic Vercel preview builds.')
+assert.equal(runIgnoreBuild(undefined).status, 1, 'Manual or non-Git deployments must continue when no branch context is available.')
 
 assert.equal(
   packageJson.engines?.node,
