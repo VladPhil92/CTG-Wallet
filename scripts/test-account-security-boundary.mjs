@@ -91,10 +91,14 @@ for (const fragment of [
   'await challengeMfa(verifiedTotp.id, mfaCode)',
   'await unenrollTotp(verifiedTotp.id)',
   'await signOutOtherSessions()',
-  'mínimo 12 caracteres',
+  'validateAccountPassword(newPassword)',
+  'PASSWORD_MIN_LENGTH',
+  '3 clases',
   'no reemplaza 2FA de cuenta',
 ]) {
   assert.ok(security.includes(fragment), `Security settings missing account protection invariant: ${fragment}`)
 }
 
-console.log('CTG Wallet verified recovery JWT, strong password policy, current-password validation, session revocation and AAL2/TOTP boundary: PASS')
+assert.ok(!security.includes('mínimo 12 caracteres'), 'Security settings must not advertise the retired 12-character policy.')
+
+console.log('CTG Wallet verified recovery JWT, strong password policy, aligned password UX, current-password validation, session revocation and AAL2/TOTP boundary: PASS')
