@@ -18,7 +18,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v6
         with:
-          node-version: '22.22.0'
+          node-version: '24.20.0'
 
       - name: Validate signing configuration
         env:
@@ -46,6 +46,7 @@ jobs:
           VITE_PRIVY_APP_ID: ${{ secrets.VITE_PRIVY_APP_ID }}
           VITE_ETHEREUM_RPC_URL: ${{ secrets.VITE_ETHEREUM_RPC_URL }}
           VITE_BNB_RPC_URL: ${{ secrets.VITE_BNB_RPC_URL }}
+          VITE_CANONICAL_WALLET_BROADCAST_ENABLED: 'false'
 
       - name: Sync Capacitor iOS
         run: npm exec cap sync ios
