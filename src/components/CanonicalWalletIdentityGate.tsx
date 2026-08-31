@@ -4,6 +4,7 @@ import { usePrivy, useWallets } from '@privy-io/react-auth'
 import { Badge, Button, Spinner } from '@/components/ui/primitives'
 import { T, br, fs } from '@/components/ui/tokens'
 import { useCanonicalWalletIdentityLink } from '@/hooks/useCanonicalWalletIdentityLink'
+import { useCanonicalWalletIdentityProof } from '@/hooks/useCanonicalWalletIdentityProof'
 import { useCanonicalWalletOverview } from '@/hooks/useCanonicalWalletOverview'
 import { useCanonicalAuth } from '@/providers/CanonicalAuthProvider'
 import { hasPin } from '@/services/securityService'
@@ -36,12 +37,17 @@ function issueFromError(error: unknown): GateIssue {
     code === 'LEGACY_WALLET_MISMATCH' ||
     code === 'CANONICAL_WALLET_AMBIGUOUS' ||
     code === 'LEGACY_MIGRATION_EVIDENCE_REQUIRED' ||
-    code === 'LEGACY_PROVIDER_IDENTITY_MISMATCH'
+    code === 'LEGACY_PROVIDER_IDENTITY_MISMATCH' ||
+    code === 'WALLET_IDENTITY_PROOF_CANONICAL_USER_MISMATCH' ||
+    code === 'WALLET_IDENTITY_PROOF_WALLET_MISMATCH' ||
+    code === 'WALLET_IDENTITY_PROOF_LINK_MODE_MISMATCH' ||
+    code === 'WALLET_IDENTITY_PROOF_LEGACY_MISMATCH' ||
+    code === 'WALLET_IDENTITY_PROOF_PRIVY_PRINCIPAL_MISMATCH'
   ) {
     return {
       code,
       title: 'Revisión de identidad requerida',
-      detail: 'CTG One detectó una discrepancia en la identidad o en la wallet registrada. La app no intentará reparar, reemplazar ni volver a vincular la wallet automáticamente.',
+      detail: 'CTG One detectó una discrepancia entre la identidad canónica, la sesión Privy o la wallet primaria. La app bloqueará toda la superficie de wallet y no intentará reparar, reemplazar ni volver a vincular la identidad automáticamente.',
       operatorReview: true,
     }
   }
@@ -65,6 +71,18 @@ function issueFromError(error: unknown): GateIssue {
       code,
       title: 'Sesión de identidad incompleta',
       detail: 'Se requieren simultáneamente la sesión canónica CTG One y la sesión Privy derivada de esa identidad antes de vincular o firmar.',
+      operatorReview: false,
+    }
+  }
+
+  if (
+    code === 'WALLET_IDENTITY_PROOF_CONTRACT_VIOLATION' ||
+    code === 'WALLET_IDENTITY_PROOF_PRINCIPAL_DISCLOSURE'
+  ) {
+    return {
+      code,
+      title: 'Contrato de identidad no verificable',
+      detail: 'La respuesta de atestación no cumple el contrato canónico esperado. La wallet permanece cerrada hasta recuperar una prueba válida.',
       operatorReview: false,
     }
   }
@@ -141,18 +159,19 @@ function GateShell({
 /**
  * Canonical identity gate for wallet linking and signing authority.
  *
- * The local four-digit PIN remains the device unlock boundary and is evaluated
- * by WalletApp before canonical wallet migration UI is allowed to preempt the
- * screen. Passing the local PIN never authorizes a canonical link by itself.
- *
- * The only mutation exposed in this rollout is an explicit legacy-preservation
- * request. There is intentionally no `new` wallet action here: new-wallet
- * provisioning needs its own reviewed flow and must never happen as a fallback
- * after missing evidence or a legacy mismatch.
+ * A verified server read model is necessary but no longer sufficient to enter
+ * the wallet. For an already linked identity, the client must also reproduce
+ * the canonical principal-binding digest with the currently authenticated
+ * Privy principal and active embedded EVM address. Any disagreement fails
+ * closed before WalletApp (and therefore every financial screen) is rendered.
  */
 export function CanonicalWalletIdentityGate({ children }: Props) {
   const canonical = useCanonicalAuth()
-  const { ready: privyReady, authenticated: privyAuthenticated } = usePrivy()
+  const {
+    ready: privyReady,
+    authenticated: privyAuthenticated,
+    user: privyUser,
+  } = usePrivy()
   const { wallets } = useWallets()
   const isLocalWalletLocked = useWalletStore((state) => state.isLocked)
   const hasLocalPin = hasPin()
@@ -165,6 +184,15 @@ export function CanonicalWalletIdentityGate({ children }: Props) {
     () => wallets.find(wallet => wallet.walletClientType === 'privy') ?? null,
     [wallets],
   )
+
+  const canonicalWalletForProof = useMemo(() => {
+    if (!overview.data || overview.data.identity?.status !== 'verified') return null
+    try {
+      return resolveVerifiedPrimaryPrivyEvmWallet(overview.data.externalAccounts)
+    } catch {
+      return null
+    }
+  }, [overview.data])
 
   const verificationIssue = useMemo<GateIssue | null>(() => {
     if (!overview.data || overview.data.identity?.status !== 'verified') return null
@@ -186,12 +214,32 @@ export function CanonicalWalletIdentityGate({ children }: Props) {
     }
   }, [embeddedWallet, overview.data])
 
+  const identityProof = useCanonicalWalletIdentityProof({
+    activePrivyUserId: privyUser?.id ?? null,
+    activeWalletAddress: embeddedWallet?.address ?? null,
+    canonicalLinkMode:
+      overview.data?.identity?.status === 'verified'
+        ? overview.data.identity.linkMode
+        : null,
+    canonicalLegacyPreserved: canonicalWalletForProof?.legacyPreserved ?? null,
+    enabled:
+      hasLocalPin &&
+      !isLocalWalletLocked &&
+      overview.data?.identity?.status === 'verified' &&
+      privyReady &&
+      privyAuthenticated &&
+      Boolean(privyUser?.id) &&
+      Boolean(embeddedWallet) &&
+      Boolean(canonicalWalletForProof) &&
+      !verificationIssue,
+  })
+
   if (canonical.isLoading || !canonical.isAuthenticated) {
     return children
   }
 
-  // Device unlock must happen before migration/linking UI. This does not bypass
-  // canonical authority: after unlock the gate resumes and remains fail-closed.
+  // Device unlock must happen before migration/linking UI.
+  // The identity proof is also deferred until the local device boundary is unlocked.
   if (!hasLocalPin || isLocalWalletLocked) {
     return children
   }
@@ -241,7 +289,7 @@ export function CanonicalWalletIdentityGate({ children }: Props) {
       )
     }
 
-    if (!privyAuthenticated || !embeddedWallet) {
+    if (!privyAuthenticated || !privyUser || !embeddedWallet) {
       return (
         <GateShell
           badge="Firma bloqueada"
@@ -268,6 +316,44 @@ export function CanonicalWalletIdentityGate({ children }: Props) {
           <p style={{ margin: 0, color: T.w25, fontSize: fs.xs }}>
             Código: {verificationIssue.code}
           </p>
+        </GateShell>
+      )
+    }
+
+    if (identityProof.isPending) {
+      return (
+        <GateShell
+          badge="Atestación canónica"
+          title="Comprobando el principal de firma"
+          detail="CTG Wallet está verificando que la sesión CTG One, el principal Privy activo y la dirección Polygon reproduzcan exactamente la prueba canónica emitida por el servidor."
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: T.w40, fontSize: fs.sm }}>
+            <Spinner size={18} />
+            Recalculando prueba de identidad…
+          </div>
+        </GateShell>
+      )
+    }
+
+    if (identityProof.error || !identityProof.data) {
+      const issue = issueFromError(identityProof.error)
+      return (
+        <GateShell
+          badge={issue.operatorReview ? 'Revisión manual' : 'Fail closed'}
+          title={issue.title}
+          detail={issue.detail}
+        >
+          <p style={{ margin: '0 0 16px', color: T.w25, fontSize: fs.xs }}>
+            Código: {issue.code}
+          </p>
+          {!issue.operatorReview ? (
+            <Button
+              label="Volver a verificar"
+              variant="ghost"
+              loading={identityProof.isFetching}
+              onClick={() => { void identityProof.refetch() }}
+            />
+          ) : null}
         </GateShell>
       )
     }
