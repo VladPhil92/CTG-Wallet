@@ -6,6 +6,7 @@ const root = process.cwd()
 const srcRoot = path.join(root, 'src')
 const executionPath = 'src/services/walletSendExecution.ts'
 const sendScreenPath = 'src/screens/SendScreen.tsx'
+const swapScreenPath = 'src/screens/SwapScreen.tsx'
 
 async function collectSourceFiles(dir) {
   const entries = await readdir(dir, { withFileTypes: true })
@@ -77,6 +78,9 @@ for (const fragment of [
 ]) {
   assert.ok(authAdapter.includes(fragment), `Legacy auth signer surface must fail closed: ${fragment}`)
 }
+for (const forbidden of ['.getEthereumProvider(', '.getSigner(', '.sendTransaction(']) {
+  assert.ok(!authAdapter.includes(forbidden), `Legacy auth adapter regained live signer transport: ${forbidden}`)
+}
 
 const blockchainService = sources.get('src/services/blockchainService.ts') ?? ''
 for (const fragment of [
@@ -85,11 +89,33 @@ for (const fragment of [
 ]) {
   assert.ok(blockchainService.includes(fragment), `Legacy blockchain signing surface must fail closed: ${fragment}`)
 }
+for (const forbidden of ['new BrowserProvider(', 'signer.sendTransaction(', 'contract.transfer(', 'contract.approve(']) {
+  assert.ok(!blockchainService.includes(forbidden), `Legacy blockchain service regained signing capability: ${forbidden}`)
+}
 
 const swapService = sources.get('src/services/swapService.ts') ?? ''
 assert.ok(
   swapService.includes('LEGACY_SWAP_EXECUTION_DISABLED_PENDING_CANONICAL_INTENT'),
   'Legacy swap execution must fail closed until a canonical swap intent exists.',
 )
+for (const forbidden of ['.sendTransaction(', '.approve(', 'new Contract(']) {
+  assert.ok(!swapService.includes(forbidden), `Legacy swap service regained signing capability: ${forbidden}`)
+}
 
-console.log('CTG One Wallet exclusive signing boundary: PASS')
+const swapScreen = sources.get(swapScreenPath) ?? ''
+assert.ok(
+  swapScreen.includes('Swap está en modo de cotización'),
+  'Swap UI must disclose that execution is disabled pending canonical intent migration.',
+)
+for (const forbidden of [
+  'setBalances(',
+  'addTx(',
+  'Math.random()',
+  "status:'confirmed'",
+  "status: 'confirmed'",
+  'executeSwap(',
+]) {
+  assert.ok(!swapScreen.includes(forbidden), `Swap UI must not fabricate or directly execute financial state: ${forbidden}`)
+}
+
+console.log('CTG One Wallet exclusive signing and non-authoritative legacy execution boundary: PASS')
