@@ -2,9 +2,10 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8')
-const [config, evidence, canaryWorkflow, envExample] = await Promise.all([
+const [config, evidence, provenance, canaryWorkflow, envExample] = await Promise.all([
   read('src/config/ctgOne.ts'),
   read('src/services/walletCanaryEvidence.ts'),
+  read('src/services/walletCanaryClientProvenance.ts'),
   read('.github/workflows/wallet-canary.yml'),
   read('.env.example'),
 ])
@@ -22,14 +23,13 @@ for (const fragment of [
   'fetchCanonicalWalletCanaryEvidence(',
   "method: 'GET'",
   'Authorization: `Bearer ${token}`',
-  "'X-CTG-Wallet-Build-Commit': buildCommit",
-  "import.meta.env.VITE_CTG_WALLET_BUILD_COMMIT",
-  'requireBuildCommit()',
+  'const buildCommit = getCanonicalWalletBuildCommitSha()',
   "cache: 'no-store'",
   "credentials: 'omit'",
   'bundleDigestSha256',
   'clientArtifact',
   "repository: 'VladPhil92/CTG-Wallet'",
+  'boundAt: clientArtifact.boundAt',
   'reconciliation.observations.map(parseObservation)',
   "status === 'reconciled' || status === 'failed'",
   "globalThis.crypto?.subtle",
@@ -41,7 +41,17 @@ for (const fragment of [
   assert.ok(evidence.includes(fragment), `Canary evidence client missing invariant: ${fragment}`)
 }
 
+for (const fragment of [
+  'const BUILD_COMMIT = import.meta.env.VITE_CTG_WALLET_BUILD_COMMIT',
+  'getCanonicalWalletBuildCommitSha()',
+  "WALLET_CANARY_CLIENT_BUILD_PROVENANCE_REQUIRED",
+  "WALLET_CANARY_CLIENT_COMMIT_SHA",
+]) {
+  assert.ok(provenance.includes(fragment), `Canary provenance helper missing invariant: ${fragment}`)
+}
+
 for (const forbidden of [
+  "'X-CTG-Wallet-Build-Commit'",
   "method: 'POST'",
   "method: 'PUT'",
   "method: 'PATCH'",
@@ -56,7 +66,7 @@ for (const forbidden of [
   'walletAddressInput',
   'confirmationsInput',
 ]) {
-  assert.ok(!evidence.includes(forbidden), `Evidence client crossed read-only boundary: ${forbidden}`)
+  assert.ok(!evidence.includes(forbidden), `Evidence client crossed read-only/durable provenance boundary: ${forbidden}`)
 }
 
 assert.ok(
@@ -78,8 +88,8 @@ assert.ok(
 )
 assert.ok(
   envExample.includes('VITE_CTG_WALLET_BUILD_COMMIT=')
-    && envExample.includes('WALLET_CANARY_CLIENT_COMMIT'),
+    && envExample.includes('WALLET_CANARY_CLIENT_COMMIT_SHA'),
   'Environment documentation must distinguish public client provenance from server-side expected provenance.',
 )
 
-console.log('CTG-Wallet canary evidence provenance, digest and read-only client invariants: PASS')
+console.log('CTG-Wallet durable canary evidence provenance, digest and read-only client invariants: PASS')
