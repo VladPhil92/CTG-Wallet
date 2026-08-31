@@ -120,7 +120,8 @@ for (const fragment of [
 
 for (const fragment of [
   'metadata-only',
-  'request/response bodies',
+  'request bodies',
+  'response bodies',
   'wallet addresses or destination addresses',
   'transaction hashes',
   'session replay sample rate is `0`',
