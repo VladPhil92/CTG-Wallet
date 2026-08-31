@@ -1,5 +1,6 @@
 import { CTG_ONE_POLYGON_CHAIN_ID, getCanonicalWalletCanaryPreflightUrl } from '@/config/ctgOne'
 import { CanonicalWalletApiError } from '@/services/canonicalWalletApi'
+import { getCanonicalWalletBuildCommitSha } from '@/services/walletCanaryClientProvenance'
 
 export const WALLET_CANARY_PREFLIGHT_VERSION = 'ctg-wallet-canary-preflight-v1' as const
 
@@ -14,6 +15,7 @@ type CanaryPreflightResponse = {
   checks: {
     schemaCompatible: boolean
     canaryUserConfigured: boolean
+    reviewedClientCommit: boolean
     verifiedPrimaryPrivyWallet: boolean
     polygonRpcHealthy: boolean
     polygonChainId: number | null
@@ -51,6 +53,7 @@ function parseChecks(value: unknown): CanaryPreflightResponse['checks'] {
   if (
     typeof value.schemaCompatible !== 'boolean'
     || typeof value.canaryUserConfigured !== 'boolean'
+    || typeof value.reviewedClientCommit !== 'boolean'
     || typeof value.verifiedPrimaryPrivyWallet !== 'boolean'
     || typeof value.polygonRpcHealthy !== 'boolean'
     || typeof value.nativeGasBalanceAvailable !== 'boolean'
@@ -64,6 +67,7 @@ function parseChecks(value: unknown): CanaryPreflightResponse['checks'] {
   return {
     schemaCompatible: value.schemaCompatible,
     canaryUserConfigured: value.canaryUserConfigured,
+    reviewedClientCommit: value.reviewedClientCommit,
     verifiedPrimaryPrivyWallet: value.verifiedPrimaryPrivyWallet,
     polygonRpcHealthy: value.polygonRpcHealthy,
     polygonChainId: polygonChainId as number | null,
@@ -79,6 +83,7 @@ async function fetchCanonicalWalletCanaryPreflight(
 ): Promise<CanaryPreflightResponse> {
   const token = accessToken.trim()
   if (!token) throw new CanonicalWalletApiError('CANONICAL_SESSION_REQUIRED', 401)
+  const clientCommitSha = getCanonicalWalletBuildCommitSha()
 
   const response = await fetch(getCanonicalWalletCanaryPreflightUrl(), {
     method: 'POST',
@@ -87,7 +92,10 @@ async function fetchCanonicalWalletCanaryPreflight(
       Authorization: `Bearer ${token}`,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ version: WALLET_CANARY_PREFLIGHT_VERSION }),
+    body: JSON.stringify({
+      version: WALLET_CANARY_PREFLIGHT_VERSION,
+      clientCommitSha,
+    }),
     cache: 'no-store',
     credentials: 'omit',
     signal,
@@ -133,6 +141,7 @@ function assertSharedCanaryPrerequisites(parsed: CanaryPreflightResponse) {
   if (
     !checks.schemaCompatible
     || !checks.canaryUserConfigured
+    || !checks.reviewedClientCommit
     || !checks.verifiedPrimaryPrivyWallet
     || !checks.polygonRpcHealthy
     || checks.polygonChainId !== CTG_ONE_POLYGON_CHAIN_ID
@@ -146,11 +155,11 @@ function assertSharedCanaryPrerequisites(parsed: CanaryPreflightResponse) {
 }
 
 /**
- * Canary builds must pass authenticated infrastructure/identity readiness before
- * the first Privy EIP-1193 provider is obtained. In the staging step, either a
- * fully prepared `disabled` server (`ready_for_activation`) or an active canary
- * (`ready_for_canary_execution`) is acceptable; neither state grants signing by
- * itself.
+ * Canary builds must pass authenticated infrastructure/identity/client readiness
+ * before the first Privy EIP-1193 provider is obtained. In the staging step,
+ * either a fully prepared disabled server (`ready_for_activation`) or an active
+ * canary (`ready_for_canary_execution`) is acceptable; neither state grants
+ * signing by itself.
  */
 export async function assertCanonicalWalletCanaryReadyForProviderAccess(
   accessToken: string,
@@ -177,7 +186,7 @@ export async function assertCanonicalWalletCanaryReadyForProviderAccess(
 
 /**
  * Final execution preflight: immediately before authorization replay/signing,
- * CTG One must report the same shared prerequisites plus active `canary` mode.
+ * CTG One must report the same shared prerequisites plus active canary mode.
  */
 export async function assertCanonicalWalletCanaryReadyForExecution(
   accessToken: string,

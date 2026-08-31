@@ -62,6 +62,7 @@ jobs:
           VITE_NETWORK: polygon
           VITE_CTG_ONE_BASE_URL: ${{ inputs.ctg_one_base_url }}
           VITE_PRIVY_APP_ID: ${{ secrets.VITE_PRIVY_APP_ID }}
+          VITE_CTG_WALLET_BUILD_COMMIT: ${{ github.sha }}
           VITE_CANONICAL_WALLET_CANARY_BUILD: 'true'
           VITE_CANONICAL_WALLET_BROADCAST_ENABLED: 'true'
           VITE_SENTRY_ENVIRONMENT: wallet-canary
@@ -75,7 +76,8 @@ jobs:
             "commit": "${GITHUB_SHA}",
             "ctgOneBaseUrl": "${{ inputs.ctg_one_base_url }}",
             "broadcastBuildGate": true,
-            "serverExecutionRevalidationRequired": true
+            "serverExecutionRevalidationRequired": true,
+            "serverEvidenceCommitMatchRequired": true
           }
           EOF
 
