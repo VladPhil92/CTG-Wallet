@@ -25,6 +25,9 @@ jobs:
 
       - name: Run quality gate
         run: npm run check
+        env:
+          VITE_CANONICAL_WALLET_CANARY_BUILD: 'false'
+          VITE_CANONICAL_WALLET_BROADCAST_ENABLED: 'false'
 
       - name: Build staging bundle
         run: npm run build
@@ -32,7 +35,18 @@ jobs:
           VITE_NETWORK: polygon
           VITE_CTG_ONE_BASE_URL: https://ctgone.com
           VITE_PRIVY_APP_ID: ${{ secrets.VITE_PRIVY_APP_ID }}
+          VITE_CTG_ONE_SUPABASE_URL: ${{ secrets.VITE_CTG_ONE_SUPABASE_URL }}
+          VITE_CTG_ONE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_CTG_ONE_SUPABASE_PUBLISHABLE_KEY }}
+          VITE_CANONICAL_WALLET_CANARY_BUILD: 'false'
           VITE_CANONICAL_WALLET_BROADCAST_ENABLED: 'false'
+
+      - name: Require canonical staging identity configuration
+        env:
+          CTG_ONE_SUPABASE_URL: ${{ secrets.VITE_CTG_ONE_SUPABASE_URL }}
+          CTG_ONE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_CTG_ONE_SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          test -n "$CTG_ONE_SUPABASE_URL"
+          test -n "$CTG_ONE_SUPABASE_PUBLISHABLE_KEY"
 
       - name: Deploy to Vercel staging
         uses: amondnet/vercel-action@v25
