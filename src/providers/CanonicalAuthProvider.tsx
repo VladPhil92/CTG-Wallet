@@ -17,7 +17,6 @@ const supabasePublicKey = (
   || ''
 )
 
-const PASSWORD_RECOVERY_STORAGE_KEY = 'ctg_password_recovery_active'
 const DEFAULT_RECOVERY_URL = 'https://ctg-one-wallet.vercel.app/?ctg-recovery=1'
 
 export const isCanonicalAuthConfigured = Boolean(supabaseUrl && supabasePublicKey)
@@ -91,17 +90,6 @@ function getRecoveryRedirectUrl() {
   return DEFAULT_RECOVERY_URL
 }
 
-function initialPasswordRecoveryState() {
-  if (typeof window === 'undefined') return false
-  return window.sessionStorage.getItem(PASSWORD_RECOVERY_STORAGE_KEY) === '1'
-}
-
-function setRecoveryStorage(active: boolean) {
-  if (typeof window === 'undefined') return
-  if (active) window.sessionStorage.setItem(PASSWORD_RECOVERY_STORAGE_KEY, '1')
-  else window.sessionStorage.removeItem(PASSWORD_RECOVERY_STORAGE_KEY)
-}
-
 function normalizeTotpCode(value: string) {
   return value.replace(/\D/g, '').slice(0, 6)
 }
@@ -110,7 +98,10 @@ export function CanonicalAuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [accessToken, setAccessToken] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(isCanonicalAuthConfigured)
-  const [isPasswordRecovery, setIsPasswordRecovery] = useState(initialPasswordRecoveryState)
+  // Password recovery is authorization state, not UX preference. It is set only
+  // by Supabase's PASSWORD_RECOVERY event for the current in-memory flow and is
+  // intentionally not restored from local/session storage or URL parameters.
+  const [isPasswordRecovery, setIsPasswordRecovery] = useState(false)
   const [accountSecurityLoading, setAccountSecurityLoading] = useState(false)
   const [accountSecurityError, setAccountSecurityError] = useState<string | null>(null)
   const [currentAal, setCurrentAal] = useState<AuthenticatorAssuranceLevel>(null)
@@ -133,7 +124,6 @@ export function CanonicalAuthProvider({ children }: { children: ReactNode }) {
 
   const setRecoveryMode = useCallback((active: boolean) => {
     setIsPasswordRecovery(active)
-    setRecoveryStorage(active)
   }, [])
 
   const refreshAccountSecurity = useCallback(async () => {
