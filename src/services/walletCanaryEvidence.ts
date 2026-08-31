@@ -1,4 +1,5 @@
 import { getCanonicalWalletIntentEvidenceUrl } from '@/config/ctgOne'
+import { getCanonicalWalletBuildCommitSha } from '@/services/walletCanaryClientProvenance'
 
 export const WALLET_CANARY_EVIDENCE_VERSION = 'ctg-wallet-canary-evidence-v1' as const
 
@@ -31,7 +32,6 @@ const SUBMITTED_STATUSES = new Set([
   'reconciled',
   'failed',
 ])
-const BUILD_COMMIT = (import.meta.env.VITE_CTG_WALLET_BUILD_COMMIT?.trim().toLowerCase() ?? '')
 
 export type WalletCanaryEvidenceStatus =
   | 'authorized'
@@ -64,6 +64,7 @@ export interface CanonicalWalletCanaryEvidence {
   clientArtifact: {
     repository: 'VladPhil92/CTG-Wallet'
     commit: string
+    boundAt: string
   }
   schema: {
     compatible: boolean
@@ -136,27 +137,20 @@ function nullableString(value: unknown): value is string | null {
   return value === null || typeof value === 'string'
 }
 
-function assertRecord(value: unknown, code: string): Record<string, unknown> {
-  if (!isRecord(value)) throw new WalletCanaryEvidenceClientError(code, 502)
+function assertRecord(value: unknown): Record<string, unknown> {
+  if (!isRecord(value)) {
+    throw new WalletCanaryEvidenceClientError('WALLET_CANARY_EVIDENCE_CONTRACT_VIOLATION', 502)
+  }
   return value
 }
 
-function requireBuildCommit(): string {
-  if (!GIT_COMMIT_RE.test(BUILD_COMMIT)) {
-    throw new WalletCanaryEvidenceClientError('WALLET_CANARY_EVIDENCE_BUILD_PROVENANCE_REQUIRED', 503)
-  }
-  return BUILD_COMMIT
-}
-
 function parseObservation(value: unknown): CanonicalWalletCanaryEvidenceObservation {
-  const observation = assertRecord(value, 'WALLET_CANARY_EVIDENCE_CONTRACT_VIOLATION')
+  const observation = assertRecord(value)
   const status = typeof observation.status === 'string' ? observation.status : ''
   const digest = typeof observation.evidenceDigestSha256 === 'string'
     ? observation.evidenceDigestSha256.toLowerCase()
     : ''
-  const failureCode = typeof observation.failureCode === 'string'
-    ? observation.failureCode
-    : observation.failureCode
+  const failureCode = typeof observation.failureCode === 'string' ? observation.failureCode : observation.failureCode
 
   if (
     typeof observation.sequence !== 'number'
@@ -199,12 +193,12 @@ function parseObservation(value: unknown): CanonicalWalletCanaryEvidenceObservat
 }
 
 function parseEvidence(value: unknown): CanonicalWalletCanaryEvidence {
-  const body = assertRecord(value, 'WALLET_CANARY_EVIDENCE_CONTRACT_VIOLATION')
-  const deployment = assertRecord(body.deployment, 'WALLET_CANARY_EVIDENCE_CONTRACT_VIOLATION')
-  const clientArtifact = assertRecord(body.clientArtifact, 'WALLET_CANARY_EVIDENCE_CONTRACT_VIOLATION')
-  const schema = assertRecord(body.schema, 'WALLET_CANARY_EVIDENCE_CONTRACT_VIOLATION')
-  const intent = assertRecord(body.intent, 'WALLET_CANARY_EVIDENCE_CONTRACT_VIOLATION')
-  const reconciliation = assertRecord(body.reconciliation, 'WALLET_CANARY_EVIDENCE_CONTRACT_VIOLATION')
+  const body = assertRecord(value)
+  const deployment = assertRecord(body.deployment)
+  const clientArtifact = assertRecord(body.clientArtifact)
+  const schema = assertRecord(body.schema)
+  const intent = assertRecord(body.intent)
+  const reconciliation = assertRecord(body.reconciliation)
 
   const status = typeof intent.status === 'string' ? intent.status : ''
   const assetSymbol = typeof intent.assetSymbol === 'string' ? intent.assetSymbol : ''
@@ -237,6 +231,7 @@ function parseEvidence(value: unknown): CanonicalWalletCanaryEvidence {
     || !deployment.expectedDatabaseMigration
     || clientArtifact.repository !== 'VladPhil92/CTG-Wallet'
     || !GIT_COMMIT_RE.test(clientCommit)
+    || !isTimestamp(clientArtifact.boundAt)
     || typeof schema.compatible !== 'boolean'
     || !nullableSafeInteger(schema.observedMigrationCount)
     || !nullableString(schema.observedLatestMigrationName)
@@ -272,7 +267,7 @@ function parseEvidence(value: unknown): CanonicalWalletCanaryEvidence {
 
   let submission: CanonicalWalletCanaryEvidence['submission'] = null
   if (body.submission !== null) {
-    const rawSubmission = assertRecord(body.submission, 'WALLET_CANARY_EVIDENCE_CONTRACT_VIOLATION')
+    const rawSubmission = assertRecord(body.submission)
     const txHash = typeof rawSubmission.txHash === 'string' ? rawSubmission.txHash.toLowerCase() : ''
     if (!TX_HASH_RE.test(txHash) || !isTimestamp(rawSubmission.submittedAt)) {
       throw new WalletCanaryEvidenceClientError('WALLET_CANARY_EVIDENCE_CONTRACT_VIOLATION', 502)
@@ -293,8 +288,7 @@ function parseEvidence(value: unknown): CanonicalWalletCanaryEvidence {
   if (OBSERVATION_STATUSES.has(status) && observations.length === 0) {
     throw new WalletCanaryEvidenceClientError('WALLET_CANARY_EVIDENCE_CONTRACT_VIOLATION', 502)
   }
-  const expectedTerminal = status === 'reconciled' || status === 'failed'
-  if (reconciliation.terminal !== expectedTerminal) {
+  if (reconciliation.terminal !== (status === 'reconciled' || status === 'failed')) {
     throw new WalletCanaryEvidenceClientError('WALLET_CANARY_EVIDENCE_CONTRACT_VIOLATION', 502)
   }
   if (status === 'reconciled' && (
@@ -320,6 +314,7 @@ function parseEvidence(value: unknown): CanonicalWalletCanaryEvidence {
     clientArtifact: {
       repository: 'VladPhil92/CTG-Wallet',
       commit: clientCommit,
+      boundAt: clientArtifact.boundAt,
     },
     schema: {
       compatible: schema.compatible,
@@ -394,16 +389,16 @@ async function readError(response: Response): Promise<WalletCanaryEvidenceClient
     const body = await response.json() as { error?: unknown }
     if (typeof body.error === 'string' && body.error) code = body.error
   } catch {
-    // Preserve the fail-closed generic code for a non-JSON upstream response.
+    // Preserve fail-closed generic code for a non-JSON upstream response.
   }
   return new WalletCanaryEvidenceClientError(code, response.status)
 }
 
 /**
- * Reads a sanitized server-generated evidence bundle. The public client-build
- * commit comes from the reviewed bundle itself and is independently checked by
- * CTG One against server-side WALLET_CANARY_CLIENT_COMMIT. No signer address,
- * tx hash, chain outcome or reconciliation evidence can be supplied here.
+ * Reads the sanitized server-generated evidence bundle. No build provenance is
+ * supplied to this GET; CTG One reads the commit/timestamp already bound to the
+ * durable intent before signer access. The client independently verifies that
+ * persisted commit equals this artifact and recalculates bundleDigestSha256.
  */
 export async function fetchCanonicalWalletCanaryEvidence(
   accessToken: string,
@@ -412,14 +407,13 @@ export async function fetchCanonicalWalletCanaryEvidence(
 ): Promise<CanonicalWalletCanaryEvidence> {
   const token = accessToken.trim()
   if (!token) throw new WalletCanaryEvidenceClientError('CANONICAL_SESSION_REQUIRED', 401)
-  const buildCommit = requireBuildCommit()
+  const buildCommit = getCanonicalWalletBuildCommitSha()
 
   const response = await fetch(getCanonicalWalletIntentEvidenceUrl(intentId), {
     method: 'GET',
     headers: {
       Accept: 'application/json',
       Authorization: `Bearer ${token}`,
-      'X-CTG-Wallet-Build-Commit': buildCommit,
     },
     cache: 'no-store',
     credentials: 'omit',
