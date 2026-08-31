@@ -16,6 +16,7 @@ import {
 import { useAuth } from '@/services/authService'
 import { PrivyProvider } from '@/providers/PrivyProvider'
 import { CanonicalAuthProvider, useCanonicalAuth } from '@/providers/CanonicalAuthProvider'
+import { AccountSecurityBoundary } from '@/providers/AccountSecurityBoundary'
 import { CanonicalPrivyAuthSync } from '@/providers/CanonicalPrivyAuthSync'
 import { CSS_VARS, T } from '@/components/ui/tokens'
 import { PinScreen } from '@/components/ui/PinScreen'
@@ -413,7 +414,6 @@ export default function App() {
   return (
     <CanonicalAuthProvider>
       <PrivyProvider>
-        <CanonicalPrivyAuthSync />
         <QueryClientProvider client={queryClient}>
           <style>{globalStyles}</style>
           <Toaster
@@ -425,9 +425,12 @@ export default function App() {
             }}
           />
           <PhoneShell>
-            <CanonicalWalletIdentityGate>
-              <WalletApp/>
-            </CanonicalWalletIdentityGate>
+            <AccountSecurityBoundary>
+              <CanonicalPrivyAuthSync />
+              <CanonicalWalletIdentityGate>
+                <WalletApp/>
+              </CanonicalWalletIdentityGate>
+            </AccountSecurityBoundary>
           </PhoneShell>
         </QueryClientProvider>
       </PrivyProvider>
