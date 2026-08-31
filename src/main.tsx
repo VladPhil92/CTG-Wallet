@@ -29,7 +29,10 @@ Sentry.init({
   enabled: import.meta.env.PROD,
   sendDefaultPii: false,
   tracesSampleRate: 0.2,
-  replaysOnErrorSampleRate: 1.0,
+  // Financial surfaces are intentionally replay-free. Lifecycle diagnostics use
+  // sanitized spans/breadcrumbs instead of screenshots or DOM recordings.
+  replaysSessionSampleRate: 0,
+  replaysOnErrorSampleRate: 0,
   // Wallet telemetry intentionally keeps our sanitized lifecycle breadcrumbs and
   // drops generic network/console breadcrumbs that can carry dynamic URLs or
   // application payload fragments.
@@ -42,9 +45,9 @@ Sentry.init({
   // Do not attach browser request metadata, user objects or arbitrary extras to
   // error events. Canonical wallet lifecycle diagnostics use explicit safe tags.
   beforeSend(event) {
-    event.user = undefined
-    event.request = undefined
-    event.extra = undefined
+    delete event.user
+    delete event.request
+    delete event.extra
     return event
   },
 })
