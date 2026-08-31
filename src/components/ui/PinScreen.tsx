@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react'
+import React, { useState, useCallback, useEffect } from 'react'
 import { T, br } from './tokens'
 import { Spinner } from './primitives'
 
@@ -18,11 +18,25 @@ export const PinScreen: React.FC<PinScreenProps> = ({
   const [error, setError] = useState(false)
   const [loading, setLoading] = useState(false)
   const [attempts, setAttempts] = useState(0)
+  const [lockedUntil, setLockedUntil] = useState<number | null>(null)
 
   const MAX_ATTEMPTS = 5
+  const LOCKOUT_MS = 5 * 60 * 1000
+
+  useEffect(() => {
+    if (lockedUntil === null) return
+    const remaining = Math.max(0, lockedUntil - Date.now())
+    const timer = window.setTimeout(() => {
+      setAttempts(0)
+      setLockedUntil(null)
+      setPin([])
+      setError(false)
+    }, remaining)
+    return () => window.clearTimeout(timer)
+  }, [lockedUntil])
 
   const press = useCallback(async (key: string) => {
-    if (loading || attempts >= MAX_ATTEMPTS) return
+    if (loading || lockedUntil !== null) return
     if (key === 'del') { setPin(previous => previous.slice(0, -1)); return }
 
     const next = [...pin, key]
@@ -38,21 +52,25 @@ export const PinScreen: React.FC<PinScreenProps> = ({
       }
 
       if (!valid) {
+        const failedAttempts = attempts + 1
         setError(true)
-        setAttempts(value => value + 1)
+        setAttempts(failedAttempts)
+        if (failedAttempts >= MAX_ATTEMPTS) {
+          setLockedUntil(Date.now() + LOCKOUT_MS)
+        }
         await new Promise(resolve => setTimeout(resolve, 600))
         setPin([])
         setError(false)
       }
       // If valid, parent handles navigation.
     }
-  }, [pin, loading, attempts, onConfirm])
+  }, [pin, loading, attempts, lockedUntil, onConfirm])
 
   const wrapperStyle: React.CSSProperties = overlay
     ? { position:'absolute', inset:0, background:'rgba(4,4,4,0.97)', backdropFilter:'blur(20px)', zIndex:200, display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', padding:28 }
     : { flex:1, display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', padding:28 }
 
-  const locked = attempts >= MAX_ATTEMPTS
+  const locked = lockedUntil !== null
 
   return (
     <div style={wrapperStyle}>
@@ -68,7 +86,7 @@ export const PinScreen: React.FC<PinScreenProps> = ({
       </p>
       <p style={{ fontSize:11, color:T.w40, margin:'0 0 24px', textAlign:'center', lineHeight:1.5, maxWidth:280 }}>
         {locked
-          ? 'Demasiados intentos fallidos. Espera unos minutos o restablece tu PIN verificando tu cuenta CTG One.'
+          ? 'Demasiados intentos fallidos. El acceso con PIN se habilitará nuevamente en 5 minutos, o puedes restablecerlo verificando tu cuenta CTG One.'
           : subtitle ?? 'Ingresa tu PIN de 4 dígitos'}
       </p>
 
@@ -140,7 +158,6 @@ export const PinScreen: React.FC<PinScreenProps> = ({
   )
 }
 
-// ── TRANSACTION CONFIRM MODAL ──────────────────────────────
 interface ConfirmTxModalProps {
   title: string
   details: Array<{ label: string; value: string }>
@@ -167,11 +184,6 @@ export const ConfirmTxModal: React.FC<ConfirmTxModalProps> = ({
         </p>
       )}
     </div>
-    <PinScreen
-      title="Confirmar con PIN"
-      onConfirm={onConfirm}
-      onCancel={onCancel}
-      overlay={false}
-    />
+    <PinScreen title="Confirmar con PIN" onConfirm={onConfirm} onCancel={onCancel} overlay={false}/>
   </div>
 )
