@@ -3,10 +3,11 @@ import { spawnSync } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 
-const [vercelText, packageText, lockText] = await Promise.all([
+const [vercelText, packageText, lockText, productionWorkflowText] = await Promise.all([
   readFile(new URL('../vercel.json', import.meta.url), 'utf8'),
   readFile(new URL('../package.json', import.meta.url), 'utf8'),
   readFile(new URL('../package-lock.json', import.meta.url), 'utf8'),
+  readFile(new URL('../.github/workflows/deploy-production.yml', import.meta.url), 'utf8'),
 ])
 const vercel = JSON.parse(vercelText)
 const packageJson = JSON.parse(packageText)
@@ -33,6 +34,39 @@ assert.equal(runIgnoreBuild('master').status, 1, 'The production branch must alw
 assert.equal(runIgnoreBuild('feat/example').status, 0, 'Feature branches must skip redundant automatic Vercel preview builds.')
 assert.equal(runIgnoreBuild('dependabot/npm_and_yarn/example').status, 0, 'Dependency branches must skip redundant automatic Vercel preview builds.')
 assert.equal(runIgnoreBuild(undefined).status, 1, 'Manual or non-Git deployments must continue when no branch context is available.')
+
+assert.match(
+  productionWorkflowText,
+  /^\s*environment:\s*production\s*$/m,
+  'The production deployment job must use the production GitHub Environment.',
+)
+assert.doesNotMatch(
+  productionWorkflowText,
+  /^\s*environment:\s*staging\s*$/m,
+  'A production rollout must never reuse staging as a credential scope or GitHub Deployment environment.',
+)
+for (const credential of ['VERCEL_TOKEN', 'VERCEL_ORG_ID', 'VERCEL_PROJECT_ID']) {
+  assert.ok(
+    productionWorkflowText.includes(`secrets.${credential}`),
+    `Production deployment must source ${credential} from GitHub Environment secrets.`,
+  )
+}
+assert.ok(
+  productionWorkflowText.includes('${name} is not configured'),
+  'Missing production credentials must fail with an actionable named-secret error.',
+)
+assert.ok(
+  productionWorkflowText.includes("Settings > Environments > production > Environment secrets"),
+  'The credential failure must tell the operator exactly where to configure production secrets.',
+)
+assert.ok(
+  productionWorkflowText.includes('github-deployment-environment: production'),
+  'Explicit Vercel deployments must remain recorded as production deployments.',
+)
+assert.ok(
+  productionWorkflowText.includes('--prod --force'),
+  'Explicit Vercel deployment must remain a forced production deployment of the reviewed SHA.',
+)
 
 assert.equal(
   packageJson.engines?.node,
