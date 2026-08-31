@@ -44,17 +44,86 @@ const queryClient = new QueryClient({
   },
 })
 
+const WALLET_SHELL_CSS = `
+  .ctg-wallet-stage {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    min-height: 100dvh;
+    background: #000;
+  }
+  .ctg-wallet-shell {
+    width: 390px;
+    height: 844px;
+    max-width: 100vw;
+    max-height: 100dvh;
+    background: ${T.bg};
+    border-radius: 44px;
+    border: 2.5px solid #1a1a1a;
+    overflow: hidden;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 0 0 1px #0a0a0a, 0 40px 100px rgba(0,0,0,0.9);
+    animation: pulse-glow 8s ease-in-out infinite;
+  }
+  .ctg-wallet-island {
+    position: absolute;
+    top: 8px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 126px;
+    height: 36px;
+    background: #000;
+    border-radius: 20px;
+    z-index: 50;
+  }
+  .ctg-wallet-content {
+    padding-top: 48px;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  @media (max-width: 639px), (max-height: 520px) and (hover: none) and (pointer: coarse) {
+    .ctg-wallet-stage {
+      align-items: stretch;
+    }
+    .ctg-wallet-shell {
+      width: 100vw;
+      height: 100vh;
+      height: 100dvh;
+      max-width: none;
+      max-height: none;
+      border: 0;
+      border-radius: 0;
+      box-shadow: none;
+      animation: none;
+    }
+    .ctg-wallet-island {
+      display: none;
+    }
+    .ctg-wallet-content {
+      padding-top: env(safe-area-inset-top);
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+  }
+  @media (min-width: 640px) and (max-height: 899px) and (hover: hover) and (pointer: fine) {
+    .ctg-wallet-stage {
+      padding: 16px 0;
+    }
+    .ctg-wallet-shell {
+      height: calc(100dvh - 32px);
+    }
+  }
+`
+
 const PhoneShell: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <div style={{ display:'flex', justifyContent:'center', alignItems:'center', minHeight:'100vh', background:'#000' }}>
-    <div style={{
-      width:390, height:844, background:T.bg, borderRadius:44,
-      border:'2.5px solid #1a1a1a', overflow:'hidden', position:'relative',
-      display:'flex', flexDirection:'column',
-      boxShadow:'0 0 0 1px #0a0a0a, 0 40px 100px rgba(0,0,0,0.9)',
-      animation:'pulse-glow 8s ease-in-out infinite',
-    }}>
-      <div style={{ position:'absolute', top:8, left:'50%', transform:'translateX(-50%)', width:126, height:36, background:'#000', borderRadius:20, zIndex:50 }}/>
-      <div style={{ paddingTop:48, flex:1, display:'flex', flexDirection:'column', overflow:'hidden' }}>
+  <div className="ctg-wallet-stage">
+    <div className="ctg-wallet-shell">
+      <div className="ctg-wallet-island" />
+      <div className="ctg-wallet-content">
         {children}
       </div>
     </div>
@@ -232,10 +301,12 @@ const WalletApp: React.FC = () => {
 }
 
 export default function App() {
+  const globalStyles = `${CSS_VARS}\n${WALLET_SHELL_CSS}`
+
   if (import.meta.env.VITE_E2E_PUBLIC_SHELL === 'true') {
     return (
       <QueryClientProvider client={queryClient}>
-        <style>{CSS_VARS}</style>
+        <style>{globalStyles}</style>
         <PhoneShell><WelcomeView onGetStarted={() => {}} /></PhoneShell>
       </QueryClientProvider>
     )
@@ -246,7 +317,7 @@ export default function App() {
       <PrivyProvider>
         <CanonicalPrivyAuthSync />
         <QueryClientProvider client={queryClient}>
-          <style>{CSS_VARS}</style>
+          <style>{globalStyles}</style>
           <Toaster
             position="top-center"
             toastOptions={{
