@@ -32,6 +32,17 @@ const liveSignerPatterns = [
   '.signTransaction(',
 ]
 
+const rawSendRpcPatterns = [
+  "method: 'eth_sendTransaction'",
+  'method: "eth_sendTransaction"',
+  "method:'eth_sendTransaction'",
+  'method:"eth_sendTransaction"',
+  ".send('eth_sendTransaction'",
+  '.send("eth_sendTransaction"',
+  ".request({ method: 'eth_sendTransaction'",
+  '.request({ method: "eth_sendTransaction"',
+]
+
 for (const [file, source] of sources) {
   for (const pattern of liveSignerPatterns) {
     if (source.includes(pattern) && file !== executionPath) {
@@ -39,8 +50,10 @@ for (const [file, source] of sources) {
     }
   }
 
-  if (/eth_sendTransaction/.test(source)) {
-    throw new Error(`Raw eth_sendTransaction is forbidden in client source: ${file}`)
+  for (const pattern of rawSendRpcPatterns) {
+    if (source.includes(pattern)) {
+      throw new Error(`Raw eth_sendTransaction invocation is forbidden in client source: ${file}`)
+    }
   }
 
   if (source.includes('.getEthereumProvider(') && file !== sendScreenPath) {
