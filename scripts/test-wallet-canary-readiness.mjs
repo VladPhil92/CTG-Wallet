@@ -90,7 +90,7 @@ for (const forbidden of [
 }
 
 for (const fragment of [
-  'Canary & Operationalization',
+  'Current phase — Canary & operationalization',
   'VITE_CANONICAL_WALLET_BROADCAST_ENABLED=false',
   'ctg-wallet-chain-reconciliation-v1',
 ]) {
