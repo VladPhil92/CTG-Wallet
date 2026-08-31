@@ -7,6 +7,7 @@ import { AssetSelectModal } from '@/components/ui/AssetSelectModal'
 import { ConfirmTxModal } from '@/components/ui/PinScreen'
 import { Button, InfoBox, Row, ScreenHeader } from '@/components/ui/primitives'
 import { T, br, fs } from '@/components/ui/tokens'
+import { CanaryEvidenceActions } from '@/components/wallet/CanaryEvidenceActions'
 import { ASSETS } from '@/constants'
 import { useCanonicalWalletOverview } from '@/hooks/useCanonicalWalletOverview'
 import { useCanonicalAuth } from '@/providers/CanonicalAuthProvider'
@@ -264,9 +265,10 @@ export const SendScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
       const accessToken = await canonical.getAccessToken()
       if (!accessToken) throw new Error('CANONICAL_SESSION_REQUIRED')
 
-      // Last server checkpoint before any signer is obtained. CTG One first
-      // verifies infrastructure/identity readiness, then replays the durable
-      // authorization only if current canary mode and allowlist still permit it.
+      // Complete execution boundary before provider access: CTG One verifies
+      // infrastructure/identity/readiness, durably binds this exact reviewed
+      // client commit to the intent, then replays authorization against the
+      // current kill-switch and allowlist. Any mismatch fails before signing.
       const executionAuthorization = await revalidateCanonicalWalletExecution(
         accessToken,
         authorized,
@@ -376,12 +378,14 @@ export const SendScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
           </>
         ) : BROADCAST_ENABLED ? (
           <>
-            <InfoBox color={T.amber}>CANARY: antes de obtener el signer, CTG One volverá a validar infraestructura, identidad, kill-switch y allowlist del usuario canónico. Solo después se solicitará una firma real a Privy.</InfoBox>
+            <InfoBox color={T.amber}>CANARY: antes de obtener el signer, CTG One validará infraestructura, identidad, kill-switch y allowlist; además ligará durablemente el commit exacto del artifact a este intent. Solo después se solicitará una firma real a Privy.</InfoBox>
             <Button label={broadcasting ? 'Transmitiendo canary…' : 'Firmar y transmitir canary'} disabled={broadcasting} onClick={() => setShowBroadcastPin(true)} style={{ marginTop:14 }}/>
           </>
         ) : (
           <InfoBox color={T.amber}>La firma real permanece cerrada. Se requieren simultáneamente `VITE_CANONICAL_WALLET_CANARY_BUILD=true`, `VITE_CANONICAL_WALLET_BROADCAST_ENABLED=true` y autorización canary server-side inmediatamente antes de firmar.</InfoBox>
         )}
+
+        <CanaryEvidenceActions intentId={intent.id} terminal={terminal} />
 
         {!pendingRegistrationHash && <Button label="Volver" onClick={onBack} variant="ghost" fullWidth={false} style={{ padding:'12px 36px', marginTop:18 }}/>} 
       </div>

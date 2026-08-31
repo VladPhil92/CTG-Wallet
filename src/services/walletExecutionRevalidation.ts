@@ -3,6 +3,7 @@ import {
   CanonicalWalletApiError,
   type CanonicalWalletIntentAuthorizationResult,
 } from '@/services/canonicalWalletApi'
+import { bindCanonicalWalletCanaryClient } from '@/services/walletCanaryClientProvenance'
 import { assertCanonicalWalletCanaryReadyForExecution } from '@/services/walletCanaryPreflight'
 import { parseCanonicalWalletIntent } from '@/services/walletIntentContract'
 
@@ -26,13 +27,19 @@ async function readApiError(response: Response): Promise<CanonicalWalletApiError
 }
 
 /**
- * Runs CTG One's read-only canary readiness preflight and then replays the
- * already-durable authorization against the server-only execution gate before
- * the reviewed client obtains a Privy provider/signer.
+ * Runs the complete CTG One canary execution boundary before the reviewed
+ * client obtains a Privy provider/signer:
  *
- * Neither call creates new financial evidence or accepts a client-selected
- * chain outcome. The authorization replay must return the exact same durable
- * evidence or the client refuses to broadcast.
+ * 1. authenticated server preflight proves current infrastructure/identity,
+ *    allowlist, reviewed client commit and kill-switch readiness;
+ * 2. the exact reviewed CTG-Wallet commit is durably bound to the already
+ *    authorized intent; and
+ * 3. the authorization is replayed against the current execution gate and must
+ *    return byte-for-byte equivalent durable evidence.
+ *
+ * The provenance binding is audit metadata only. This boundary never signs,
+ * broadcasts, registers a transaction hash, supplies chain outcome evidence or
+ * mutates wallet balances.
  */
 export async function revalidateCanonicalWalletExecution(
   accessToken: string,
@@ -57,13 +64,23 @@ export async function revalidateCanonicalWalletExecution(
   }
 
   // First server checkpoint: independently verify runtime schema, current
-  // canary membership, verified primary Privy identity, Polygon RPC health and
-  // native gas availability. This service does not obtain a wallet provider.
+  // canary membership, reviewed build commit, verified primary Privy identity,
+  // Polygon RPC health and native gas availability. No provider is obtained.
   await assertCanonicalWalletCanaryReadyForExecution(token, signal)
 
-  // Second server checkpoint: re-evaluate the current kill-switch/allowlist and
+  // Durable provenance checkpoint: bind the immutable reviewed client commit to
+  // this exact authorized intent before any signer/provider access. The server
+  // independently compares the public artifact commit with its server-only
+  // WALLET_CANARY_CLIENT_COMMIT_SHA expectation and permits only idempotent
+  // replay of the same commit.
+  const clientBinding = await bindCanonicalWalletCanaryClient(token, original.id, signal)
+  if (clientBinding.intentId !== original.id) {
+    throw new CanonicalWalletApiError('WALLET_CANARY_CLIENT_CONTRACT_VIOLATION', 502)
+  }
+
+  // Final server checkpoint: re-evaluate the current kill-switch/allowlist and
   // require byte-for-byte equivalent durable authorization evidence. A mode
-  // change between preflight and this request therefore still fails closed.
+  // change after preflight/binding but before this request still fails closed.
   const response = await fetch(getCanonicalWalletIntentExecutionRevalidationUrl(original.id), {
     method: 'POST',
     headers: {

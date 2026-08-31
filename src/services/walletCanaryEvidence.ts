@@ -137,6 +137,14 @@ function nullableString(value: unknown): value is string | null {
   return value === null || typeof value === 'string'
 }
 
+function normalizeIntentId(intentId: string): string {
+  const normalized = intentId.trim().toLowerCase()
+  if (!UUID_RE.test(normalized)) {
+    throw new WalletCanaryEvidenceClientError('WALLET_CANARY_EVIDENCE_INTENT_ID_INVALID', 400)
+  }
+  return normalized
+}
+
 function assertRecord(value: unknown): Record<string, unknown> {
   if (!isRecord(value)) {
     throw new WalletCanaryEvidenceClientError('WALLET_CANARY_EVIDENCE_CONTRACT_VIOLATION', 502)
@@ -192,7 +200,7 @@ function parseObservation(value: unknown): CanonicalWalletCanaryEvidenceObservat
   }
 }
 
-function parseEvidence(value: unknown): CanonicalWalletCanaryEvidence {
+function parseEvidence(value: unknown, expectedIntentId: string): CanonicalWalletCanaryEvidence {
   const body = assertRecord(value)
   const deployment = assertRecord(body.deployment)
   const clientArtifact = assertRecord(body.clientArtifact)
@@ -201,6 +209,7 @@ function parseEvidence(value: unknown): CanonicalWalletCanaryEvidence {
   const reconciliation = assertRecord(body.reconciliation)
 
   const status = typeof intent.status === 'string' ? intent.status : ''
+  const responseIntentId = typeof intent.id === 'string' ? intent.id.toLowerCase() : ''
   const assetSymbol = typeof intent.assetSymbol === 'string' ? intent.assetSymbol : ''
   const destinationAddress = typeof intent.destinationAddress === 'string'
     ? intent.destinationAddress.toLowerCase()
@@ -235,8 +244,8 @@ function parseEvidence(value: unknown): CanonicalWalletCanaryEvidence {
     || typeof schema.compatible !== 'boolean'
     || !nullableSafeInteger(schema.observedMigrationCount)
     || !nullableString(schema.observedLatestMigrationName)
-    || typeof intent.id !== 'string'
-    || !UUID_RE.test(intent.id)
+    || !UUID_RE.test(responseIntentId)
+    || responseIntentId !== expectedIntentId
     || !SUPPORTED_STATUSES.has(status)
     || intent.kind !== 'crypto_send'
     || intent.rail !== 'polygon'
@@ -322,7 +331,7 @@ function parseEvidence(value: unknown): CanonicalWalletCanaryEvidence {
       observedLatestMigrationName: schema.observedLatestMigrationName,
     },
     intent: {
-      id: intent.id,
+      id: responseIntentId,
       status: status as WalletCanaryEvidenceStatus,
       kind: 'crypto_send',
       rail: 'polygon',
@@ -397,8 +406,8 @@ async function readError(response: Response): Promise<WalletCanaryEvidenceClient
 /**
  * Reads the sanitized server-generated evidence bundle. No build provenance is
  * supplied to this GET; CTG One reads the commit/timestamp already bound to the
- * durable intent before signer access. The client independently verifies that
- * persisted commit equals this artifact and recalculates bundleDigestSha256.
+ * durable intent before signer access. The client independently verifies the
+ * requested intent id, persisted artifact commit and canonical evidence digest.
  */
 export async function fetchCanonicalWalletCanaryEvidence(
   accessToken: string,
@@ -407,9 +416,10 @@ export async function fetchCanonicalWalletCanaryEvidence(
 ): Promise<CanonicalWalletCanaryEvidence> {
   const token = accessToken.trim()
   if (!token) throw new WalletCanaryEvidenceClientError('CANONICAL_SESSION_REQUIRED', 401)
+  const expectedIntentId = normalizeIntentId(intentId)
   const buildCommit = getCanonicalWalletBuildCommitSha()
 
-  const response = await fetch(getCanonicalWalletIntentEvidenceUrl(intentId), {
+  const response = await fetch(getCanonicalWalletIntentEvidenceUrl(expectedIntentId), {
     method: 'GET',
     headers: {
       Accept: 'application/json',
@@ -429,5 +439,5 @@ export async function fetchCanonicalWalletCanaryEvidence(
     throw new WalletCanaryEvidenceClientError('WALLET_CANARY_EVIDENCE_CONTRACT_VIOLATION', 502)
   }
 
-  return verifyEvidence(parseEvidence(body), buildCommit)
+  return verifyEvidence(parseEvidence(body, expectedIntentId), buildCommit)
 }
