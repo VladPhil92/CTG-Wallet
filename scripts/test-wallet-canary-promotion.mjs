@@ -11,24 +11,22 @@ const [candidate, canary, doc] = await Promise.all([
 for (const fragment of [
   'name: Build Polygon Canary Candidate',
   'workflow_dispatch:',
-  'Require reviewed master source',
-  "test \"$GITHUB_REF\" = 'refs/heads/master'",
+  'CANONICAL_CTG_ONE_BASE_URL: https://ctgone.com',
   "VITE_CANONICAL_WALLET_CANARY_BUILD: 'true'",
   "VITE_CANONICAL_WALLET_BROADCAST_ENABLED: 'false'",
-  'wallet-canary-candidate',
-  "kind: 'ctg-wallet-polygon-canary-candidate-v1'",
-  "requiredServerMigration: '0091'",
+  "kind: 'ctg-wallet-polygon-canary-candidate-v2'",
+  "file: 'ctg-one-health.json'",
+  'authenticatedExecutionPreflightStillRequired: true',
   'serverCanaryGuardrailsRequired: true',
   'broadcastBuildGate: false',
   'realMoneyCapable: false',
   'promotionRequired: true',
   'automaticDeployment: false',
   'canary-candidate-files.sha256',
-  'ctg-wallet-polygon-canary-candidate-${{ github.sha }}',
-  'retention-days: 3',
-]) assert.ok(candidate.includes(fragment), `Canary candidate workflow missing invariant: ${fragment}`)
+]) assert.ok(candidate.includes(fragment), `Canary candidate workflow missing promotion invariant: ${fragment}`)
 
 for (const forbidden of [
+  'ctg_one_base_url:',
   "VITE_CANONICAL_WALLET_BROADCAST_ENABLED: 'true'",
   'I_UNDERSTAND_REAL_POLYGON_BROADCAST',
   'WALLET_CRYPTO_SEND_CANARY_ASSET_SYMBOL',
@@ -44,10 +42,11 @@ for (const forbidden of [
 for (const fragment of [
   'candidate_run_id:',
   'actions: read',
+  'CANONICAL_CTG_ONE_BASE_URL: https://ctgone.com',
   'Require reviewed master source and real-money acknowledgement',
   "test \"$GITHUB_REF\" = 'refs/heads/master'",
+  'I_UNDERSTAND_REAL_POLYGON_BROADCAST',
   'Validate candidate run provenance and artifact',
-  'EXPECTED_CTG_ONE_BASE_URL: ${{ inputs.ctg_one_base_url }}',
   'repos/${GITHUB_REPOSITORY}/actions/runs/${CANDIDATE_RUN_ID}',
   '.name == "Build Polygon Canary Candidate"',
   '.path == ".github/workflows/wallet-canary-candidate.yml"',
@@ -59,19 +58,29 @@ for (const fragment of [
   '.expired == false',
   'gh run download "$CANDIDATE_RUN_ID"',
   'candidate-artifact/canary-candidate-manifest.json',
+  'candidate-artifact/ctg-one-health.json',
+  '.kind == "ctg-wallet-polygon-canary-candidate-v2"',
   '.ctgOneBaseUrl == $origin',
-  '.requiredServerMigration == "0091"',
-  '.serverCanaryGuardrailsRequired == true',
-  '.broadcastBuildGate == false',
-  '.realMoneyCapable == false',
-  '.promotionRequired == true',
+  '.requiredServerMigration == $migration',
+  '.requiredServerMigrationCount == 91',
+  '.reviewedServerBaseline.repository == $server_repo',
+  '.reviewedServerBaseline.commit == $server_commit',
+  '.reviewedServerBaseline.migration.blobSha == $migration_blob',
+  '.liveServerEvidence.file == "ctg-one-health.json"',
+  '.liveServerEvidence.deploymentProvider == "render"',
+  '.liveServerEvidence.databaseSchemaCompatible == true',
+  '.liveServerEvidence.schemaCompatible == true',
+  '.authenticatedExecutionPreflightStillRequired == true',
+  'manifest_deploy_sha=',
+  'health_deploy_sha=',
+  'test "$manifest_deploy_sha" = "$health_deploy_sha"',
   'sha256sum --check canary-candidate-files.sha256',
-  'I_UNDERSTAND_REAL_POLYGON_BROADCAST',
+  "VITE_CTG_ONE_BASE_URL: ${{ env.CANONICAL_CTG_ONE_BASE_URL }}",
   "VITE_CANONICAL_WALLET_CANARY_BUILD: 'true'",
   "VITE_CANONICAL_WALLET_BROADCAST_ENABLED: 'true'",
   'candidateWorkflowRunId: process.env.CANDIDATE_RUN_ID',
-  "requiredServerMigration: '0091'",
-  'serverCanaryGuardrailsRequired: true',
+  'candidateRuntimeEvidenceRequired: true',
+  'authenticatedExecutionPreflightRequired: true',
   'candidateArtifactRequired: true',
   'candidateCommitMatchRequired: true',
   'candidateOriginMatchRequired: true',
@@ -82,42 +91,44 @@ for (const fragment of [
 ]) assert.ok(canary.includes(fragment), `Promoted canary workflow missing invariant: ${fragment}`)
 
 for (const forbidden of [
+  'ctg_one_base_url:',
   'WALLET_CRYPTO_SEND_CANARY_ASSET_SYMBOL',
   'WALLET_CRYPTO_SEND_CANARY_MAX_AMOUNT_BASE_UNITS',
   'WALLET_CRYPTO_SEND_CANARY_DESTINATION_ADDRESS',
-]) assert.ok(!canary.includes(forbidden), `Promoted artifact must not receive server-only guardrail values: ${forbidden}`)
+]) assert.ok(!canary.includes(forbidden), `Promoted artifact must not accept arbitrary origin or server-only guardrail values: ${forbidden}`)
 
 const masterSourceIndex = canary.indexOf('Require reviewed master source and real-money acknowledgement')
 const candidateValidationIndex = canary.indexOf('Validate candidate run provenance and artifact')
 const checkoutIndex = canary.indexOf('Checkout code')
 const buildIndex = canary.indexOf('Build canary bundle')
-assert.ok(masterSourceIndex >= 0, 'Real-broadcast workflow must require master source.')
+assert.ok(masterSourceIndex >= 0, 'Real-broadcast workflow must require master source and acknowledgement.')
 assert.ok(candidateValidationIndex > masterSourceIndex, 'Candidate evidence must be validated only after master + acknowledgement gates pass.')
-assert.ok(checkoutIndex > candidateValidationIndex, 'Candidate run, manifest, origin, guardrail contract and integrity must all be accepted before checkout/build steps begin.')
+assert.ok(checkoutIndex > candidateValidationIndex, 'Candidate run, V2 manifest, runtime evidence and integrity must all be accepted before checkout/build steps begin.')
 assert.ok(buildIndex > checkoutIndex, 'Real-broadcast build must happen only after candidate validation and checkout.')
 
 for (const fragment of [
   'two-step promotion',
   'cannot broadcast',
   'same Git commit',
+  'canonical `https://ctgone.com` origin',
   'successful candidate workflow run',
-  'expired candidate artifacts are rejected',
-  'reviewed `master` source',
-  'exact candidate workflow path',
-  'same CTG One origin',
+  'Expired candidate artifacts are rejected',
+  'candidate manifest V2',
+  '`ctg-one-health.json`',
+  'Render deployment commit',
+  'database schema compatibility',
   'candidate SHA-256 inventory',
   'does not activate CTG One',
   'does not deploy either artifact automatically',
   'WALLET_CRYPTO_SEND_EXECUTION_MODE=disabled',
   '0091_wallet_canary_execution_guardrails_v1',
-  'requiredServerMigration: "0091"',
   'serverCanaryGuardrailsRequired: true',
   'WALLET_CRYPTO_SEND_CANARY_ASSET_SYMBOL',
   'WALLET_CRYPTO_SEND_CANARY_MAX_AMOUNT_BASE_UNITS',
   'WALLET_CRYPTO_SEND_CANARY_DESTINATION_ADDRESS',
   'canaryGuardrailsConfigured=true',
-  'must never contain the configured canary asset, maximum amount or approved destination',
+  'authenticated execution preflight',
   'real Polygon transaction remains a separate operator action',
 ]) assert.ok(doc.includes(fragment), `Canary promotion documentation missing invariant: ${fragment}`)
 
-console.log('CTG Wallet Guardrail-aware Canary Candidate Promotion V1 invariants: PASS')
+console.log('CTG Wallet Candidate V2 -> reviewed real-broadcast Canary Promotion invariants: PASS')

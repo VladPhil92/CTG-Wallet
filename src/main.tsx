@@ -25,25 +25,15 @@ Sentry.init({
   dsn: import.meta.env.VITE_SENTRY_DSN,
   environment: sentryEnvironment,
   release: sentryRelease,
-  // Only enable in production to avoid noise in dev.
   enabled: import.meta.env.PROD,
   sendDefaultPii: false,
   tracesSampleRate: 0.2,
-  // Financial surfaces are intentionally replay-free. Lifecycle diagnostics use
-  // sanitized spans/breadcrumbs instead of screenshots or DOM recordings.
   replaysSessionSampleRate: 0,
   replaysOnErrorSampleRate: 0,
-  // Wallet telemetry intentionally keeps our sanitized lifecycle breadcrumbs and
-  // drops generic network/console breadcrumbs that can carry dynamic URLs or
-  // application payload fragments.
   beforeBreadcrumb(breadcrumb) {
-    if (breadcrumb.category === 'fetch' || breadcrumb.category === 'xhr' || breadcrumb.category === 'console') {
-      return null
-    }
+    if (breadcrumb.category === 'fetch' || breadcrumb.category === 'xhr' || breadcrumb.category === 'console') return null
     return breadcrumb
   },
-  // Do not attach browser request metadata, user objects or arbitrary extras to
-  // error events. Canonical wallet lifecycle diagnostics use explicit safe tags.
   beforeSend(event) {
     delete event.user
     delete event.request
@@ -57,8 +47,31 @@ Sentry.setTag('ctg.wallet.canary_build', import.meta.env.VITE_CANONICAL_WALLET_C
 Sentry.setTag('ctg.wallet.broadcast_enabled', import.meta.env.VITE_CANONICAL_WALLET_BROADCAST_ENABLED === 'true' ? 'true' : 'false')
 installWalletFetchObservability()
 
+function installSecurityCriticalServiceWorkerRefresh() {
+  if (!('serviceWorker' in navigator)) return
+
+  // The generated worker imports public/security-sw-refresh.js and performs the
+  // forced navigation on activation. Keeping the navigation in the worker is
+  // essential because a stale pre-fix page cannot be assumed to contain new
+  // controllerchange logic. The page only requests update checks.
+  const checkForUpdate = () => {
+    void navigator.serviceWorker.ready
+      .then((registration) => registration.update())
+      .catch(() => undefined)
+  }
+
+  if (document.readyState === 'complete') checkForUpdate()
+  else window.addEventListener('load', checkForUpdate, { once: true })
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') checkForUpdate()
+  })
+}
+
+installSecurityCriticalServiceWorkerRefresh()
+
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <App />
-  </React.StrictMode>
+  </React.StrictMode>,
 )
