@@ -13,6 +13,10 @@ import {
   CanonicalIdentityError,
   resolveVerifiedPrimaryPrivyEvmWallet,
 } from '@/services/canonicalIdentity'
+import {
+  buildWalletParityReadiness,
+  type WalletParityReadiness,
+} from '@/services/walletParityReadiness'
 
 interface Props {
   children: ReactNode
@@ -138,6 +142,78 @@ function GateShell({
   )
 }
 
+function ReadinessChecklist({ readiness }: { readiness: WalletParityReadiness }) {
+  const statusMark = (status: 'pass' | 'pending' | 'blocked') => {
+    if (status === 'pass') return '✓'
+    if (status === 'blocked') return '!'
+    return '…'
+  }
+
+  return (
+    <div
+      data-wallet-parity-readiness={readiness.version}
+      style={{
+        border: `1px solid ${T.brd}`,
+        borderRadius: br.md,
+        padding: 14,
+        background: T.bg1,
+      }}
+    >
+      <div style={{ marginBottom: 10, color: T.w, fontSize: fs.sm, fontWeight: 700 }}>
+        Preparación de paridad Web ↔ PWA
+      </div>
+      <div style={{ display: 'grid', gap: 9 }}>
+        {readiness.checks.map(check => (
+          <div
+            key={check.key}
+            data-wallet-parity-check={check.key}
+            data-wallet-parity-status={check.status}
+            style={{ display: 'grid', gridTemplateColumns: '24px 1fr', gap: 8, alignItems: 'start' }}
+          >
+            <div
+              aria-hidden="true"
+              style={{
+                width: 20,
+                height: 20,
+                borderRadius: '50%',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                border: `1px solid ${check.status === 'pass' ? T.brdA : T.brd}`,
+                color: check.status === 'pass' ? T.gold : T.w40,
+                fontSize: fs.xs,
+                fontWeight: 700,
+              }}
+            >
+              {statusMark(check.status)}
+            </div>
+            <div>
+              <div style={{ color: T.w80, fontSize: fs.xs, fontWeight: 700 }}>
+                {check.label}
+              </div>
+              <div style={{ marginTop: 2, color: T.w40, fontSize: fs.xs, lineHeight: 1.45 }}>
+                {check.detail}
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+      <div
+        style={{
+          marginTop: 12,
+          paddingTop: 12,
+          borderTop: `1px solid ${T.brd}`,
+          color: T.w40,
+          fontSize: fs.xs,
+          lineHeight: 1.5,
+        }}
+      >
+        Read model: {readiness.readParityReady ? 'listo' : 'pendiente'} · Identidad determinística: {readiness.identityParityReady ? 'lista' : 'pendiente'}
+      </div>
+    </div>
+  )
+}
+
 /**
  * Canonical identity gate for wallet linking and signing authority.
  *
@@ -161,9 +237,43 @@ export function CanonicalWalletIdentityGate({ children }: Props) {
   })
   const identityLink = useCanonicalWalletIdentityLink()
 
-  const embeddedWallet = useMemo(
-    () => wallets.find(wallet => wallet.walletClientType === 'privy') ?? null,
+  const embeddedPrivyWallets = useMemo(
+    () => wallets.filter(wallet => wallet.walletClientType === 'privy'),
     [wallets],
+  )
+  const embeddedWallet = embeddedPrivyWallets.length === 1 ? embeddedPrivyWallets[0] : null
+
+  const parityReadiness = useMemo(
+    () => buildWalletParityReadiness({
+      canonicalAuthenticated: canonical.isAuthenticated && Boolean(canonical.user),
+      hasLocalPin,
+      isLocalWalletLocked,
+      overviewState: overview.isPending
+        ? 'pending'
+        : overview.error
+          ? 'error'
+          : overview.data
+            ? 'ready'
+            : 'idle',
+      overview: overview.data ?? null,
+      privyReady,
+      privyAuthenticated,
+      embeddedPrivyWalletAddresses: embeddedPrivyWallets.map(wallet => wallet.address),
+      identityLinkFeatureEnabled: identityLink.featureEnabled,
+    }),
+    [
+      canonical.isAuthenticated,
+      canonical.user,
+      embeddedPrivyWallets,
+      hasLocalPin,
+      identityLink.featureEnabled,
+      isLocalWalletLocked,
+      overview.data,
+      overview.error,
+      overview.isPending,
+      privyAuthenticated,
+      privyReady,
+    ],
   )
 
   const verificationIssue = useMemo<GateIssue | null>(() => {
@@ -173,18 +283,24 @@ export function CanonicalWalletIdentityGate({ children }: Props) {
       const canonicalWallet = resolveVerifiedPrimaryPrivyEvmWallet(
         overview.data.externalAccounts,
       )
-      if (!embeddedWallet) {
+      if (embeddedPrivyWallets.length === 0) {
         throw new CanonicalIdentityError(
           'CANONICAL_WALLET_NOT_LINKED',
           'Verified canonical wallet exists but no embedded Privy wallet is active.',
         )
       }
-      assertCanonicalWalletAddress(embeddedWallet.address, canonicalWallet.address)
+      if (embeddedPrivyWallets.length > 1) {
+        throw new CanonicalIdentityError(
+          'CANONICAL_WALLET_AMBIGUOUS',
+          'More than one embedded Privy wallet is active. Signing must stop for operator review.',
+        )
+      }
+      assertCanonicalWalletAddress(embeddedPrivyWallets[0].address, canonicalWallet.address)
       return null
     } catch (error) {
       return issueFromError(error)
     }
-  }, [embeddedWallet, overview.data])
+  }, [embeddedPrivyWallets, overview.data])
 
   if (canonical.isLoading || !canonical.isAuthenticated) {
     return children
@@ -241,7 +357,7 @@ export function CanonicalWalletIdentityGate({ children }: Props) {
       )
     }
 
-    if (!privyAuthenticated || !embeddedWallet) {
+    if (!privyAuthenticated) {
       return (
         <GateShell
           badge="Firma bloqueada"
@@ -265,9 +381,10 @@ export function CanonicalWalletIdentityGate({ children }: Props) {
           title={verificationIssue.title}
           detail={verificationIssue.detail}
         >
-          <p style={{ margin: 0, color: T.w25, fontSize: fs.xs }}>
+          <p style={{ margin: '0 0 16px', color: T.w25, fontSize: fs.xs }}>
             Código: {verificationIssue.code}
           </p>
+          <ReadinessChecklist readiness={parityReadiness} />
         </GateShell>
       )
     }
@@ -301,7 +418,9 @@ export function CanonicalWalletIdentityGate({ children }: Props) {
         badge="Vinculación en validación"
         title="CTG Wallet está protegido; la vinculación final sigue en validación"
         detail="Tu cuenta CTG One y el PIN local ya fueron validados. La Wallet permanecerá en modo seguro hasta que CTG One confirme Privy, la identidad canónica y el inventario legacy. No se asociará ni reasignará una dirección sin evidencia verificable."
-      />
+      >
+        <ReadinessChecklist readiness={parityReadiness} />
+      </GateShell>
     )
   }
 
@@ -316,15 +435,18 @@ export function CanonicalWalletIdentityGate({ children }: Props) {
         <p style={{ margin: '0 0 16px', color: T.w25, fontSize: fs.xs }}>
           Código: {issue.code}
         </p>
+        <ReadinessChecklist readiness={parityReadiness} />
         {!issue.operatorReview ? (
-          <Button
-            label="Volver a verificar"
-            variant="ghost"
-            onClick={() => {
-              identityLink.reset()
-              void overview.refetch()
-            }}
-          />
+          <div style={{ marginTop: 16 }}>
+            <Button
+              label="Volver a verificar"
+              variant="ghost"
+              onClick={() => {
+                identityLink.reset()
+                void overview.refetch()
+              }}
+            />
+          </div>
         ) : null}
       </GateShell>
     )
@@ -336,12 +458,15 @@ export function CanonicalWalletIdentityGate({ children }: Props) {
       title="Vincula tu wallet existente"
       detail="CTG One verificará la sesión Supabase, el token de identidad Privy y la evidencia legacy almacenada en servidor. La app no enviará una dirección de wallet ni podrá sustituir la registrada."
     >
-      <Button
-        label="Vincular wallet existente"
-        disabled={!identityLink.canLink}
-        loading={identityLink.isPending}
-        onClick={() => identityLink.mutate('legacy_preserve')}
-      />
+      <ReadinessChecklist readiness={parityReadiness} />
+      <div style={{ marginTop: 16 }}>
+        <Button
+          label="Vincular wallet existente"
+          disabled={!identityLink.canLink}
+          loading={identityLink.isPending}
+          onClick={() => identityLink.mutate('legacy_preserve')}
+        />
+      </div>
       {!identityLink.canLink ? (
         <p style={{ margin: '12px 0 0', color: T.w25, fontSize: fs.xs, lineHeight: 1.5 }}>
           Se requiere la sesión Privy derivada de CTG One y un token de identidad disponible antes de continuar.
