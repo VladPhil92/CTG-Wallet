@@ -3,12 +3,13 @@ import { spawnSync } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 
-const [vercelText, packageText, lockText, productionWorkflowText, identityBoundaryText] = await Promise.all([
+const [vercelText, packageText, lockText, productionWorkflowText, identityBoundaryText, runtimeVerifierText] = await Promise.all([
   readFile(new URL('../vercel.json', import.meta.url), 'utf8'),
   readFile(new URL('../package.json', import.meta.url), 'utf8'),
   readFile(new URL('../package-lock.json', import.meta.url), 'utf8'),
   readFile(new URL('../.github/workflows/deploy-production.yml', import.meta.url), 'utf8'),
   readFile(new URL('./verify-production-identity-boundary.mjs', import.meta.url), 'utf8'),
+  readFile(new URL('./verify-production-runtime-manifest.mjs', import.meta.url), 'utf8'),
 ])
 const vercel = JSON.parse(vercelText)
 const packageJson = JSON.parse(packageText)
@@ -134,6 +135,7 @@ assert.equal(
 )
 for (const requiredGate of [
   'scripts/test-wallet-canary-candidate.mjs',
+  'scripts/test-controlled-identity-activation.mjs',
   'scripts/test-auth-regression-boundary.mjs',
   'scripts/test-pwa-security-refresh.mjs',
   'scripts/test-vercel-deployment-contract.mjs',
@@ -155,13 +157,19 @@ assert.ok(
   !String(buildEnv.VITE_CTG_ONE_SUPABASE_PUBLISHABLE_KEY ?? '').startsWith('sb_secret_'),
   'Vercel must never expose a Supabase secret key to the Vite client.',
 )
-for (const gate of [
-  'VITE_PRIVY_JWT_AUTH_ENABLED',
-  'VITE_CANONICAL_WALLET_IDENTITY_LINK_ENABLED',
-  'VITE_CANONICAL_WALLET_CANARY_BUILD',
-  'VITE_CANONICAL_WALLET_BROADCAST_ENABLED',
+
+assert.equal(buildEnv.VITE_PRIVY_JWT_AUTH_ENABLED, 'true', 'Controlled production must enable canonical CTG One to Privy JWT auth.')
+assert.equal(buildEnv.VITE_CANONICAL_WALLET_IDENTITY_LINK_ENABLED, 'true', 'Controlled production must enable explicit trusted canonical identity linking.')
+assert.equal(buildEnv.VITE_CANONICAL_WALLET_CANARY_BUILD, 'false', 'Controlled identity activation must not enable a financial canary build.')
+assert.equal(buildEnv.VITE_CANONICAL_WALLET_BROADCAST_ENABLED, 'false', 'Controlled identity activation must keep transaction broadcast disabled.')
+
+for (const invariant of [
+  'privyJwtAuth: true',
+  'canonicalIdentityLink: true',
+  'canaryBuild: false',
+  'broadcast: false',
 ]) {
-  assert.equal(buildEnv[gate], 'false', `${gate} must remain explicitly false in the normal Vercel build contract.`)
+  assert.ok(runtimeVerifierText.includes(invariant), `Production runtime verifier must certify controlled activation invariant: ${invariant}`)
 }
 
-console.log('CTG Wallet Vercel deployment contract: PASS')
+console.log('CTG Wallet Vercel controlled identity deployment contract: PASS')
