@@ -53,15 +53,25 @@ if (recoveryUrl) {
 
 requireValue('VITE_PRIVY_APP_ID')
 
-for (const gate of [
+const requiredTrueGates = [
   'VITE_PRIVY_JWT_AUTH_ENABLED',
   'VITE_CANONICAL_WALLET_IDENTITY_LINK_ENABLED',
+]
+for (const gate of requiredTrueGates) {
+  const current = requireValue(gate)
+  if (current && current !== 'true') {
+    failures.push(`${gate} must be explicitly true for the controlled canonical identity activation profile.`)
+  }
+}
+
+const requiredFalseGates = [
   'VITE_CANONICAL_WALLET_CANARY_BUILD',
   'VITE_CANONICAL_WALLET_BROADCAST_ENABLED',
-]) {
+]
+for (const gate of requiredFalseGates) {
   const current = requireValue(gate)
   if (current && current !== 'false') {
-    failures.push(`${gate} must be explicitly false for the normal Vercel production/preview Wallet artifact.`)
+    failures.push(`${gate} must remain explicitly false while controlled identity activation is being certified.`)
   }
 }
 
@@ -71,4 +81,4 @@ if (failures.length > 0) {
   process.exit(1)
 }
 
-console.log(`CTG Wallet Vercel environment preflight: PASS (${process.env.VERCEL_ENV ?? 'unknown'})`)
+console.log(`CTG Wallet controlled identity activation preflight: PASS (${process.env.VERCEL_ENV ?? 'unknown'})`)
