@@ -1,0 +1,40 @@
+name: Production Identity Boundary
+
+on:
+  pull_request:
+    paths:
+      - 'scripts/verify-production-identity-boundary.mjs'
+      - '.github/workflows/deploy-production.yml'
+      - '.github/workflows/production-identity-boundary.yml'
+  push:
+    branches: [master]
+    paths:
+      - 'scripts/verify-production-identity-boundary.mjs'
+      - '.github/workflows/deploy-production.yml'
+      - '.github/workflows/production-identity-boundary.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  identity-boundary:
+    name: Certify CTG One production identity boundary
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24.20.0'
+
+      - name: Verify credential-free production identity boundary
+        env:
+          CTG_ONE_IDENTITY_PROOF_URL: https://ctgone.com/api/wallet/identity/proof
+          WALLET_ORIGIN: https://ctg-one-wallet.vercel.app
+          IDENTITY_BOUNDARY_ATTEMPTS: '3'
+          IDENTITY_BOUNDARY_INTERVAL_MS: '5000'
+        run: node scripts/verify-production-identity-boundary.mjs
