@@ -1,0 +1,95 @@
+import assert from 'node:assert/strict'
+import { readdir, readFile } from 'node:fs/promises'
+import path from 'node:path'
+
+const root = process.cwd()
+const srcRoot = path.join(root, 'src')
+const executionPath = 'src/services/walletSendExecution.ts'
+const sendScreenPath = 'src/screens/SendScreen.tsx'
+
+async function collectSourceFiles(dir) {
+  const entries = await readdir(dir, { withFileTypes: true })
+  const files = []
+  for (const entry of entries) {
+    const full = path.join(dir, entry.name)
+    if (entry.isDirectory()) files.push(...await collectSourceFiles(full))
+    else if (/\.(ts|tsx)$/.test(entry.name)) files.push(full)
+  }
+  return files
+}
+
+const sourceFiles = await collectSourceFiles(srcRoot)
+const sources = new Map()
+for (const file of sourceFiles) {
+  const relative = path.relative(root, file).split(path.sep).join('/')
+  sources.set(relative, await readFile(file, 'utf8'))
+}
+
+const liveSignerPatterns = [
+  '.getSigner(',
+  '.sendTransaction(',
+  '.signTransaction(',
+]
+
+for (const [file, source] of sources) {
+  for (const pattern of liveSignerPatterns) {
+    if (source.includes(pattern) && file !== executionPath) {
+      throw new Error(`Live signer primitive ${pattern} is outside canonical executor: ${file}`)
+    }
+  }
+
+  if (/eth_sendTransaction/.test(source)) {
+    throw new Error(`Raw eth_sendTransaction is forbidden in client source: ${file}`)
+  }
+
+  if (source.includes('.getEthereumProvider(') && file !== sendScreenPath) {
+    throw new Error(`Privy EIP-1193 provider access is outside reviewed SendScreen handoff: ${file}`)
+  }
+}
+
+const execution = sources.get(executionPath) ?? ''
+for (const fragment of [
+  'new BrowserProvider(eip1193Provider)',
+  'await provider.getSigner()',
+  'await signer.getAddress()',
+  'await signer.sendTransaction(transaction)',
+  'assertCanonicalWalletAddress(authorizedWallet, canonicalWalletAddress)',
+]) {
+  assert.ok(execution.includes(fragment), `Canonical executor missing signer invariant: ${fragment}`)
+}
+
+const sendScreen = sources.get(sendScreenPath) ?? ''
+for (const fragment of [
+  "VITE_CANONICAL_WALLET_BROADCAST_ENABLED === 'true'",
+  'embeddedWallet.getEthereumProvider()',
+  'broadcastCanonicalWalletSend(',
+  'persistPendingWalletSubmissionRecovery(authorized, txHash)',
+  'await registerExistingHash(txHash)',
+]) {
+  assert.ok(sendScreen.includes(fragment), `Reviewed SendScreen handoff missing invariant: ${fragment}`)
+}
+
+const authAdapter = sources.get('src/services/authAdapter.ts') ?? ''
+for (const fragment of [
+  'LEGACY_WALLET_SIGNER_DISABLED_USE_CANONICAL_SEND',
+  'getEthersProvider: disabled',
+  'getSigner: disabled',
+]) {
+  assert.ok(authAdapter.includes(fragment), `Legacy auth signer surface must fail closed: ${fragment}`)
+}
+
+const blockchainService = sources.get('src/services/blockchainService.ts') ?? ''
+for (const fragment of [
+  'LEGACY_BROWSER_PROVIDER_DISABLED_USE_CANONICAL_SEND',
+  'LEGACY_SEND_DISABLED_USE_CANONICAL_INTENT',
+]) {
+  assert.ok(blockchainService.includes(fragment), `Legacy blockchain signing surface must fail closed: ${fragment}`)
+}
+
+const swapService = sources.get('src/services/swapService.ts') ?? ''
+assert.ok(
+  swapService.includes('LEGACY_SWAP_EXECUTION_DISABLED_PENDING_CANONICAL_INTENT'),
+  'Legacy swap execution must fail closed until a canonical swap intent exists.',
+)
+
+console.log('CTG One Wallet exclusive signing boundary: PASS')
