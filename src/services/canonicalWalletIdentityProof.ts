@@ -1,4 +1,3 @@
-import { sha256, toUtf8Bytes } from 'ethers'
 import { getCtgOneBaseUrl } from '@/config/ctgOne'
 
 export const CANONICAL_WALLET_IDENTITY_PROOF_VERSION = 'ctg-wallet-identity-proof-v1' as const
@@ -139,13 +138,24 @@ export async function fetchCanonicalWalletIdentityProof(
   return parseCanonicalWalletIdentityProof(payload)
 }
 
-export function buildCanonicalWalletPrincipalBindingDigest(input: {
+async function sha256Hex(material: string): Promise<string> {
+  const subtle = globalThis.crypto?.subtle
+  if (!subtle) {
+    throw new CanonicalWalletIdentityProofError('WALLET_IDENTITY_PROOF_CRYPTO_UNAVAILABLE', 503)
+  }
+
+  const bytes = new TextEncoder().encode(material)
+  const digest = await subtle.digest('SHA-256', bytes)
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
+}
+
+export async function buildCanonicalWalletPrincipalBindingDigest(input: {
   canonicalUserId: string
   privyUserId: string
   walletAddress: string
   linkMode: CanonicalWalletIdentityProofLinkMode
   verifiedAt: string
-}): string {
+}): Promise<string> {
   const canonicalUserId = input.canonicalUserId.trim()
   const privyUserId = input.privyUserId.trim()
   const walletAddress = input.walletAddress.trim().toLowerCase()
@@ -175,7 +185,7 @@ export function buildCanonicalWalletPrincipalBindingDigest(input: {
     input.verifiedAt,
   ].join('\0')
 
-  return sha256(toUtf8Bytes(material)).slice(2)
+  return sha256Hex(material)
 }
 
 function equalDigest(left: string, right: string): boolean {
@@ -187,10 +197,10 @@ function equalDigest(left: string, right: string): boolean {
   return difference === 0
 }
 
-export function verifyCanonicalWalletIdentityProof(
+export async function verifyCanonicalWalletIdentityProof(
   proof: CanonicalWalletIdentityProof,
   input: CanonicalWalletIdentityProofVerificationInput,
-): CanonicalWalletIdentityProof {
+): Promise<CanonicalWalletIdentityProof> {
   const canonicalUserId = input.canonicalUserId.trim()
   const privyUserId = input.privyUserId.trim()
   const activeWalletAddress = input.activeWalletAddress.trim().toLowerCase()
@@ -208,7 +218,7 @@ export function verifyCanonicalWalletIdentityProof(
     throw new CanonicalWalletIdentityProofError('WALLET_IDENTITY_PROOF_LEGACY_MISMATCH', 409)
   }
 
-  const expectedDigest = buildCanonicalWalletPrincipalBindingDigest({
+  const expectedDigest = await buildCanonicalWalletPrincipalBindingDigest({
     canonicalUserId,
     privyUserId,
     walletAddress: activeWalletAddress,
