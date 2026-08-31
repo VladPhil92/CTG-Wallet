@@ -74,14 +74,21 @@ for (const fragment of [
 
 const sendScreen = sources.get(sendScreenPath) ?? ''
 for (const fragment of [
+  "VITE_CANONICAL_WALLET_CANARY_BUILD === 'true'",
   "VITE_CANONICAL_WALLET_BROADCAST_ENABLED === 'true'",
+  'const executionAuthorization = await revalidateCanonicalWalletExecution(',
   'embeddedWallet.getEthereumProvider()',
   'broadcastCanonicalWalletSend(',
-  'persistPendingWalletSubmissionRecovery(authorized, txHash)',
-  'await registerExistingHash(txHash)',
+  'persistPendingWalletSubmissionRecovery(executionAuthorization, txHash)',
+  'await registerExistingHash(txHash, executionAuthorization)',
 ]) {
   assert.ok(sendScreen.includes(fragment), `Reviewed SendScreen handoff missing invariant: ${fragment}`)
 }
+const revalidationIndex = sendScreen.indexOf('const executionAuthorization = await revalidateCanonicalWalletExecution(')
+const providerIndex = sendScreen.indexOf('embeddedWallet.getEthereumProvider()', revalidationIndex)
+const broadcastIndex = sendScreen.indexOf('broadcastCanonicalWalletSend(', providerIndex)
+assert.ok(revalidationIndex >= 0 && providerIndex > revalidationIndex && broadcastIndex > providerIndex,
+  'Server execution revalidation must precede Privy provider access and canonical broadcast.')
 
 const authAdapter = sources.get('src/services/authAdapter.ts') ?? ''
 for (const fragment of [
@@ -134,4 +141,4 @@ for (const forbidden of [
   assert.ok(!swapScreen.includes(forbidden), `Swap UI must not fabricate or directly execute financial state: ${forbidden}`)
 }
 
-console.log('CTG One Wallet exclusive signing and non-authoritative legacy execution boundary: PASS')
+console.log('CTG One Wallet exclusive signing, canary revalidation and non-authoritative legacy execution boundary: PASS')

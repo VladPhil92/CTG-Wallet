@@ -1,0 +1,88 @@
+name: Build Polygon Canary Artifact
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: 'Type I_UNDERSTAND_REAL_POLYGON_BROADCAST to build a real-broadcast canary artifact'
+        required: true
+        type: string
+      ctg_one_base_url:
+        description: 'Canonical CTG One HTTPS origin'
+        required: true
+        default: 'https://ctgone.com'
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wallet-polygon-canary-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-canary:
+    name: Build reviewed real-broadcast canary
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: wallet-canary
+
+    steps:
+      - name: Require explicit real-money acknowledgement
+        env:
+          CONFIRMATION: ${{ inputs.confirmation }}
+          CTG_ONE_BASE_URL: ${{ inputs.ctg_one_base_url }}
+        run: |
+          test "$CONFIRMATION" = "I_UNDERSTAND_REAL_POLYGON_BROADCAST"
+          case "$CTG_ONE_BASE_URL" in
+            https://*) ;;
+            *) echo "Canary CTG One origin must use HTTPS" >&2; exit 1 ;;
+          esac
+
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24.20.0'
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Run full quality gate with money movement still disabled
+        run: npm run check
+        env:
+          VITE_CANONICAL_WALLET_CANARY_BUILD: 'false'
+          VITE_CANONICAL_WALLET_BROADCAST_ENABLED: 'false'
+
+      - name: Build canary bundle
+        run: npm run build
+        env:
+          VITE_NETWORK: polygon
+          VITE_CTG_ONE_BASE_URL: ${{ inputs.ctg_one_base_url }}
+          VITE_PRIVY_APP_ID: ${{ secrets.VITE_PRIVY_APP_ID }}
+          VITE_CANONICAL_WALLET_CANARY_BUILD: 'true'
+          VITE_CANONICAL_WALLET_BROADCAST_ENABLED: 'true'
+          VITE_SENTRY_ENVIRONMENT: wallet-canary
+          VITE_SENTRY_DSN: ${{ secrets.VITE_SENTRY_DSN }}
+
+      - name: Write canary build manifest
+        run: |
+          cat > dist/canary-manifest.json <<EOF
+          {
+            "kind": "ctg-wallet-polygon-canary-v1",
+            "commit": "${GITHUB_SHA}",
+            "ctgOneBaseUrl": "${{ inputs.ctg_one_base_url }}",
+            "broadcastBuildGate": true,
+            "serverExecutionRevalidationRequired": true
+          }
+          EOF
+
+      - name: Upload canary artifact only
+        uses: actions/upload-artifact@v6
+        with:
+          name: ctg-wallet-polygon-canary-${{ github.sha }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 1
