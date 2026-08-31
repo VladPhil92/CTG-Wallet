@@ -26,7 +26,7 @@ Wallet lifecycle telemetry is deliberately metadata-only. The client may emit:
 - sanitized uppercase application error code;
 - release, environment and delivery surface tags.
 
-It must never emit or inspect:
+No request/response bodies are inspected by the observability layer. It must never emit or inspect:
 
 - authentication headers, access tokens, cookies or request bodies;
 - response bodies;
