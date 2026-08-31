@@ -63,9 +63,10 @@ for (const fragment of [
   'canonicalSupabase.auth.signInWithPassword({',
   'email: normalized,',
   'password,',
+  'options: captchaToken ? { captchaToken } : undefined',
   'canonicalSupabase.auth.getUser(candidate)',
   'isAuthenticated: Boolean(user && accessToken)',
-  'reauthenticateWithPassword: (password: string) => Promise<void>',
+  'reauthenticateWithPassword: (password: string, captchaToken?: string) => Promise<void>',
   'data.user?.id !== currentUser.id',
   "const [isPasswordRecovery, setIsPasswordRecovery] = useState(false)",
   "if (event === 'PASSWORD_RECOVERY') setRecoveryMode(true)",
@@ -136,6 +137,8 @@ for (const fragment of [
   "change_new: 'Nuevo PIN (4 dígitos)'",
   '.slice(0, 4)',
   'disabled={pinInput.length !== 4}',
+  'action="ctg_wallet_password_change"',
+  'changePassword(currentPassword, newPassword, captchaToken ?? undefined)',
 ]) {
   assert.ok(securityScreen.includes(fragment), `Security settings invariant missing: ${fragment}`)
 }
@@ -179,6 +182,8 @@ for (const fragment of [
   'No sustituye el PIN local de 4 dígitos',
   'CTG Wallet no crea una contraseña paralela ni reutiliza esa contraseña como PIN local',
   'Verifica tu correo y contraseña de CTG One',
+  'action="ctg_wallet_login"',
+  'action="ctg_wallet_recovery"',
 ]) {
   assert.ok(welcomeScreen.includes(fragment), `Canonical password/PIN UX separation missing invariant: ${fragment}`)
 }
@@ -210,4 +215,4 @@ for (const fragment of [
 assert.ok(!main.includes("addEventListener('controllerchange'"), 'Stale-client remediation must not depend on controllerchange code in the potentially stale page bundle.')
 assert.ok(main.includes('registration.update()'), 'Foreground PWA clients must continue requesting service-worker update checks.')
 
-console.log('CTG Wallet canonical authentication, password/PIN separation, global financial-read PIN gate, lockout, recovery and stale-PWA regression boundary: PASS')
+console.log('CTG Wallet canonical authentication, captcha-aware reauthentication, password/PIN separation, global financial-read PIN gate, lockout, recovery and stale-PWA regression boundary: PASS')
