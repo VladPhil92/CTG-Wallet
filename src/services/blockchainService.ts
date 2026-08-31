@@ -5,6 +5,7 @@
  */
 
 import { ethers, JsonRpcProvider, Contract, formatUnits } from 'ethers'
+import type { BrowserProvider } from 'ethers'
 import { ASSETS, ASSET_SYMBOLS, POLYGON_CONFIG, POLYGON_ADDRESS_REGEX, CHAIN_ASSETS, ETHEREUM_RPC_URL, BNB_RPC_URL } from '@/constants'
 import type { AssetSymbol, TxStatus, ChainId } from '@/types'
 
@@ -44,9 +45,10 @@ export function getProviderForChain(chainId: ChainId): JsonRpcProvider {
 /**
  * Deprecated compatibility export. Browser wallet providers can expose signing
  * primitives, so they are not available outside the canonical reviewed send
- * executor. Use getProvider()/getProviderForChain() for read-only RPC access.
+ * executor. The return type is preserved for old imports, but runtime access is
+ * always blocked. Use getProvider()/getProviderForChain() for read-only RPC.
  */
-export async function getBrowserProvider(): Promise<never> {
+export async function getBrowserProvider(): Promise<BrowserProvider> {
   throw new Error('LEGACY_BROWSER_PROVIDER_DISABLED_USE_CANONICAL_SEND')
 }
 
@@ -65,20 +67,18 @@ export async function fetchTokenBalance(
   walletAddress: string,
   symbol: AssetSymbol
 ): Promise<string> {
-  const asset    = ASSETS[symbol]
-  // Only handle Polygon assets in this function
+  const asset = ASSETS[symbol]
   if (asset.chainId !== 'polygon') return '0'
   const provider = getProvider()
 
   try {
-    // Native POL
     if (symbol === 'POL') {
       const bal = await provider.getBalance(walletAddress)
       return formatUnits(bal, 18)
     }
 
     const contract = new Contract(asset.contractAddress, ERC20_ABI, provider)
-    const balance  = await contract.balanceOf(walletAddress)
+    const balance = await contract.balanceOf(walletAddress)
     return formatUnits(balance, asset.decimals)
   } catch (err) {
     console.error(`[blockchain] Error fetching ${symbol} balance:`, err)
@@ -94,7 +94,6 @@ export async function fetchAllBalances(
   const results = await Promise.allSettled(
     polygonAssets.map(sym => fetchTokenBalance(walletAddress, sym))
   )
-  // Initialise all symbols to '0', then fill Polygon results
   const balances = Object.fromEntries(
     ASSET_SYMBOLS.map(sym => [sym, '0'])
   ) as Record<AssetSymbol, string>
@@ -121,11 +120,9 @@ export async function fetchEvmBalance(
 
 // ── LEGACY SEND TOKEN ──────────────────────────────────────
 /**
- * Deprecated compatibility export.
- *
- * Direct token broadcasting from this service bypassed CTG One durable intents,
- * server authorization and same-hash reconciliation. Keep the symbol only so
- * older callers fail closed instead of silently regaining a second money path.
+ * Deprecated compatibility export. Direct token broadcasting from this service
+ * bypassed CTG One durable intents, server authorization and same-hash
+ * reconciliation. Older callers now fail closed.
  */
 export async function sendToken(
   _signer: ethers.Signer,
@@ -137,11 +134,7 @@ export async function sendToken(
 }
 
 // ── TRANSACTION STATUS ─────────────────────────────────────
-/**
- * Legacy display helper only. Product transaction state is authoritative only
- * when returned by CTG One reconciliation; callers must not promote this result
- * into canonical activity or settlement state.
- */
+/** Legacy display helper; CTG One reconciliation is product authority. */
 export async function waitForTransaction(
   txHash: string,
   confirmations = 2
@@ -174,24 +167,23 @@ export async function estimateGas(symbol: AssetSymbol, _amount: string, _to: str
   try {
     const feeData = await provider.getFeeData()
     const gasPrice = feeData.gasPrice ?? 0n
-    const gasUnits = symbol === 'POL' ? 21_000n : 65_000n // approx ERC20 transfer
-    const gasCost  = gasPrice * gasUnits
+    const gasUnits = symbol === 'POL' ? 21_000n : 65_000n
+    const gasCost = gasPrice * gasUnits
     return formatUnits(gasCost, 18)
   } catch {
-    return '0.001' // fallback estimate in POL
+    return '0.001'
   }
 }
 
 // ── WATCH INCOMING TRANSACTIONS ────────────────────────────
 export function watchIncomingTransfers(
   walletAddress: string,
-  symbol:        AssetSymbol,
-  onTransfer:    (from: string, amount: string, txHash: string) => void
+  symbol: AssetSymbol,
+  onTransfer: (from: string, amount: string, txHash: string) => void
 ): () => void {
-  const asset    = ASSETS[symbol]
+  const asset = ASSETS[symbol]
   const provider = getProvider()
   const contract = new Contract(asset.contractAddress, ERC20_ABI, provider)
-
   const filter = contract.filters.Transfer(null, walletAddress)
 
   const listener = (from: string, _to: string, amount: bigint, event: ethers.EventLog) => {
@@ -199,6 +191,5 @@ export function watchIncomingTransfers(
   }
 
   contract.on(filter, listener)
-
   return () => { contract.off(filter, listener) }
 }
