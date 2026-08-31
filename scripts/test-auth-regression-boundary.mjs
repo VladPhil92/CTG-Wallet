@@ -12,7 +12,7 @@ const [app, canonicalAuth, authAdapter, securityService, securityScreen, pinScre
   read('src/components/ui/PinScreen.tsx'),
   read('src/main.tsx'),
   read('vite.config.ts'),
-  read('public/sw-security-refresh.js'),
+  read('public/security-sw-refresh.js'),
 ])
 
 for (const fragment of [
@@ -128,7 +128,7 @@ for (const forbidden of ["?? 'demo'", "|| 'demo'", 'demo-user-001', 'DemoPrivyPr
 }
 
 for (const fragment of [
-  "importScripts: ['sw-security-refresh.js']",
+  "importScripts: ['security-sw-refresh.js']",
   'clientsClaim: true',
   'skipWaiting: true',
 ]) {
