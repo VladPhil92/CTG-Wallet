@@ -82,7 +82,9 @@ VITE_CANONICAL_WALLET_CANARY_BUILD=false
 VITE_CANONICAL_WALLET_BROADCAST_ENABLED=false
 ```
 
-The staging alias is `ctg-wallet-staging.vercel.app`.
+The workflow builds through Vercel's prebuilt path with explicit build-time variables, records the generated Preview Deployment as GitHub environment `staging`, and writes the exact Git SHA plus preview URL to the workflow summary. This prevents the deployed bundle from silently inheriting stale Vercel project build values.
+
+A fixed `ctg-wallet-staging.vercel.app` alias is not currently provisioned on the Vercel project and is therefore not a release invariant. Until a dedicated staging domain is explicitly created and verified, the canonical staging URL is the generated Vercel Preview URL recorded by the successful GitHub Deployment.
 
 A staging artifact is acceptable only when it is built from the current reviewed Git SHA, canonical auth is configured, CI is green, and no real-broadcast canary flags are enabled. Never use `ctg-one-wallet.vercel.app` as proof that the current wallet code has been deployed.
 
