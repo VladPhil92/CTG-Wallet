@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict'
 
 const proofUrl = (process.env.CTG_ONE_IDENTITY_PROOF_URL ?? 'https://ctgone.com/api/wallet/identity/proof').trim()
+const linkUrl = (process.env.CTG_ONE_IDENTITY_LINK_URL ?? 'https://ctgone.com/api/wallet/identity/link').trim()
 const walletOrigin = (process.env.WALLET_ORIGIN ?? 'https://ctg-one-wallet.vercel.app').trim().replace(/\/$/, '')
 const attempts = Number.parseInt(process.env.IDENTITY_BOUNDARY_ATTEMPTS ?? '6', 10)
 const intervalMs = Number.parseInt(process.env.IDENTITY_BOUNDARY_INTERVAL_MS ?? '10000', 10)
 
 if (!proofUrl.startsWith('https://')) throw new Error('Production identity proof URL must use HTTPS.')
+if (!linkUrl.startsWith('https://')) throw new Error('Production identity link URL must use HTTPS.')
 if (!walletOrigin.startsWith('https://')) throw new Error('Production wallet origin must use HTTPS.')
 if (!Number.isInteger(attempts) || attempts < 1 || attempts > 20) throw new Error('IDENTITY_BOUNDARY_ATTEMPTS must be between 1 and 20.')
 if (!Number.isInteger(intervalMs) || intervalMs < 0 || intervalMs > 60_000) throw new Error('IDENTITY_BOUNDARY_INTERVAL_MS must be between 0 and 60000.')
@@ -18,6 +20,16 @@ const SECURE_REFERRER_POLICIES = new Set([
   'strict-origin',
   'strict-origin-when-cross-origin',
 ])
+
+function assertSecurityHeaders(response, label) {
+  assert.match(lower(response.headers.get('cache-control')), /no-store/, `${label} responses must never be cached.`)
+  assert.equal(lower(response.headers.get('x-content-type-options')), 'nosniff', `${label} responses must set X-Content-Type-Options: nosniff.`)
+  const referrerPolicy = lower(response.headers.get('referrer-policy'))
+  assert.ok(
+    SECURE_REFERRER_POLICIES.has(referrerPolicy),
+    `${label} responses must retain a secure referrer policy; received ${referrerPolicy || '<missing>'}.`,
+  )
+}
 
 async function assertUnauthenticatedGetBoundary() {
   const response = await fetch(proofUrl, {
@@ -34,13 +46,7 @@ async function assertUnauthenticatedGetBoundary() {
   assert.equal(response.headers.get('access-control-allow-origin'), walletOrigin, 'Canonical Wallet origin must be explicitly allowed by CTG One CORS.')
   assert.match(lower(response.headers.get('access-control-allow-methods')), /(^|,\s*)get(,|$)/, 'CORS methods must include GET.')
   assert.match(lower(response.headers.get('access-control-allow-methods')), /(^|,\s*)options(,|$)/, 'CORS methods must include OPTIONS.')
-  assert.match(lower(response.headers.get('cache-control')), /no-store/, 'Identity proof responses must never be cached.')
-  assert.equal(lower(response.headers.get('x-content-type-options')), 'nosniff', 'Identity proof responses must set X-Content-Type-Options: nosniff.')
-  const referrerPolicy = lower(response.headers.get('referrer-policy'))
-  assert.ok(
-    SECURE_REFERRER_POLICIES.has(referrerPolicy),
-    `Identity proof responses must retain a secure referrer policy; received ${referrerPolicy || '<missing>'}.`,
-  )
+  assertSecurityHeaders(response, 'Identity proof')
 
   const payload = await response.json()
   assert.deepEqual(payload, { error: 'UNAUTHENTICATED' }, 'Unauthenticated proof requests must expose only the bounded UNAUTHENTICATED error.')
@@ -50,49 +56,83 @@ async function assertUnauthenticatedGetBoundary() {
   }
 }
 
-async function assertAllowedPreflight() {
-  const response = await fetch(proofUrl, {
+async function assertUnauthenticatedLinkBoundary() {
+  const response = await fetch(linkUrl, {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+      Origin: walletOrigin,
+    },
+    body: JSON.stringify({ linkMode: 'new' }),
+    cache: 'no-store',
+    redirect: 'error',
+  })
+
+  assert.equal(response.status, 401, `Unauthenticated canonical identity-link POST must fail closed with 401, received ${response.status}.`)
+  assert.equal(response.headers.get('access-control-allow-origin'), walletOrigin, 'Canonical Wallet origin must be explicitly allowed on the identity-link boundary.')
+  assert.match(lower(response.headers.get('access-control-allow-methods')), /(^|,\s*)post(,|$)/, 'Identity-link CORS methods must include POST.')
+  assert.match(lower(response.headers.get('access-control-allow-methods')), /(^|,\s*)options(,|$)/, 'Identity-link CORS methods must include OPTIONS.')
+  assertSecurityHeaders(response, 'Identity link')
+
+  const payload = await response.json()
+  assert.deepEqual(payload, { error: 'UNAUTHENTICATED' }, 'Unauthenticated link requests must expose only the bounded UNAUTHENTICATED error.')
+  const serialized = JSON.stringify(payload)
+  for (const forbidden of ['identity', 'provider_user_id', 'providerUserId', 'privyUserId', 'walletAddress']) {
+    assert.ok(!serialized.includes(forbidden), `Unauthenticated link response leaked forbidden identity material: ${forbidden}`)
+  }
+}
+
+async function assertAllowedPreflight(url, method, label) {
+  const response = await fetch(url, {
     method: 'OPTIONS',
     headers: {
       Origin: walletOrigin,
-      'Access-Control-Request-Method': 'GET',
-      'Access-Control-Request-Headers': 'Authorization',
+      'Access-Control-Request-Method': method,
+      'Access-Control-Request-Headers': method === 'POST' ? 'Authorization, Content-Type, Privy-ID-Token' : 'Authorization',
     },
     cache: 'no-store',
     redirect: 'error',
   })
 
-  assert.equal(response.status, 204, `Canonical Wallet CORS preflight must return 204, received ${response.status}.`)
-  assert.equal(response.headers.get('access-control-allow-origin'), walletOrigin, 'Canonical Wallet preflight must echo only the approved production origin.')
-  assert.match(lower(response.headers.get('access-control-allow-headers')), /authorization/, 'Canonical Wallet preflight must allow bearer Authorization.')
-  assert.match(lower(response.headers.get('cache-control')), /no-store/, 'CORS preflight must not be cached by the application boundary.')
-  assert.equal(lower(response.headers.get('x-content-type-options')), 'nosniff', 'Allowed preflight must set X-Content-Type-Options: nosniff.')
+  assert.equal(response.status, 204, `${label} canonical Wallet CORS preflight must return 204, received ${response.status}.`)
+  assert.equal(response.headers.get('access-control-allow-origin'), walletOrigin, `${label} preflight must echo only the approved production origin.`)
+  assert.match(lower(response.headers.get('access-control-allow-headers')), /authorization/, `${label} preflight must allow bearer Authorization.`)
+  if (method === 'POST') {
+    assert.match(lower(response.headers.get('access-control-allow-headers')), /privy-id-token/, 'Identity-link preflight must allow Privy-ID-Token.')
+    assert.match(lower(response.headers.get('access-control-allow-headers')), /content-type/, 'Identity-link preflight must allow Content-Type.')
+  }
+  assert.match(lower(response.headers.get('cache-control')), /no-store/, `${label} CORS preflight must not be cached by the application boundary.`)
+  assert.equal(lower(response.headers.get('x-content-type-options')), 'nosniff', `${label} allowed preflight must set X-Content-Type-Options: nosniff.`)
 }
 
-async function assertDeniedPreflight() {
+async function assertDeniedPreflight(url, method, label) {
   const deniedOrigin = 'https://wallet-origin-not-allowed.invalid'
-  const response = await fetch(proofUrl, {
+  const response = await fetch(url, {
     method: 'OPTIONS',
     headers: {
       Origin: deniedOrigin,
-      'Access-Control-Request-Method': 'GET',
+      'Access-Control-Request-Method': method,
     },
     cache: 'no-store',
     redirect: 'error',
   })
 
-  assert.equal(response.status, 403, `Unknown wallet origins must fail CORS preflight with 403, received ${response.status}.`)
-  assert.equal(response.headers.get('access-control-allow-origin'), null, 'Denied origins must never receive Access-Control-Allow-Origin.')
-  assert.match(lower(response.headers.get('cache-control')), /no-store/, 'Denied preflight responses must not be cached.')
+  assert.equal(response.status, 403, `${label} must reject unknown-origin CORS preflight with 403, received ${response.status}.`)
+  assert.equal(response.headers.get('access-control-allow-origin'), null, `${label} denied origins must never receive Access-Control-Allow-Origin.`)
+  assert.match(lower(response.headers.get('cache-control')), /no-store/, `${label} denied preflight responses must not be cached.`)
 }
 
 let lastError
 for (let attempt = 1; attempt <= attempts; attempt += 1) {
   try {
     await assertUnauthenticatedGetBoundary()
-    await assertAllowedPreflight()
-    await assertDeniedPreflight()
-    console.log(`CTG One production identity boundary: PASS (${proofUrl}; origin ${walletOrigin})`)
+    await assertUnauthenticatedLinkBoundary()
+    await assertAllowedPreflight(proofUrl, 'GET', 'Identity proof')
+    await assertAllowedPreflight(linkUrl, 'POST', 'Identity link')
+    await assertDeniedPreflight(proofUrl, 'GET', 'Identity proof')
+    await assertDeniedPreflight(linkUrl, 'POST', 'Identity link')
+    console.log(`CTG One production identity boundaries: PASS (${proofUrl}; ${linkUrl}; origin ${walletOrigin})`)
     process.exit(0)
   } catch (error) {
     lastError = error

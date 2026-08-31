@@ -24,8 +24,14 @@ function validateManifest(value) {
 
   const gates = value.capabilityGates
   if (!gates || typeof gates !== 'object' || Array.isArray(gates)) return 'runtime manifest capabilityGates is invalid'
-  for (const key of ['privyJwtAuth', 'canonicalIdentityLink', 'canaryBuild', 'broadcast']) {
-    if (gates[key] !== false) return `normal production gate ${key} must remain false`
+  const expectedGates = {
+    privyJwtAuth: true,
+    canonicalIdentityLink: true,
+    canaryBuild: false,
+    broadcast: false,
+  }
+  for (const [key, expected] of Object.entries(expectedGates)) {
+    if (gates[key] !== expected) return `production gate ${key} must be ${expected}`
   }
   return null
 }
@@ -50,7 +56,7 @@ for (let attempt = 1; attempt <= attempts; attempt += 1) {
       } else if (manifest.gitCommitSha.toLowerCase() !== expectedSha) {
         lastProblem = `production serves ${manifest.gitCommitSha}, expected ${expectedSha}`
       } else {
-        console.log(`Wallet production parity: PASS (${expectedSha.slice(0, 12)} is live at ${runtimeUrl})`)
+        console.log(`Wallet controlled identity production parity: PASS (${expectedSha.slice(0, 12)} is live at ${runtimeUrl})`)
         process.exit(0)
       }
     }
@@ -61,10 +67,10 @@ for (let attempt = 1; attempt <= attempts; attempt += 1) {
   }
 
   if (attempt < attempts) {
-    console.log(`Wallet production parity: attempt ${attempt}/${attempts} not ready (${lastProblem}); retrying.`)
+    console.log(`Wallet controlled identity production parity: attempt ${attempt}/${attempts} not ready (${lastProblem}); retrying.`)
     await new Promise((resolve) => setTimeout(resolve, intervalMs))
   }
 }
 
-console.error(`Wallet production parity: FAIL (${lastProblem})`)
+console.error(`Wallet controlled identity production parity: FAIL (${lastProblem})`)
 process.exit(1)

@@ -18,8 +18,8 @@ try {
     VERCEL_GIT_COMMIT_REF: 'master',
     VERCEL_ENV: 'production',
     VITE_CTG_ONE_BASE_URL: 'https://ctgone.com',
-    VITE_PRIVY_JWT_AUTH_ENABLED: 'false',
-    VITE_CANONICAL_WALLET_IDENTITY_LINK_ENABLED: 'false',
+    VITE_PRIVY_JWT_AUTH_ENABLED: 'true',
+    VITE_CANONICAL_WALLET_IDENTITY_LINK_ENABLED: 'true',
     VITE_CANONICAL_WALLET_CANARY_BUILD: 'false',
     VITE_CANONICAL_WALLET_BROADCAST_ENABLED: 'false',
     WALLET_RUNTIME_MANIFEST_PATH: outputPath,
@@ -36,8 +36,8 @@ try {
     vercelEnvironment: 'production',
     ctgOneOrigin: 'https://ctgone.com',
     capabilityGates: {
-      privyJwtAuth: false,
-      canonicalIdentityLink: false,
+      privyJwtAuth: true,
+      canonicalIdentityLink: true,
       canaryBuild: false,
       broadcast: false,
     },
@@ -87,7 +87,7 @@ try {
   const cacheControl = runtimeHeader.headers?.find((header) => header.key.toLowerCase() === 'cache-control')?.value || ''
   assert.ok(cacheControl.includes('no-store'), 'wallet runtime evidence must never be served from a stale cache')
 
-  console.log('CTG Wallet runtime manifest contract: PASS')
+  console.log('CTG Wallet controlled identity runtime manifest contract: PASS')
 } finally {
   await rm(tempDir, { recursive: true, force: true })
 }
