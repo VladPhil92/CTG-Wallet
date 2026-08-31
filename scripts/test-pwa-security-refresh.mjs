@@ -4,15 +4,15 @@ import { readFile } from 'node:fs/promises'
 const read = path => readFile(new URL(`../${path}`, import.meta.url), 'utf8')
 const [vite, refreshWorker, main, vercel] = await Promise.all([
   read('vite.config.ts'),
-  read('public/security-sw-refresh.js'),
+  read('public/sw-security-refresh.js'),
   read('src/main.tsx'),
   read('vercel.json'),
 ])
 
 for (const fragment of [
-  "clientsClaim: true",
-  "skipWaiting: true",
-  "importScripts: ['security-sw-refresh.js']",
+  'clientsClaim: true',
+  'skipWaiting: true',
+  "importScripts: ['sw-security-refresh.js']",
 ]) {
   assert.ok(vite.includes(fragment), `PWA security update contract missing: ${fragment}`)
 }
@@ -38,7 +38,7 @@ assert.ok(
 )
 
 const deployment = JSON.parse(vercel)
-const refreshHeader = deployment.headers?.find(entry => entry.source === '/security-sw-refresh.js')
+const refreshHeader = deployment.headers?.find(entry => entry.source === '/sw-security-refresh.js')
 assert.ok(refreshHeader, 'Vercel must define a cache policy for the security refresh worker import.')
 assert.ok(
   refreshHeader.headers?.some(header =>
