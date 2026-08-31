@@ -23,12 +23,10 @@ jobs:
       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'master')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    # Vercel CI credentials were originally provisioned under this GitHub
-    # Environment for the manual staging workflow. This scopes credential
-    # access only; the Vercel target below remains production and is certified
-    # by exact SHA. Move these shared infrastructure credentials to a dedicated
-    # production/repository scope when GitHub Environment governance is updated.
-    environment: staging
+    # Production deployment credentials belong to the production GitHub
+    # Environment. Never reuse staging as a credential bridge because that
+    # corrupts GitHub Deployment history and can trigger staging automation.
+    environment: production
     env:
       DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
     steps:
@@ -57,9 +55,17 @@ jobs:
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
         run: |
-          test -n "$VERCEL_TOKEN"
-          test -n "$VERCEL_ORG_ID"
-          test -n "$VERCEL_PROJECT_ID"
+          missing=0
+          for name in VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error title=Missing production deployment credential::${name} is not configured in the GitHub Environment 'production'."
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            echo "Configure the three named secrets under Settings > Environments > production > Environment secrets, then re-run this failed job."
+            exit 1
+          fi
 
       - name: Deploy exact reviewed SHA to Vercel production
         id: vercel
