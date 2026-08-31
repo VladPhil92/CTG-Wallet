@@ -37,6 +37,7 @@ export interface CanonicalAuthState {
   user: User | null
   accessToken: string | null
   signInWithPassword: (email: string, password: string) => Promise<void>
+  reauthenticateWithPassword: (password: string) => Promise<void>
   signOut: () => Promise<void>
   getAccessToken: () => Promise<string | undefined>
 }
@@ -84,8 +85,6 @@ export function CanonicalAuthProvider({ children }: { children: ReactNode }) {
   }, [clearSession])
 
   useEffect(() => {
-    // `isLoading` is initialized to false when canonical auth is not configured,
-    // so the disabled path does not need a synchronous state write from an effect.
     if (!canonicalSupabase) return
 
     let mounted = true
@@ -130,6 +129,22 @@ export function CanonicalAuthProvider({ children }: { children: ReactNode }) {
     await validateSession(data.session.access_token)
   }, [validateSession])
 
+  const reauthenticateWithPassword = useCallback(async (password: string) => {
+    if (!canonicalSupabase) throw new Error('CTG One authentication is not configured')
+    const currentUser = user
+    const email = normalizeEmail(currentUser?.email ?? '')
+    if (!currentUser?.id || !email || !password) {
+      throw new Error('A current CTG One email identity and password are required')
+    }
+
+    const { data, error } = await canonicalSupabase.auth.signInWithPassword({ email, password })
+    if (error || !data.session?.access_token || data.user?.id !== currentUser.id) {
+      throw error ?? new Error('CTG One reauthentication failed')
+    }
+
+    await validateSession(data.session.access_token)
+  }, [user, validateSession])
+
   const signOut = useCallback(async () => {
     if (canonicalSupabase) {
       const { error } = await canonicalSupabase.auth.signOut()
@@ -143,9 +158,6 @@ export function CanonicalAuthProvider({ children }: { children: ReactNode }) {
     const { data } = await canonicalSupabase.auth.getSession()
     const token = data.session?.access_token
     if (!token) return undefined
-
-    // getSession() is used only to retrieve transport material. CTG One validates
-    // the bearer JWT server-side with Auth before making authorization decisions.
     return token
   }, [])
 
@@ -156,9 +168,18 @@ export function CanonicalAuthProvider({ children }: { children: ReactNode }) {
     user,
     accessToken,
     signInWithPassword,
+    reauthenticateWithPassword,
     signOut,
     getAccessToken,
-  }), [accessToken, getAccessToken, isLoading, signInWithPassword, signOut, user])
+  }), [
+    accessToken,
+    getAccessToken,
+    isLoading,
+    reauthenticateWithPassword,
+    signInWithPassword,
+    signOut,
+    user,
+  ])
 
   return (
     <CanonicalAuthContext.Provider value={value}>
