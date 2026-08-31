@@ -1,18 +1,21 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 
-const [vercelText, packageText] = await Promise.all([
+const [vercelText, packageText, lockText] = await Promise.all([
   readFile(new URL('../vercel.json', import.meta.url), 'utf8'),
   readFile(new URL('../package.json', import.meta.url), 'utf8'),
+  readFile(new URL('../package-lock.json', import.meta.url), 'utf8'),
 ])
 const vercel = JSON.parse(vercelText)
 const packageJson = JSON.parse(packageText)
+const lockfile = JSON.parse(lockText)
 
 assert.equal(vercel.framework, 'vite', 'Vercel must keep the Wallet on the Vite framework contract.')
 assert.equal(vercel.outputDirectory, 'dist', 'Vercel must publish the Vite dist directory.')
-assert.equal(vercel.installCommand, 'npm install', 'Vercel must use the same npm toolchain as repository CI.')
+assert.equal(vercel.installCommand, 'npm ci --no-audit --no-fund', 'Vercel must install the exact reviewed npm lockfile without dependency re-resolution.')
 assert.equal(vercel.buildCommand, 'npm run build:vercel', 'Vercel must run the reviewed fail-closed environment preflight before building.')
-assert.ok(!String(vercel.installCommand).includes('pnpm'), 'Vercel must not regress to the legacy pnpm 6 install path.')
+assert.ok(!String(vercel.installCommand).includes('npm install'), 'Vercel must not re-resolve dependencies during deployment.')
+assert.ok(!String(vercel.installCommand).includes('pnpm'), 'Vercel must not regress to the legacy pnpm install path.')
 assert.ok(!String(vercel.buildCommand).includes('pnpm'), 'Vercel must not regress to the legacy pnpm build path.')
 
 assert.equal(
@@ -20,6 +23,11 @@ assert.equal(
   '>=24.19.0 <25.0.0',
   'Repository Node compatibility must include the Node 24.19 runtime currently used by Vercel without widening to another major.',
 )
+assert.equal(lockfile.lockfileVersion, 3, 'The canonical npm lockfile must use lockfileVersion 3.')
+assert.equal(lockfile.name, packageJson.name, 'package-lock.json must describe the same package as package.json.')
+assert.equal(lockfile.version, packageJson.version, 'package-lock.json must describe the same version as package.json.')
+assert.equal(lockfile.packages?.['']?.name, packageJson.name, 'The lockfile root package name must match package.json.')
+assert.equal(lockfile.packages?.['']?.version, packageJson.version, 'The lockfile root package version must match package.json.')
 assert.equal(
   (packageText.match(/"test:platform"\s*:/g) ?? []).length,
   1,

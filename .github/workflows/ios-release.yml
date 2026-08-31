@@ -19,6 +19,8 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: '24.20.0'
+          cache: 'npm'
+          cache-dependency-path: package-lock.json
 
       - name: Validate signing configuration
         env:
@@ -35,7 +37,7 @@ jobs:
           test -n "$APPLE_TEAM_ID"
 
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
 
       - name: Run quality gate
         run: npm run check

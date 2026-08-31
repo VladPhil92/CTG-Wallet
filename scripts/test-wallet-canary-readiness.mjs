@@ -16,7 +16,7 @@ const [packageRaw, config, canaryPreflight, revalidation, sendScreen, envExample
 
 const pkg = JSON.parse(packageRaw)
 assert.equal(pkg.version, '1.2.0', 'Canary readiness must remain on the reviewed 1.2 client baseline.')
-assert.equal(pkg.engines?.node, '>=24.20.0 <25.0.0', 'Canary readiness must use the reviewed Node 24 LTS baseline.')
+assert.equal(pkg.engines?.node, '>=24.19.0 <25.0.0', 'Canary client hosting compatibility must accept the current Vercel Node 24 runtime without widening beyond Node 24.')
 
 for (const fragment of [
   'CTG_ONE_WALLET_CANARY_PREFLIGHT_PATH',

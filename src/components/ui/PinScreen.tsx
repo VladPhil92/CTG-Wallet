@@ -45,7 +45,7 @@ export const PinScreen: React.FC<PinScreenProps> = ({
 
     if (next.length === 4) {
       setLoading(true)
-      let valid = false
+      let valid: boolean
       try {
         valid = await onConfirm(next.join(''))
       } finally {

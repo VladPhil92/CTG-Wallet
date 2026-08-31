@@ -56,9 +56,9 @@ for (const forbidden of [
 }
 
 for (const fragment of [
-  'notice?:  string',
+  'notice?: string',
   'overflowWrap:',
-  "d.label === 'Para' ? 'monospace'",
+  "detail.label === 'Para' ? 'monospace'",
 ]) {
   assert.ok(confirmModal.includes(fragment), `Confirmation modal missing informed-signing invariant: ${fragment}`)
 }
