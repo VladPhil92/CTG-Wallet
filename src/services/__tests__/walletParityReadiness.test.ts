@@ -19,7 +19,7 @@ function overview(overrides: Partial<CanonicalWalletOverview> = {}): CanonicalWa
       accountId: 'wallet-account-1',
       currency: 'COP',
       availableBalanceCents: 0,
-      authority: 'double_entry_ledger',
+      authority: 'ctg_ledger_v2',
       journalPostingEnabled: false,
       updatedAt: '2026-08-31T18:00:00.000Z',
     },
