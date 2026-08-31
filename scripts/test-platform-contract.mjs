@@ -53,7 +53,7 @@ const [
 
 const pkg = JSON.parse(packageRaw)
 
-assert.equal(pkg.engines?.node, '>=24.20.0 <25.0.0', 'Wallet runtime must stay on the reviewed Node 24 LTS baseline.')
+assert.equal(pkg.engines?.node, '>=24.19.0 <25.0.0', 'Wallet hosting compatibility must accept the current Vercel Node 24 runtime without widening beyond Node 24.')
 assert.equal(pkg.version, '1.2.0', 'Submission/broadcast phase must ship as the 1.2 client baseline.')
 assert.ok(pkg.dependencies?.react?.startsWith('^19.'), 'React 19 is required by the modern wallet baseline.')
 assert.ok(pkg.dependencies?.['@capacitor/core']?.startsWith('^8.'), 'Capacitor 8 is required for native packaging.')
@@ -163,7 +163,7 @@ assert.ok(!privyProvider.includes("createOnLogin: 'users-without-wallets'"), 'Co
 assert.ok(!privyProvider.includes("createOnLogin: 'all-users'"), 'Convergence must never auto-provision wallets for all users.')
 
 for (const workflow of [ci, android, ios, androidRelease, iosRelease, deployStaging]) {
-  assert.ok(workflow.includes("node-version: '24.20.0'"), 'All wallet CI/release/deploy workflows must use the reviewed Node 24 LTS runtime.')
+  assert.ok(workflow.includes("node-version: '24.20.0'"), 'All wallet CI/release/deploy workflows must use the reviewed Node 24.20 LTS validation runtime.')
   assert.ok(!workflow.includes('pnpm install --frozen-lockfile'), 'Workflows must not demand a pnpm lockfile that the repository does not contain.')
 }
 assert.ok(android.includes('assembleDebug'), 'Android validation must compile a non-signing debug artifact.')

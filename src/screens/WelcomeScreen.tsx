@@ -9,6 +9,7 @@ import React, { useState } from 'react'
 import { T, fs } from '@/components/ui/tokens'
 import { Button } from '@/components/ui/primitives'
 import { useAuth } from '@/services/authService'
+import { useCanonicalAuth } from '@/providers/CanonicalAuthProvider'
 
 interface Props {
   onComplete: () => void
@@ -62,12 +63,82 @@ export function WelcomeView({ onGetStarted, isLoading = false }: WelcomeViewProp
   )
 }
 
+const inputStyle: React.CSSProperties = {
+  width: '100%',
+  boxSizing: 'border-box',
+  borderRadius: 12,
+  border: `1px solid ${T.brd}`,
+  background: T.bg2,
+  color: T.w,
+  padding: '13px 14px',
+  outline: 'none',
+  fontSize: 14,
+}
+
+function PasswordRecoveryForm({ initialEmail, onBack }: { initialEmail: string; onBack: () => void }) {
+  const { requestPasswordReset } = useCanonicalAuth()
+  const [email, setEmail] = useState(initialEmail)
+  const [error, setError] = useState<string | null>(null)
+  const [sent, setSent] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
+
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault()
+    if (submitting || !email.trim()) return
+    setError(null)
+    setSubmitting(true)
+    try {
+      await requestPasswordReset(email)
+      setSent(true)
+    } catch {
+      setError('No fue posible procesar la solicitud en este momento. Inténtalo nuevamente más tarde.')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  if (sent) {
+    return (
+      <div style={{ flex:1, padding:'48px 24px 28px', display:'flex', flexDirection:'column', background:T.bg }}>
+        <button type="button" onClick={onBack} style={{ alignSelf:'flex-start', color:T.w40, background:'transparent', border:0, padding:'0 0 24px', cursor:'pointer' }}>← Volver</button>
+        <div style={{ width:58, height:58, borderRadius:'50%', background:T.goldD, border:`1px solid ${T.brdA}`, display:'flex', alignItems:'center', justifyContent:'center', fontSize:24, marginBottom:18 }}>✉️</div>
+        <h1 style={{ color:T.w, fontSize:22, margin:'0 0 8px' }}>Revisa tu correo</h1>
+        <p style={{ color:T.w40, fontSize:13, lineHeight:1.6, margin:'0 0 20px' }}>
+          Si existe una cuenta elegible asociada a ese correo, recibirás instrucciones para crear una nueva contraseña. Por seguridad no confirmamos si una dirección está registrada.
+        </p>
+        <p style={{ color:T.w25, fontSize:11, lineHeight:1.5, margin:0 }}>
+          El enlace de recuperación no concede acceso directo a la wallet: sólo permite reemplazar la contraseña y después exige un nuevo inicio de sesión.
+        </p>
+      </div>
+    )
+  }
+
+  return (
+    <form onSubmit={submit} style={{ flex:1, padding:'48px 24px 28px', display:'flex', flexDirection:'column', background:T.bg }}>
+      <button type="button" onClick={onBack} style={{ alignSelf:'flex-start', color:T.w40, background:'transparent', border:0, padding:'0 0 24px', cursor:'pointer' }}>← Volver</button>
+      <img src="/logo-ctg.png" alt="CTG One" style={{ width:64, height:64, objectFit:'contain', marginBottom:18 }} />
+      <h1 style={{ color:T.w, fontSize:22, margin:'0 0 6px' }}>Recuperar contraseña</h1>
+      <p style={{ color:T.w40, fontSize:13, margin:'0 0 28px', lineHeight:1.5 }}>
+        Te enviaremos un enlace de recuperación mediante la identidad canónica de CTG One.
+      </p>
+      <label style={{ color:T.w60, fontSize:12, marginBottom:7 }}>Correo electrónico</label>
+      <input value={email} onChange={(event) => setEmail(event.target.value)} type="email" autoComplete="email" required disabled={submitting} style={{ ...inputStyle, marginBottom:14 }} />
+      {error && <p role="alert" style={{ color:T.red, fontSize:12, lineHeight:1.5, margin:'0 0 14px' }}>{error}</p>}
+      <Button label={submitting ? 'Procesando...' : 'Enviar enlace seguro'} onClick={() => {}} disabled={submitting || !email.trim()} />
+      <p style={{ color:T.w25, fontSize:11, lineHeight:1.5, textAlign:'center', marginTop:22 }}>
+        Nunca te pediremos el PIN local, una frase semilla ni una clave privada para recuperar tu cuenta.
+      </p>
+    </form>
+  )
+}
+
 function CanonicalLoginForm({ onBack }: { onBack: () => void }) {
   const { signInWithPassword, isLoading } = useAuth()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const [recoverPassword, setRecoverPassword] = useState(false)
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
@@ -83,16 +154,8 @@ function CanonicalLoginForm({ onBack }: { onBack: () => void }) {
     }
   }
 
-  const inputStyle: React.CSSProperties = {
-    width: '100%',
-    boxSizing: 'border-box',
-    borderRadius: 12,
-    border: `1px solid ${T.brd}`,
-    background: T.bg2,
-    color: T.w,
-    padding: '13px 14px',
-    outline: 'none',
-    fontSize: 14,
+  if (recoverPassword) {
+    return <PasswordRecoveryForm initialEmail={email} onBack={() => setRecoverPassword(false)} />
   }
 
   return (
@@ -105,7 +168,14 @@ function CanonicalLoginForm({ onBack }: { onBack: () => void }) {
       <label style={{ color: T.w60, fontSize: 12, marginBottom: 7 }}>Correo electrónico</label>
       <input value={email} onChange={(e) => setEmail(e.target.value)} type="email" autoComplete="email" required style={{ ...inputStyle, marginBottom: 16 }} />
       <label style={{ color: T.w60, fontSize: 12, marginBottom: 7 }}>Contraseña</label>
-      <input value={password} onChange={(e) => setPassword(e.target.value)} type="password" autoComplete="current-password" required style={{ ...inputStyle, marginBottom: 14 }} />
+      <input value={password} onChange={(e) => setPassword(e.target.value)} type="password" autoComplete="current-password" required style={{ ...inputStyle, marginBottom: 8 }} />
+      <button
+        type="button"
+        onClick={() => setRecoverPassword(true)}
+        style={{ alignSelf:'flex-end', color:T.gold, background:'transparent', border:0, padding:'4px 0 16px', cursor:'pointer', fontSize:11 }}
+      >
+        ¿Olvidaste tu contraseña?
+      </button>
 
       {error && <p role="alert" style={{ color: T.red, fontSize: 12, lineHeight: 1.5, margin: '0 0 14px' }}>{error}</p>}
       <Button label={(submitting || isLoading) ? 'Validando...' : 'Entrar a CTG Wallet'} onClick={() => {}} disabled={submitting || isLoading} />

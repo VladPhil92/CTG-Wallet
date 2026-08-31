@@ -9,6 +9,7 @@
       "VITE_CTG_ONE_BASE_URL": "https://ctgone.com",
       "VITE_CTG_ONE_SUPABASE_URL": "https://mdscwjvlihdiflcvghhk.supabase.co",
       "VITE_CTG_ONE_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_nWuNh6mfZX_l5uHPyDpW1Q_FwBvUdAJ",
+      "VITE_CTG_WALLET_RECOVERY_URL": "https://ctg-one-wallet.vercel.app/?ctg-recovery=1",
       "VITE_PRIVY_JWT_AUTH_ENABLED": "false",
       "VITE_CANONICAL_WALLET_IDENTITY_LINK_ENABLED": "false",
       "VITE_CANONICAL_WALLET_CANARY_BUILD": "false",
@@ -23,6 +24,30 @@
       "source": "/assets/(.*)",
       "headers": [
         { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }
+      ]
+    },
+    {
+      "source": "/sw.js",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-store, no-cache, must-revalidate, max-age=0" }
+      ]
+    },
+    {
+      "source": "/registerSW.js",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-store, no-cache, must-revalidate, max-age=0" }
+      ]
+    },
+    {
+      "source": "/security-sw-refresh.js",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-store, no-cache, must-revalidate, max-age=0" }
+      ]
+    },
+    {
+      "source": "/manifest.webmanifest",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-cache, must-revalidate, max-age=0" }
       ]
     }
   ]

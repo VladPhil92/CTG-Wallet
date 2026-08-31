@@ -35,6 +35,22 @@ if (publishableKey.startsWith('sb_secret_')) {
   failures.push('VITE_CTG_ONE_SUPABASE_PUBLISHABLE_KEY must never contain a Supabase secret key.')
 }
 
+const recoveryUrl = requireValue('VITE_CTG_WALLET_RECOVERY_URL')
+if (recoveryUrl) {
+  try {
+    const parsed = new URL(recoveryUrl)
+    if (parsed.protocol !== 'https:') failures.push('VITE_CTG_WALLET_RECOVERY_URL must use HTTPS.')
+    if (parsed.origin !== 'https://ctg-one-wallet.vercel.app') {
+      failures.push('VITE_CTG_WALLET_RECOVERY_URL must target the canonical CTG Wallet production origin.')
+    }
+    if (parsed.searchParams.get('ctg-recovery') !== '1') {
+      failures.push('VITE_CTG_WALLET_RECOVERY_URL must include the ctg-recovery=1 recovery marker.')
+    }
+  } catch {
+    failures.push('VITE_CTG_WALLET_RECOVERY_URL must be an absolute HTTPS URL.')
+  }
+}
+
 requireValue('VITE_PRIVY_APP_ID')
 
 for (const gate of [
