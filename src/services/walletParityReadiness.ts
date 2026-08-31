@@ -33,6 +33,12 @@ export interface WalletParityReadinessInput {
   privyAuthenticated: boolean
   embeddedPrivyWalletAddresses: readonly string[]
   identityLinkFeatureEnabled: boolean
+  /**
+   * Must be true only after the server-issued CTG One principal-binding proof
+   * has been fetched and verified against the active Privy principal and EVM
+   * address. Omission is intentionally fail-closed.
+   */
+  canonicalIdentityProofVerified?: boolean
 }
 
 export interface WalletParityReadiness {
@@ -84,8 +90,22 @@ export function buildWalletParityReadiness(input: WalletParityReadinessInput): W
 
   const status = new Map(checks.map(check => [check.key, check.status]))
   const readParityReady = status.get('canonical_session') === 'pass' && status.get('device_unlock') === 'pass' && status.get('canonical_read_model') === 'pass'
-  const identityParityReady = readParityReady && status.get('privy_session') === 'pass' && status.get('canonical_identity') === 'pass' && status.get('embedded_wallet_parity') === 'pass'
-  const legacyLinkAttemptEligible = readParityReady && status.get('privy_session') === 'pass' && status.get('legacy_link_rollout') === 'pass' && input.overview?.identity?.status === 'pending' && input.overview.identity.linkMode === 'legacy_preserve'
+  const identityParityReady =
+    readParityReady &&
+    status.get('privy_session') === 'pass' &&
+    status.get('canonical_identity') === 'pass' &&
+    status.get('embedded_wallet_parity') === 'pass' &&
+    input.canonicalIdentityProofVerified === true
+
+  const identity = input.overview?.identity ?? null
+  const legacyIdentityCanStart =
+    identity === null ||
+    (identity.status === 'pending' && identity.linkMode === 'legacy_preserve')
+  const legacyLinkAttemptEligible =
+    readParityReady &&
+    status.get('privy_session') === 'pass' &&
+    status.get('legacy_link_rollout') === 'pass' &&
+    legacyIdentityCanStart
 
   return {
     version: 'ctg-wallet-parity-readiness-v1',
