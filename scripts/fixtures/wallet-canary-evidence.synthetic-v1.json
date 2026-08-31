@@ -1,0 +1,46 @@
+{
+  "version": "ctg-wallet-polygon-canary-evidence-v1",
+  "classification": "synthetic-ci",
+  "capturedAt": "2026-08-31T00:00:00.000Z",
+  "client": {
+    "repository": "VladPhil92/CTG-Wallet",
+    "version": "1.2.0",
+    "broadcastGate": false
+  },
+  "canonicalBackend": {
+    "repository": "VladPhil92/ctg_one_website",
+    "requiredMigration": "0088",
+    "requiredMigrationName": "wallet_chain_reconciliation_v1",
+    "deploymentVerified": false
+  },
+  "identity": {
+    "canonicalIdentityVerified": true,
+    "privyEmbeddedWalletVerified": true,
+    "legacyAddressPreserved": true
+  },
+  "transaction": {
+    "network": "polygon",
+    "chainId": 137,
+    "assetSymbol": "USDC",
+    "intentId": "22000000-0000-4000-8000-000000000001",
+    "txHashDigestSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "broadcastCount": 1,
+    "sameHashRegistrationVerified": true,
+    "registrationReplayRequired": false
+  },
+  "lifecycle": {
+    "authorized": true,
+    "submitted": true,
+    "pendingExternalObserved": true,
+    "confirmedExternalObserved": true,
+    "terminalStatus": "reconciled",
+    "confirmationsAtTerminal": 12,
+    "serverEvidenceDigestSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
+  "operations": {
+    "offlineReconciliationVerified": true,
+    "stuckHashAlertObserved": false,
+    "rollbackProcedureVerified": true
+  },
+  "result": "PASS"
+}
