@@ -18,7 +18,7 @@ export interface AuthState {
   isLoading: boolean
   user: WalletUser | null
   walletAddress: string | null
-  signInWithPassword: (email: string, password: string) => Promise<void>
+  signInWithPassword: (email: string, password: string, captchaToken?: string) => Promise<void>
   logout: () => Promise<void>
   linkWallet: () => void
   privyReady: boolean

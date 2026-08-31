@@ -9,6 +9,7 @@ import {
 } from '@/services/securityService'
 import { useCanonicalAuth, type TotpEnrollment } from '@/providers/CanonicalAuthProvider'
 import { PASSWORD_MIN_LENGTH, validateAccountPassword } from '@/security/passwordPolicy'
+import { AuthTurnstile, isAuthTurnstileConfigured } from '@/security/AuthTurnstile'
 import toast from 'react-hot-toast'
 
 interface Props { onBack: () => void }
@@ -80,6 +81,8 @@ export default function SecurityScreen({ onBack }: Props) {
   const [confirmPassword, setConfirmPassword] = useState('')
   const [mfaCode, setMfaCode] = useState('')
   const [totpEnrollment, setTotpEnrollment] = useState<TotpEnrollment | null>(null)
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null)
+  const [captchaResetKey, setCaptchaResetKey] = useState(0)
 
   useEffect(() => {
     let active = true
@@ -97,6 +100,7 @@ export default function SecurityScreen({ onBack }: Props) {
     setConfirmPassword('')
     setMfaCode('')
     setTotpEnrollment(null)
+    setCaptchaToken(null)
   }
 
   const handleToggleBiometric = async () => {
@@ -149,12 +153,18 @@ export default function SecurityScreen({ onBack }: Props) {
       setAccountError('Las contraseñas no coinciden.')
       return
     }
+    if (isAuthTurnstileConfigured && !captchaToken) {
+      setAccountError('Completa la verificación anti-abuso antes de cambiar la contraseña.')
+      return
+    }
     setLoading(true)
     try {
-      await changePassword(currentPassword, newPassword)
+      await changePassword(currentPassword, newPassword, captchaToken ?? undefined)
       toast.success('Contraseña actualizada. Las demás sesiones fueron cerradas.')
       resetAccountForm()
     } catch {
+      setCaptchaToken(null)
+      setCaptchaResetKey((current) => current + 1)
       setAccountError('No fue posible cambiar la contraseña. Verifica la contraseña actual e inténtalo nuevamente.')
     } finally {
       setLoading(false)
@@ -245,8 +255,9 @@ export default function SecurityScreen({ onBack }: Props) {
           </p>
           <label style={{ color:T.w60, fontSize:12, marginBottom:7, display:'block' }}>Confirmar nueva contraseña</label>
           <input type="password" autoComplete="new-password" minLength={PASSWORD_MIN_LENGTH} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} disabled={loading} style={accountInputStyle}/>
+          <AuthTurnstile action="ctg_wallet_password_change" onTokenChange={setCaptchaToken} resetKey={captchaResetKey} />
           {accountError && <p role="alert" style={{ color:T.red, fontSize:11, lineHeight:1.5, margin:'0 0 14px' }}>{accountError}</p>}
-          <Button label={loading ? 'Actualizando...' : 'Actualizar contraseña'} onClick={handlePasswordChange} disabled={loading || !currentPassword || !newPassword || !confirmPassword}/>
+          <Button label={loading ? 'Actualizando...' : 'Actualizar contraseña'} onClick={handlePasswordChange} disabled={loading || !currentPassword || !newPassword || !confirmPassword || (isAuthTurnstileConfigured && !captchaToken)}/>
         </div>
       </div>
     )
@@ -352,6 +363,7 @@ export default function SecurityScreen({ onBack }: Props) {
           <p style={{ fontSize:fs.xs, fontWeight:700, color:T.w40, textTransform:'uppercase', letterSpacing:'0.08em', margin:'0 0 8px' }}>Tecnología de seguridad</p>
           {[
             'Contraseña y recuperación administradas por la identidad canónica de Supabase',
+            'Turnstile disponible para login, recuperación y reautenticación cuando el Auth server lo exige',
             'TOTP MFA con elevación de sesión a AAL2 antes de acceder a la wallet',
             'Claves privadas fuera del almacenamiento local de la app',
             'PIN local derivado con PBKDF2-SHA256 + salt único por dispositivo',
