@@ -50,15 +50,10 @@ installWalletFetchObservability()
 function installSecurityCriticalServiceWorkerRefresh() {
   if (!('serviceWorker' in navigator)) return
 
-  const wasControlledAtBoot = Boolean(navigator.serviceWorker.controller)
-  let reloading = false
-
-  navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (!wasControlledAtBoot || reloading) return
-    reloading = true
-    window.location.reload()
-  })
-
+  // The generated worker imports public/security-sw-refresh.js and performs the
+  // forced navigation on activation. Keeping the navigation in the worker is
+  // essential because a stale pre-fix page cannot be assumed to contain new
+  // controllerchange logic. The page only requests update checks.
   const checkForUpdate = () => {
     void navigator.serviceWorker.ready
       .then((registration) => registration.update())
@@ -78,5 +73,5 @@ installSecurityCriticalServiceWorkerRefresh()
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <App />
-  </React.StrictMode>
+  </React.StrictMode>,
 )
