@@ -14,6 +14,15 @@ assert.ok(!String(vercel.buildCommand).includes('pnpm'), 'Vercel must not regres
 
 const buildEnv = vercel.build?.env ?? {}
 assert.equal(buildEnv.VITE_CTG_ONE_BASE_URL, 'https://ctgone.com', 'Vercel must pin the canonical CTG One origin.')
+assert.equal(buildEnv.VITE_CTG_ONE_SUPABASE_URL, 'https://mdscwjvlihdiflcvghhk.supabase.co', 'Vercel must pin the canonical CTG One Supabase project URL.')
+assert.ok(
+  String(buildEnv.VITE_CTG_ONE_SUPABASE_PUBLISHABLE_KEY ?? '').startsWith('sb_publishable_'),
+  'Vercel must use a Supabase publishable client key, never a secret/service-role key.',
+)
+assert.ok(
+  !String(buildEnv.VITE_CTG_ONE_SUPABASE_PUBLISHABLE_KEY ?? '').startsWith('sb_secret_'),
+  'Vercel must never expose a Supabase secret key to the Vite client.',
+)
 for (const gate of [
   'VITE_PRIVY_JWT_AUTH_ENABLED',
   'VITE_CANONICAL_WALLET_IDENTITY_LINK_ENABLED',
