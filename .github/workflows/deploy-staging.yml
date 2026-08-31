@@ -29,6 +29,8 @@ jobs:
       - name: Run quality gate
         run: npm run check
         env:
+          VITE_PRIVY_JWT_AUTH_ENABLED: 'true'
+          VITE_CANONICAL_WALLET_IDENTITY_LINK_ENABLED: 'true'
           VITE_CANONICAL_WALLET_CANARY_BUILD: 'false'
           VITE_CANONICAL_WALLET_BROADCAST_ENABLED: 'false'
 
@@ -60,6 +62,8 @@ jobs:
             VITE_PRIVY_APP_ID=${{ secrets.VITE_PRIVY_APP_ID }}
             VITE_CTG_ONE_SUPABASE_URL=${{ secrets.VITE_CTG_ONE_SUPABASE_URL }}
             VITE_CTG_ONE_SUPABASE_PUBLISHABLE_KEY=${{ secrets.VITE_CTG_ONE_SUPABASE_PUBLISHABLE_KEY }}
+            VITE_PRIVY_JWT_AUTH_ENABLED=true
+            VITE_CANONICAL_WALLET_IDENTITY_LINK_ENABLED=true
             VITE_CANONICAL_WALLET_CANARY_BUILD=false
             VITE_CANONICAL_WALLET_BROADCAST_ENABLED=false
             VITE_CTG_WALLET_BUILD_COMMIT=${{ github.sha }}
@@ -77,6 +81,8 @@ jobs:
             echo "- Git SHA: \`${GITHUB_SHA}\`"
             echo "- Vercel preview: ${PREVIEW_URL}"
             echo "- Sentry environment: \`staging\`"
+            echo "- Privy canonical JWT auth: \`true\`"
+            echo "- Canonical identity link: \`true\`"
             echo "- Canary build gate: \`false\`"
             echo "- Broadcast gate: \`false\`"
           } >> "$GITHUB_STEP_SUMMARY"
