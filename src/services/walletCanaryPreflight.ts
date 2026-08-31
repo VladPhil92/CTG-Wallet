@@ -15,6 +15,7 @@ type CanaryPreflightResponse = {
   checks: {
     schemaCompatible: boolean
     canaryUserConfigured: boolean
+    canaryGuardrailsConfigured: boolean
     reviewedClientCommit: boolean
     verifiedPrimaryPrivyWallet: boolean
     polygonRpcHealthy: boolean
@@ -53,6 +54,7 @@ function parseChecks(value: unknown): CanaryPreflightResponse['checks'] {
   if (
     typeof value.schemaCompatible !== 'boolean'
     || typeof value.canaryUserConfigured !== 'boolean'
+    || typeof value.canaryGuardrailsConfigured !== 'boolean'
     || typeof value.reviewedClientCommit !== 'boolean'
     || typeof value.verifiedPrimaryPrivyWallet !== 'boolean'
     || typeof value.polygonRpcHealthy !== 'boolean'
@@ -67,6 +69,7 @@ function parseChecks(value: unknown): CanaryPreflightResponse['checks'] {
   return {
     schemaCompatible: value.schemaCompatible,
     canaryUserConfigured: value.canaryUserConfigured,
+    canaryGuardrailsConfigured: value.canaryGuardrailsConfigured,
     reviewedClientCommit: value.reviewedClientCommit,
     verifiedPrimaryPrivyWallet: value.verifiedPrimaryPrivyWallet,
     polygonRpcHealthy: value.polygonRpcHealthy,
@@ -141,6 +144,7 @@ function assertSharedCanaryPrerequisites(parsed: CanaryPreflightResponse) {
   if (
     !checks.schemaCompatible
     || !checks.canaryUserConfigured
+    || !checks.canaryGuardrailsConfigured
     || !checks.reviewedClientCommit
     || !checks.verifiedPrimaryPrivyWallet
     || !checks.polygonRpcHealthy
@@ -156,10 +160,10 @@ function assertSharedCanaryPrerequisites(parsed: CanaryPreflightResponse) {
 
 /**
  * Canary builds must pass authenticated infrastructure/identity/client readiness
- * before the first Privy EIP-1193 provider is obtained. In the staging step,
- * either a fully prepared disabled server (`ready_for_activation`) or an active
- * canary (`ready_for_canary_execution`) is acceptable; neither state grants
- * signing by itself.
+ * plus server-certified exposure guardrails before the first Privy EIP-1193
+ * provider is obtained. In the staging step, either a fully prepared disabled
+ * server (`ready_for_activation`) or an active canary (`ready_for_canary_execution`)
+ * is acceptable; neither state grants signing by itself.
  */
 export async function assertCanonicalWalletCanaryReadyForProviderAccess(
   accessToken: string,
@@ -186,7 +190,8 @@ export async function assertCanonicalWalletCanaryReadyForProviderAccess(
 
 /**
  * Final execution preflight: immediately before authorization replay/signing,
- * CTG One must report the same shared prerequisites plus active canary mode.
+ * CTG One must report the same shared prerequisites, active canary mode and
+ * server-certified exposure guardrails.
  */
 export async function assertCanonicalWalletCanaryReadyForExecution(
   accessToken: string,

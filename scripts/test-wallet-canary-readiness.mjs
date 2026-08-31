@@ -41,8 +41,11 @@ for (const fragment of [
   "parsed.status === 'ready_for_canary_execution'",
   "parsed.executionMode === 'disabled'",
   "parsed.executionMode === 'canary'",
+  "typeof value.canaryGuardrailsConfigured !== 'boolean'",
+  'canaryGuardrailsConfigured: value.canaryGuardrailsConfigured',
   '!checks.schemaCompatible',
   '!checks.canaryUserConfigured',
+  '!checks.canaryGuardrailsConfigured',
   '!checks.reviewedClientCommit',
   '!checks.verifiedPrimaryPrivyWallet',
   '!checks.polygonRpcHealthy',
@@ -158,4 +161,4 @@ for (const fragment of [
   assert.ok(readinessDoc.includes(fragment), `Canary readiness documentation missing invariant: ${fragment}`)
 }
 
-console.log('CTG One Wallet Polygon Canary operator execution invariants: PASS')
+console.log('CTG One Wallet Polygon Canary server-guarded operator execution invariants: PASS')
