@@ -52,6 +52,10 @@ export function getCanonicalWalletIntentAuthorizationUrl(intentId: string): stri
   return `${getCtgOneBaseUrl()}${CTG_ONE_WALLET_INTENTS_PATH}/${requireIntentId(intentId)}/authorize`
 }
 
+export function getCanonicalWalletIntentExecutionRevalidationUrl(intentId: string): string {
+  return `${getCanonicalWalletIntentAuthorizationUrl(intentId)}?execution=canary`
+}
+
 export function getCanonicalWalletIntentSubmissionUrl(intentId: string): string {
   return `${getCtgOneBaseUrl()}${CTG_ONE_WALLET_INTENTS_PATH}/${requireIntentId(intentId)}/submit`
 }
