@@ -1,0 +1,37 @@
+name: Wallet Production Parity
+
+on:
+  push:
+    branches: [master]
+  schedule:
+    - cron: '13,43 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wallet-production-parity
+  cancel-in-progress: true
+
+jobs:
+  production-parity:
+    name: Verify master SHA is live on canonical Vercel origin
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Checkout expected Wallet revision
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24.20.0'
+
+      - name: Verify canonical production runtime manifest
+        env:
+          EXPECTED_WALLET_SHA: ${{ github.sha }}
+          WALLET_RUNTIME_URL: https://ctg-one-wallet.vercel.app/wallet-runtime.json
+          PARITY_ATTEMPTS: '20'
+          PARITY_INTERVAL_MS: '15000'
+        run: node scripts/verify-production-runtime-manifest.mjs
