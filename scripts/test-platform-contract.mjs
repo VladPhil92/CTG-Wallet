@@ -141,7 +141,7 @@ for (const fragment of [
 }
 assert.ok(!identityGate.includes("identityLink.mutate('new')"), 'Legacy rollout must never fall back to a new-wallet link mutation.')
 assert.ok(!identityGate.includes("mutateAsync('new')"), 'Legacy rollout must never auto-provision a new wallet through the identity gate.')
-assert.ok(identityGate.includes('Device unlock must happen before migration/linking UI.'), 'Canonical migration UI must defer to the local four-digit PIN boundary without weakening server authority.')
+assert.ok(identityGate.includes('useCanonicalWalletOverview({ enabled: hasLocalPin && !isLocalWalletLocked })'), 'Canonical wallet reads must remain disabled until the local four-digit PIN boundary is unlocked.')
 assert.ok(identityGate.includes('if (!hasLocalPin || isLocalWalletLocked)'), 'Canonical identity gate must yield only while local PIN enrollment/unlock is still pending.')
 
 assert.ok(app.includes('<CanonicalWalletIdentityGate>'), 'Canonical wallet identity gate must wrap the authenticated application surface.')
