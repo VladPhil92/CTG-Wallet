@@ -3,13 +3,16 @@ import { readFile } from 'node:fs/promises'
 
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8')
 
-const [app, canonicalAuth, authAdapter, securityService, securityScreen, pinScreen] = await Promise.all([
+const [app, canonicalAuth, authAdapter, securityService, securityScreen, pinScreen, main, vite, swRefresh] = await Promise.all([
   read('src/App.tsx'),
   read('src/providers/CanonicalAuthProvider.tsx'),
   read('src/services/authAdapter.ts'),
   read('src/services/securityService.ts'),
   read('src/screens/SecurityScreen.tsx'),
   read('src/components/ui/PinScreen.tsx'),
+  read('src/main.tsx'),
+  read('vite.config.ts'),
+  read('public/sw-security-refresh.js'),
 ])
 
 for (const fragment of [
@@ -48,6 +51,9 @@ for (const fragment of [
   'isAuthenticated: Boolean(user && accessToken)',
   'reauthenticateWithPassword: (password: string) => Promise<void>',
   'data.user?.id !== currentUser.id',
+  "const [isPasswordRecovery, setIsPasswordRecovery] = useState(false)",
+  "if (event === 'PASSWORD_RECOVERY') setRecoveryMode(true)",
+  'if (!canonicalSupabase || !isPasswordRecovery)',
 ]) {
   assert.ok(canonicalAuth.includes(fragment), `Canonical Supabase credential/session validation missing: ${fragment}`)
 }
@@ -58,9 +64,15 @@ for (const forbidden of [
   'DEMO_ADDRESS',
   'DemoPrivyProvider',
   'Always ready in demo mode',
+  'PASSWORD_RECOVERY_STORAGE_KEY',
+  'ctg_password_recovery_active',
+  'initialPasswordRecoveryState',
+  'sessionStorage',
 ]) {
-  assert.ok(!canonicalAuth.includes(forbidden), `Canonical auth provider contains forbidden demo pattern: ${forbidden}`)
-  assert.ok(!authAdapter.includes(forbidden), `Legacy auth adapter contains forbidden demo pattern: ${forbidden}`)
+  assert.ok(!canonicalAuth.includes(forbidden), `Canonical auth provider contains forbidden client-controlled auth pattern: ${forbidden}`)
+  if (!forbidden.includes('RECOVERY') && forbidden !== 'ctg_password_recovery_active' && forbidden !== 'initialPasswordRecoveryState' && forbidden !== 'sessionStorage') {
+    assert.ok(!authAdapter.includes(forbidden), `Legacy auth adapter contains forbidden demo pattern: ${forbidden}`)
+  }
 }
 
 for (const fragment of [
@@ -115,4 +127,23 @@ for (const forbidden of ["?? 'demo'", "|| 'demo'", 'demo-user-001', 'DemoPrivyPr
   assert.ok(!securityScreen.includes(forbidden), `Biometric settings must not use a fictitious identity: ${forbidden}`)
 }
 
-console.log('CTG Wallet canonical authentication, PIN verifier, lockout and recovery regression boundary: PASS')
+for (const fragment of [
+  "importScripts: ['sw-security-refresh.js']",
+  'clientsClaim: true',
+  'skipWaiting: true',
+]) {
+  assert.ok(vite.includes(fragment), `PWA security worker configuration missing invariant: ${fragment}`)
+}
+for (const fragment of [
+  "self.addEventListener('activate'",
+  'self.clients.claim()',
+  "type: 'window'",
+  'includeUncontrolled: true',
+  'client.navigate(client.url)',
+]) {
+  assert.ok(swRefresh.includes(fragment), `Service-worker stale-client refresh missing invariant: ${fragment}`)
+}
+assert.ok(!main.includes("addEventListener('controllerchange'"), 'Stale-client remediation must not depend on controllerchange code in the potentially stale page bundle.')
+assert.ok(main.includes('registration.update()'), 'Foreground PWA clients must continue requesting service-worker update checks.')
+
+console.log('CTG Wallet canonical authentication, PIN verifier, lockout, recovery and stale-PWA regression boundary: PASS')
