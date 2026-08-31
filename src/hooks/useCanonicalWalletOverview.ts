@@ -1,6 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 import { useCanonicalAuth } from '@/providers/CanonicalAuthProvider'
 import { fetchCanonicalWalletOverview } from '@/services/canonicalWalletApi'
+import { hasPin } from '@/services/securityService'
+import { useWalletStore } from '@/store/walletStore'
 
 export const CANONICAL_WALLET_QUERY_KEY = ['canonical-wallet-overview'] as const
 
@@ -19,11 +21,16 @@ type CanonicalWalletOverviewOptions = {
  * when this client regains focus or connectivity so a completed/reconciled
  * action is reflected immediately instead of waiting for staleTime/interval.
  *
- * Security-sensitive callers may temporarily defer this query (for example
- * while the local PIN boundary is locked) without weakening canonical auth.
+ * The local four-digit PIN is a global device-read boundary for canonical
+ * financial data. No caller can opt into overview fetching before a PIN exists
+ * and the wallet store reports the device as unlocked. Callers may only narrow
+ * this condition further through options.enabled; they cannot override it.
  */
 export function useCanonicalWalletOverview(options: CanonicalWalletOverviewOptions = {}) {
   const { isAuthenticated, user, getAccessToken } = useCanonicalAuth()
+  const isLocalWalletLocked = useWalletStore((state) => state.isLocked)
+  const hasLocalPin = hasPin()
+  const localFinancialReadsEnabled = hasLocalPin && !isLocalWalletLocked
 
   return useQuery({
     queryKey: [...CANONICAL_WALLET_QUERY_KEY, user?.id ?? null],
@@ -32,7 +39,11 @@ export function useCanonicalWalletOverview(options: CanonicalWalletOverviewOptio
       if (!token) throw new Error('Canonical CTG One session required')
       return fetchCanonicalWalletOverview(token, signal)
     },
-    enabled: isAuthenticated && Boolean(user?.id) && (options.enabled ?? true),
+    enabled:
+      isAuthenticated &&
+      Boolean(user?.id) &&
+      localFinancialReadsEnabled &&
+      (options.enabled ?? true),
     staleTime: 15_000,
     refetchInterval: 30_000,
     refetchIntervalInBackground: false,

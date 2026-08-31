@@ -157,9 +157,21 @@ assert.ok(
   identityGate.indexOf('if (!hasLocalPin || isLocalWalletLocked)') < identityGate.indexOf('if (overview.isPending)'),
   'Local PIN enrollment/unlock must be evaluated before canonical migration/loading UI can preempt the screen.',
 )
+
+for (const fragment of [
+  "import { hasPin } from '@/services/securityService'",
+  "import { useWalletStore } from '@/store/walletStore'",
+  'const isLocalWalletLocked = useWalletStore((state) => state.isLocked)',
+  'const hasLocalPin = hasPin()',
+  'const localFinancialReadsEnabled = hasLocalPin && !isLocalWalletLocked',
+  'localFinancialReadsEnabled &&',
+  '(options.enabled ?? true)',
+]) {
+  assert.ok(overviewHook.includes(fragment), `Global PIN financial-read boundary missing invariant: ${fragment}`)
+}
 assert.ok(
-  overviewHook.includes("enabled: isAuthenticated && Boolean(user?.id) && (options.enabled ?? true)"),
-  'Canonical wallet overview must support deferral while the local device boundary is locked.',
+  !overviewHook.includes('enabled: isAuthenticated && Boolean(user?.id) && (options.enabled ?? true)'),
+  'Canonical overview callers must not be able to bypass the local PIN boundary by omitting options.enabled.',
 )
 
 for (const fragment of [
@@ -198,4 +210,4 @@ for (const fragment of [
 assert.ok(!main.includes("addEventListener('controllerchange'"), 'Stale-client remediation must not depend on controllerchange code in the potentially stale page bundle.')
 assert.ok(main.includes('registration.update()'), 'Foreground PWA clients must continue requesting service-worker update checks.')
 
-console.log('CTG Wallet canonical authentication, password/PIN separation, PIN-first gate, lockout, recovery and stale-PWA regression boundary: PASS')
+console.log('CTG Wallet canonical authentication, password/PIN separation, global financial-read PIN gate, lockout, recovery and stale-PWA regression boundary: PASS')
