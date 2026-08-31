@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       candidate_run_id:
-        description: 'Successful Build Polygon Canary Candidate workflow run ID for this exact commit'
+        description: 'Successful Build Polygon Canary Candidate workflow run ID for this exact master commit'
         required: true
         type: string
       confirmation:
@@ -33,19 +33,20 @@ jobs:
     environment: wallet-canary
 
     steps:
-      - name: Require explicit real-money acknowledgement
+      - name: Require reviewed master source and real-money acknowledgement
         env:
           CONFIRMATION: ${{ inputs.confirmation }}
           CTG_ONE_BASE_URL: ${{ inputs.ctg_one_base_url }}
         run: |
           set -euo pipefail
+          test "$GITHUB_REF" = 'refs/heads/master'
           test "$CONFIRMATION" = "I_UNDERSTAND_REAL_POLYGON_BROADCAST"
           case "$CTG_ONE_BASE_URL" in
             https://*) ;;
             *) echo "Canary CTG One origin must use HTTPS" >&2; exit 1 ;;
           esac
 
-      - name: Validate successful non-broadcast candidate for this commit
+      - name: Validate successful non-broadcast candidate for this master commit
         env:
           GH_TOKEN: ${{ github.token }}
           CANDIDATE_RUN_ID: ${{ inputs.candidate_run_id }}
@@ -59,9 +60,11 @@ jobs:
           run_json="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${CANDIDATE_RUN_ID}")"
           printf '%s' "$run_json" | jq -e --arg sha "$EXPECTED_COMMIT" '
             .name == "Build Polygon Canary Candidate" and
+            .path == ".github/workflows/wallet-canary-candidate.yml" and
             .event == "workflow_dispatch" and
             .status == "completed" and
             .conclusion == "success" and
+            .head_branch == "master" and
             .head_sha == $sha
           ' >/dev/null
 
@@ -132,6 +135,8 @@ jobs:
             },
             candidateArtifactRequired: true,
             candidateCommitMatchRequired: true,
+            candidateWorkflowPathRequired: true,
+            masterSourceRequired: true,
             broadcastBuildGate: true,
             durableClientBindingRequired: true,
             serverExecutionRevalidationRequired: true,
@@ -142,7 +147,7 @@ jobs:
           }
           fs.writeFileSync('dist/canary-manifest.json', `${JSON.stringify(manifest, null, 2)}\n`)
           NODE
-          node -e "const m=JSON.parse(require('fs').readFileSync('dist/canary-manifest.json','utf8')); if(m.candidateArtifactRequired!==true||m.candidateCommitMatchRequired!==true||m.broadcastBuildGate!==true) process.exit(1)"
+          node -e "const m=JSON.parse(require('fs').readFileSync('dist/canary-manifest.json','utf8')); if(m.candidateArtifactRequired!==true||m.candidateCommitMatchRequired!==true||m.candidateWorkflowPathRequired!==true||m.masterSourceRequired!==true||m.broadcastBuildGate!==true) process.exit(1)"
 
       - name: Write immutable artifact digest inventory
         run: |
