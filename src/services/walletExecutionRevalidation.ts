@@ -3,6 +3,7 @@ import {
   CanonicalWalletApiError,
   type CanonicalWalletIntentAuthorizationResult,
 } from '@/services/canonicalWalletApi'
+import { assertCanonicalWalletCanaryReadyForExecution } from '@/services/walletCanaryPreflight'
 import { parseCanonicalWalletIntent } from '@/services/walletIntentContract'
 
 const WALLET_AUTHORIZATION_VERSION = 'ctg-wallet-authorization-v1' as const
@@ -25,12 +26,13 @@ async function readApiError(response: Response): Promise<CanonicalWalletApiError
 }
 
 /**
- * Replays the already-durable authorization against CTG One's server-only
- * canary rollout gate immediately before the reviewed client obtains a signer.
+ * Runs CTG One's read-only canary readiness preflight and then replays the
+ * already-durable authorization against the server-only execution gate before
+ * the reviewed client obtains a Privy provider/signer.
  *
- * This call does not create new financial evidence and does not accept any
- * client-selected chain outcome. It must return the exact same durable
- * authorization evidence or the client refuses to broadcast.
+ * Neither call creates new financial evidence or accepts a client-selected
+ * chain outcome. The authorization replay must return the exact same durable
+ * evidence or the client refuses to broadcast.
  */
 export async function revalidateCanonicalWalletExecution(
   accessToken: string,
@@ -54,6 +56,14 @@ export async function revalidateCanonicalWalletExecution(
     throw new CanonicalWalletApiError('WALLET_EXECUTION_WALLET_MISMATCH', 409)
   }
 
+  // First server checkpoint: independently verify runtime schema, current
+  // canary membership, verified primary Privy identity, Polygon RPC health and
+  // native gas availability. This service does not obtain a wallet provider.
+  await assertCanonicalWalletCanaryReadyForExecution(token, signal)
+
+  // Second server checkpoint: re-evaluate the current kill-switch/allowlist and
+  // require byte-for-byte equivalent durable authorization evidence. A mode
+  // change between preflight and this request therefore still fails closed.
   const response = await fetch(getCanonicalWalletIntentExecutionRevalidationUrl(original.id), {
     method: 'POST',
     headers: {

@@ -4,7 +4,7 @@ import { Toaster } from 'react-hot-toast'
 import { useWalletStore } from '@/store/walletStore'
 import { useWalletDataSync } from '@/hooks'
 import { useCanonicalWalletOverview } from '@/hooks/useCanonicalWalletOverview'
-import { hasPin, verifyPin, hasBiometricCredential, authenticateWithBiometric } from '@/services/securityService'
+import { hasPin, setPin, verifyPin, hasBiometricCredential, authenticateWithBiometric } from '@/services/securityService'
 import { useAuth } from '@/services/authService'
 import { PrivyProvider } from '@/providers/PrivyProvider'
 import { CanonicalAuthProvider } from '@/providers/CanonicalAuthProvider'
@@ -63,6 +63,43 @@ const PhoneShell: React.FC<{ children: React.ReactNode }> = ({ children }) => (
 
 type ScreenId = TabId | 'send' | 'receive' | 'onboarding' | 'notifications' | 'history' | 'ecosystem' | 'buy' | 'security' | 'alerts' | 'fiataccounts'
 
+const PinEnrollmentGate: React.FC<{ onComplete: () => void }> = ({ onComplete }) => {
+  const [candidate, setCandidate] = React.useState<string | null>(null)
+
+  if (candidate === null) {
+    return (
+      <PinScreen
+        key="pin-enroll-create"
+        title="Crea tu PIN de acceso"
+        subtitle="Este PIN protege el desbloqueo local de este dispositivo"
+        overlay={false}
+        onConfirm={async (pin) => {
+          setCandidate(pin)
+          return true
+        }}
+      />
+    )
+  }
+
+  return (
+    <PinScreen
+      key="pin-enroll-confirm"
+      title="Confirma tu PIN"
+      subtitle="Ingresa nuevamente el mismo PIN de 4 dígitos"
+      overlay={false}
+      onConfirm={async (pin) => {
+        if (pin !== candidate) {
+          setCandidate(null)
+          return false
+        }
+        await setPin(pin)
+        onComplete()
+        return true
+      }}
+    />
+  )
+}
+
 const WalletApp: React.FC = () => {
   const isLocked      = useWalletStore(s => s.isLocked)
   const setUser       = useWalletStore(s => s.setUser)
@@ -73,6 +110,7 @@ const WalletApp: React.FC = () => {
 
   const [screen, setScreen] = React.useState<ScreenId>('home')
   const [onboarded, setOnboarded] = React.useState(() => !!localStorage.getItem('ctg_onboarded'))
+  const [pinConfigured, setPinConfigured] = React.useState(() => hasPin())
 
   useEffect(() => {
     if (isAuthenticated && canonicalUser) setUser(canonicalUser)
@@ -113,12 +151,26 @@ const WalletApp: React.FC = () => {
     )
   }
 
+  // A missing device PIN is an enrollment state, never an authorization to unlock.
+  // Canonical account authentication remains CTG One/Supabase; this gate only
+  // establishes the local device lock credential after canonical authentication.
+  if (!pinConfigured) {
+    return (
+      <PinEnrollmentGate
+        onComplete={() => {
+          setPinConfigured(true)
+          unlock()
+        }}
+      />
+    )
+  }
+
   if (isLocked) {
-    const userId = useWalletStore.getState().user?.id ?? 'demo'
-    const canBiometric = hasBiometricCredential(userId)
+    const userId = canonicalUser?.id ?? null
+    const canBiometric = userId !== null && hasBiometricCredential(userId)
     return (
       <div style={{ flex:1, display:'flex', flexDirection:'column' }}>
-        {canBiometric && (
+        {canBiometric && userId && (
           <div style={{ padding:'24px 28px 0', display:'flex', flexDirection:'column', alignItems:'center', gap:8 }}>
             <button
               onClick={async () => {
@@ -137,7 +189,6 @@ const WalletApp: React.FC = () => {
           subtitle="Ingresa tu PIN para continuar"
           overlay={false}
           onConfirm={async (pin) => {
-            if (!hasPin()) { unlock(); return true }
             const valid = await verifyPin(pin)
             if (valid) unlock()
             return valid

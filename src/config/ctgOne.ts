@@ -5,6 +5,7 @@ export const CTG_ONE_POLYGON_CHAIN_ID = 137 as const
 export const CTG_ONE_COP_TOP_UP_PATH = '/dashboard/depositos' as const
 export const CTG_ONE_WALLET_IDENTITY_LINK_PATH = '/api/wallet/identity/link' as const
 export const CTG_ONE_WALLET_INTENTS_PATH = '/api/wallet/intents' as const
+export const CTG_ONE_WALLET_CANARY_PREFLIGHT_PATH = '/api/wallet/canary/preflight' as const
 
 const DEFAULT_CTG_ONE_BASE_URL = 'https://ctgone.com'
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
@@ -40,6 +41,10 @@ export function getCanonicalWalletIdentityLinkUrl(): string {
 
 export function getCanonicalWalletIntentsUrl(): string {
   return `${getCtgOneBaseUrl()}${CTG_ONE_WALLET_INTENTS_PATH}`
+}
+
+export function getCanonicalWalletCanaryPreflightUrl(): string {
+  return `${getCtgOneBaseUrl()}${CTG_ONE_WALLET_CANARY_PREFLIGHT_PATH}`
 }
 
 function requireIntentId(intentId: string): string {
