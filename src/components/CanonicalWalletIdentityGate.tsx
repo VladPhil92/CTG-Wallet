@@ -96,9 +96,11 @@ function GateShell({
     <div
       style={{
         flex: 1,
+        minHeight: 0,
         display: 'flex',
         flexDirection: 'column',
-        justifyContent: 'center',
+        overflowY: 'auto',
+        overscrollBehavior: 'contain',
         padding: '32px 28px',
         background: `linear-gradient(180deg, ${T.bg} 0%, ${T.bg1} 100%)`,
       }}
@@ -109,6 +111,7 @@ function GateShell({
           background: T.bg2,
           borderRadius: br.lg,
           padding: 24,
+          margin: 'auto 0',
           boxShadow: '0 20px 60px rgba(0,0,0,0.35)',
         }}
       >
