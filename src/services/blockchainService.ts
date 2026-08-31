@@ -1,19 +1,16 @@
 /**
  * Blockchain Service
- * Handles all on-chain interactions via ethers.js v6.
- * Reads balances, sends transactions, watches events.
+ * Handles read-only on-chain interactions via ethers.js v6.
+ * Authoritative signing/broadcast is isolated in walletSendExecution.ts.
  */
 
-import { ethers, BrowserProvider, JsonRpcProvider, Contract, parseUnits, formatUnits } from 'ethers'
+import { ethers, BrowserProvider, JsonRpcProvider, Contract, formatUnits } from 'ethers'
 import { ASSETS, ASSET_SYMBOLS, POLYGON_CONFIG, POLYGON_ADDRESS_REGEX, CHAIN_ASSETS, ETHEREUM_RPC_URL, BNB_RPC_URL } from '@/constants'
 import type { AssetSymbol, TxStatus, ChainId } from '@/types'
 
-// Minimal ERC-20 ABI (only what we need)
+// Minimal read-only ERC-20 ABI.
 const ERC20_ABI = [
   'function balanceOf(address owner) view returns (uint256)',
-  'function transfer(address to, uint256 amount) returns (bool)',
-  'function allowance(address owner, address spender) view returns (uint256)',
-  'function approve(address spender, uint256 amount) returns (bool)',
   'event Transfer(address indexed from, address indexed to, uint256 value)',
 ]
 
@@ -44,7 +41,8 @@ export function getProviderForChain(chainId: ChainId): JsonRpcProvider {
   return chainProviders[chainId]!
 }
 
-// For browser wallets (MetaMask, WalletConnect)
+// Legacy browser-wallet provider access is retained for non-authoritative
+// compatibility reads only. Canonical Privy signing is not sourced here.
 export async function getBrowserProvider(): Promise<BrowserProvider> {
   if (typeof window.ethereum === 'undefined') {
     throw new Error('No wallet detected. Please install MetaMask or use WalletConnect.')
@@ -121,31 +119,29 @@ export async function fetchEvmBalance(
   }
 }
 
-// ── SEND TOKEN ─────────────────────────────────────────────
+// ── LEGACY SEND TOKEN ──────────────────────────────────────
+/**
+ * Deprecated compatibility export.
+ *
+ * Direct token broadcasting from this service bypassed CTG One durable intents,
+ * server authorization and same-hash reconciliation. Keep the symbol only so
+ * older callers fail closed instead of silently regaining a second money path.
+ */
 export async function sendToken(
-  signer:     ethers.Signer,
-  symbol:     AssetSymbol,
-  toAddress:  string,
-  amount:     string
+  _signer: ethers.Signer,
+  _symbol: AssetSymbol,
+  _toAddress: string,
+  _amount: string
 ): Promise<string> {
-  if (!isValidPolygonAddress(toAddress)) {
-    throw new Error('Dirección de destino inválida.')
-  }
-
-  const asset  = ASSETS[symbol]
-  const parsed = parseUnits(amount, asset.decimals)
-
-  if (symbol === 'POL') {
-    const tx = await signer.sendTransaction({ to: toAddress, value: parsed })
-    return tx.hash
-  }
-
-  const contract = new Contract(asset.contractAddress, ERC20_ABI, signer)
-  const tx       = await contract.transfer(toAddress, parsed)
-  return tx.hash
+  throw new Error('LEGACY_SEND_DISABLED_USE_CANONICAL_INTENT')
 }
 
 // ── TRANSACTION STATUS ─────────────────────────────────────
+/**
+ * Legacy display helper only. Product transaction state is authoritative only
+ * when returned by CTG One reconciliation; callers must not promote this result
+ * into canonical activity or settlement state.
+ */
 export async function waitForTransaction(
   txHash: string,
   confirmations = 2
@@ -160,6 +156,7 @@ export async function waitForTransaction(
   }
 }
 
+/** Legacy display helper; CTG One /reconcile remains authoritative. */
 export async function getTransactionStatus(txHash: string): Promise<TxStatus> {
   const provider = getProvider()
   try {
