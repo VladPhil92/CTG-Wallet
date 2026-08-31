@@ -1,0 +1,67 @@
+name: Wallet Polygon Canary Readiness
+
+on:
+  pull_request:
+    branches: [master]
+    paths:
+      - 'src/screens/SendScreen.tsx'
+      - 'src/services/canonicalWalletApi.ts'
+      - 'src/services/walletSendExecution.ts'
+      - 'src/services/walletSubmissionRecovery.ts'
+      - 'scripts/test-wallet-canary-readiness.mjs'
+      - 'scripts/fixtures/wallet-canary-evidence.synthetic-v1.json'
+      - 'docs/wallet/POLYGON_CANARY_RUNBOOK.md'
+      - 'docs/WALLET_ROADMAP_2026.md'
+      - '.env.example'
+      - '.github/workflows/wallet-canary-readiness.yml'
+      - 'package.json'
+  push:
+    branches: [master]
+    paths:
+      - 'src/screens/SendScreen.tsx'
+      - 'src/services/canonicalWalletApi.ts'
+      - 'src/services/walletSendExecution.ts'
+      - 'src/services/walletSubmissionRecovery.ts'
+      - 'scripts/test-wallet-canary-readiness.mjs'
+      - 'scripts/fixtures/wallet-canary-evidence.synthetic-v1.json'
+      - 'docs/wallet/POLYGON_CANARY_RUNBOOK.md'
+      - 'docs/WALLET_ROADMAP_2026.md'
+      - '.env.example'
+      - '.github/workflows/wallet-canary-readiness.yml'
+      - 'package.json'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wallet-polygon-canary-readiness-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  readiness:
+    name: Fail-closed canary contract
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Node 24 LTS
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24.20.0'
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Verify Polygon canary invariants
+        run: node scripts/test-wallet-canary-readiness.mjs
+
+      - name: Verify platform contracts
+        run: npm run test:platform
+
+      - name: Build with money movement closed
+        run: npm run build
+        env:
+          VITE_CANONICAL_WALLET_BROADCAST_ENABLED: 'false'
