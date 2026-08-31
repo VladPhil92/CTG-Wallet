@@ -5,6 +5,7 @@ on:
     branches: [chore/reproducible-npm-supply-chain]
     paths:
       - 'package.json'
+      - '.gitignore'
       - '.github/workflows/generate-lockfile.yml'
 
 permissions:
