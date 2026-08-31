@@ -13,9 +13,11 @@ import { useCanonicalAuth } from '@/providers/CanonicalAuthProvider'
 import {
   authorizeCanonicalCryptoSendIntent,
   createCanonicalCryptoSendIntent,
+  reconcileCanonicalCryptoSendIntent,
   registerCanonicalCryptoSendSubmission,
+  type CanonicalWalletChainReconciliationResult,
+  type CanonicalWalletChainSubmissionResult,
   type CanonicalWalletIntentAuthorizationResult,
-  type CanonicalWalletIntentSubmissionResult,
 } from '@/services/canonicalWalletApi'
 import { resolveVerifiedPrimaryPrivyEvmWallet } from '@/services/canonicalIdentity'
 import { verifyPin } from '@/services/securityService'
@@ -40,6 +42,16 @@ function newIdempotencyKey() {
   return `wallet-send-${globalThis.crypto.randomUUID()}`
 }
 
+function reconciliationLabel(result: CanonicalWalletChainReconciliationResult | null) {
+  switch (result?.status) {
+    case 'pending_external': return 'pending_external'
+    case 'confirmed_external': return 'confirmed_external'
+    case 'reconciled': return 'reconciled'
+    case 'failed': return 'failed'
+    default: return null
+  }
+}
+
 export const SendScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
   const balances = useWalletStore(s => s.balances)
   const prices = useWalletStore(s => s.prices)
@@ -57,13 +69,15 @@ export const SendScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
   const [authorized, setAuthorized] = useState<CanonicalWalletIntentAuthorizationResult | null>(
     initialRecovery?.authorization ?? null,
   )
-  const [submitted, setSubmitted] = useState<CanonicalWalletIntentSubmissionResult | null>(null)
+  const [submitted, setSubmitted] = useState<CanonicalWalletChainSubmissionResult | null>(null)
+  const [reconciliation, setReconciliation] = useState<CanonicalWalletChainReconciliationResult | null>(null)
   const [pendingRegistrationHash, setPendingRegistrationHash] = useState<string | null>(
     initialRecovery?.txHash ?? null,
   )
   const [working, setWorking] = useState(false)
   const [broadcasting, setBroadcasting] = useState(false)
   const [registering, setRegistering] = useState(false)
+  const [reconciling, setReconciling] = useState(false)
 
   const fingerprintRef = useRef('')
   const idempotencyKeyRef = useRef('')
@@ -140,8 +154,8 @@ export const SendScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
         embeddedWallet.address,
       )
 
-      // Browser simulation is a user-facing preflight only. CTG One performs an
-      // independent trusted simulation and returns the durable server digest.
+      // Browser simulation is UX-only. CTG One performs an independent trusted
+      // simulation and returns the durable server authorization evidence.
       const authorization = await authorizeCanonicalCryptoSendIntent(
         accessToken,
         creation.intent,
@@ -161,27 +175,60 @@ export const SendScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     }
   }
 
+  const reconcileHash = async (txHash: string, notify = true): Promise<boolean> => {
+    if (!authorized) return false
+    setReconciling(true)
+    try {
+      const accessToken = await canonical.getAccessToken()
+      if (!accessToken) throw new Error('CANONICAL_SESSION_REQUIRED')
+      const result = await reconcileCanonicalCryptoSendIntent(
+        accessToken,
+        authorized.intent.id,
+        txHash,
+      )
+      setReconciliation(result)
+      await overview.refetch()
+
+      if (notify) {
+        if (result.status === 'reconciled') toast.success('Transacción reconciliada por CTG One.')
+        else if (result.status === 'failed') toast.error(`Transacción fallida: ${result.chainFailureCode ?? result.observation.failureCode ?? 'WALLET_CHAIN_FAILED'}`)
+        else if (result.status === 'confirmed_external') toast.success(`Transacción confirmada en Polygon · ${result.chainConfirmations ?? 0} confirmaciones.`)
+        else toast.success('Hash observado; confirmaciones/finality todavía pendientes.')
+      }
+      return true
+    } catch (error) {
+      const code = error instanceof Error ? error.message : 'WALLET_CHAIN_RECONCILIATION_FAILED'
+      if (notify) toast.error(`No fue posible actualizar el estado on-chain: ${code}`)
+      return false
+    } finally {
+      setReconciling(false)
+    }
+  }
+
   const registerExistingHash = async (txHash: string): Promise<boolean> => {
     if (!authorized) return false
     setRegistering(true)
     try {
       const accessToken = await canonical.getAccessToken()
       if (!accessToken) throw new Error('CANONICAL_SESSION_REQUIRED')
-      const { canonicalWallet } = await getCurrentCanonicalSigner()
       const result = await registerCanonicalCryptoSendSubmission(
         accessToken,
         authorized.intent,
         txHash,
-        canonicalWallet.address,
       )
       setSubmitted(result)
       setPendingRegistrationHash(null)
       clearPendingWalletSubmissionRecovery()
       await overview.refetch()
-      toast.success('Hash registrado en CTG One. Confirmación on-chain pendiente.')
+      toast.success('Hash registrado en CTG One. Validando estado on-chain…')
+
+      // Registration and reconciliation are deliberately separate facts. A
+      // reconciliation error never turns a successful hash registration into a
+      // reason to broadcast again.
+      await reconcileHash(txHash, false)
       return true
     } catch (error) {
-      const code = error instanceof Error ? error.message : 'WALLET_SUBMISSION_REGISTRATION_FAILED'
+      const code = error instanceof Error ? error.message : 'WALLET_CHAIN_SUBMISSION_FAILED'
       toast.error(`Broadcast realizado; registro pendiente: ${code}`)
       return false
     } finally {
@@ -228,12 +275,28 @@ export const SendScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
   }
 
   if (authorized) {
-    const intent = submitted?.intent ?? authorized.intent
+    const intent = authorized.intent
     const intentAsset = (intent.assetSymbol ?? 'CTG') as AssetSymbol
     const intentAmount = intent.amountBaseUnits
       ? formatUnits(intent.amountBaseUnits, ASSETS[intentAsset].decimals)
       : amount
     const hash = submitted?.txHash ?? pendingRegistrationHash
+    const chainStatus = reconciliationLabel(reconciliation)
+    const terminal = chainStatus === 'reconciled' || chainStatus === 'failed'
+
+    const headline = chainStatus === 'reconciled'
+      ? 'Confirmado y reconciliado'
+      : chainStatus === 'failed'
+        ? 'Transacción fallida'
+        : chainStatus === 'confirmed_external'
+          ? 'Confirmada · finality en progreso'
+          : chainStatus === 'pending_external'
+            ? 'En Polygon · confirmaciones pendientes'
+            : submitted
+              ? 'Hash registrado · observación pendiente'
+              : pendingRegistrationHash
+                ? 'Broadcast pendiente de registro'
+                : 'Autorizado para firma'
 
     return (
       <div style={{ flex:1, display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', padding:36 }}>
@@ -244,29 +307,42 @@ export const SendScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
         ]} onConfirm={confirmBroadcast} onCancel={() => setShowBroadcastPin(false)}/>}
 
         <div style={{ width:64, height:64, borderRadius:'50%', background:T.goldD, display:'flex', alignItems:'center', justifyContent:'center', marginBottom:16, border:`1px solid ${T.brdA}` }}>
-          <svg width={30} height={30} viewBox="0 0 24 24" fill="none" stroke={T.gold} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+          <svg width={30} height={30} viewBox="0 0 24 24" fill="none" stroke={chainStatus === 'failed' ? T.red : T.gold} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
         </div>
-        <p style={{ fontSize:18, fontWeight:600, color:T.w, margin:'0 0 4px' }}>
-          {submitted ? 'Enviado · confirmación pendiente' : pendingRegistrationHash ? 'Broadcast pendiente de registro' : 'Autorizado para firma'}
-        </p>
+        <p style={{ fontSize:18, fontWeight:600, color:T.w, margin:'0 0 4px' }}>{headline}</p>
         <p style={{ fontSize:12, color:T.w40, margin:'0 0 18px', textAlign:'center', lineHeight:1.6 }}>
           {fmtCrypto(intentAmount, ASSETS[intentAsset].decimals)} {intentAsset} · Polygon<br/>
-          {submitted
-            ? 'CTG One registró el hash; finality y reconciliación todavía no se han declarado.'
-            : pendingRegistrationHash
-              ? 'La transacción ya fue transmitida. Solo se permite reintentar el registro del mismo hash.'
-              : 'CTG One autorizó el intent con simulación independiente. La firma requiere una segunda confirmación.'}
+          {chainStatus === 'reconciled'
+            ? 'CTG One observó suficiente evidencia on-chain y cerró la reconciliación canónica.'
+            : chainStatus === 'failed'
+              ? 'CTG One observó una condición on-chain fallida; no se realizará un rebroadcast automático.'
+              : submitted
+                ? 'El hash ya está registrado. CTG One deriva confirmaciones y evidencia directamente de Polygon.'
+                : pendingRegistrationHash
+                  ? 'La transacción ya fue transmitida. Solo se permite reintentar el registro del mismo hash.'
+                  : 'CTG One autorizó el intent con simulación independiente. La firma requiere una segunda confirmación.'}
         </p>
         <div style={{ width:'100%', maxWidth:420, marginBottom:20 }}>
           <Row label="Intent" value={`${intent.id.slice(0,8)}…${intent.id.slice(-6)}`}/>
           <Row label="Wallet autorizada" value={`${authorized.authorizedWalletAddress.slice(0,8)}…${authorized.authorizedWalletAddress.slice(-6)}`}/>
           <Row label="Digest servidor" value={`${authorized.simulationDigestSha256.slice(0,10)}…${authorized.simulationDigestSha256.slice(-8)}`}/>
-          <Row label="Estado" value={submitted ? 'submitted' : pendingRegistrationHash ? 'broadcast / registration pending' : 'authorized'}/>
+          <Row label="Estado" value={chainStatus ?? (submitted ? 'submitted' : pendingRegistrationHash ? 'broadcast / registration pending' : 'authorized')}/>
           {hash && <Row label="Tx hash" value={`${hash.slice(0,12)}…${hash.slice(-10)}`}/>} 
+          {reconciliation?.chainBlockNumber && <Row label="Bloque" value={String(reconciliation.chainBlockNumber)}/>} 
+          {reconciliation?.chainConfirmations !== null && reconciliation?.chainConfirmations !== undefined && <Row label="Confirmaciones" value={String(reconciliation.chainConfirmations)}/>} 
         </div>
 
         {submitted ? (
-          <InfoBox color={T.amber}>`submitted` no significa confirmado. CTG One debe observar finality, manejar reemplazos/reorgs y reconciliar antes de marcar la operación como completada.</InfoBox>
+          <>
+            <InfoBox color={chainStatus === 'failed' ? T.red : chainStatus === 'reconciled' ? T.green : T.amber}>
+              {chainStatus === 'reconciled'
+                ? 'Reconciliación completada. El historial canónico debe reflejar el estado final del intent.'
+                : chainStatus === 'failed'
+                  ? `CTG One marcó la observación como fallida: ${reconciliation?.chainFailureCode ?? reconciliation?.observation.failureCode ?? 'WALLET_CHAIN_FAILED'}.`
+                  : 'CTG One ya tiene el hash. Las confirmaciones, el recibo, la vinculación del signer/destino/importe y la finality se derivan server-side; el cliente no puede suministrar esa evidencia.'}
+            </InfoBox>
+            {!terminal && <Button label={reconciling ? 'Consultando Polygon…' : 'Actualizar estado on-chain'} disabled={reconciling} onClick={() => void reconcileHash(submitted.txHash)} style={{ marginTop:14 }}/>} 
+          </>
         ) : pendingRegistrationHash ? (
           <>
             <InfoBox color={T.amber}>No vuelva a firmar ni transmitir. El único paso permitido es registrar nuevamente este mismo hash en CTG One.</InfoBox>
@@ -274,11 +350,11 @@ export const SendScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
           </>
         ) : BROADCAST_ENABLED ? (
           <>
-            <InfoBox color={T.amber}>La siguiente acción sí solicitará una firma real a la wallet Privy y transmitirá la transacción a Polygon. CTG One registrará inmediatamente el hash resultante.</InfoBox>
+            <InfoBox color={T.amber}>La siguiente acción solicitará una firma real a la wallet Privy y transmitirá la transacción a Polygon. El hash se persistirá antes de registrarlo en CTG One.</InfoBox>
             <Button label={broadcasting ? 'Transmitiendo…' : 'Firmar y transmitir'} disabled={broadcasting} onClick={() => setShowBroadcastPin(true)} style={{ marginTop:14 }}/>
           </>
         ) : (
-          <InfoBox color={T.amber}>La fase de firma/broadcast está desplegada pero cerrada por `VITE_CANONICAL_WALLET_BROADCAST_ENABLED=false` hasta completar el canary integrado con CTG One.</InfoBox>
+          <InfoBox color={T.amber}>La fase de firma/broadcast está integrada pero cerrada por `VITE_CANONICAL_WALLET_BROADCAST_ENABLED=false` hasta completar el canary controlado con CTG One.</InfoBox>
         )}
 
         {!pendingRegistrationHash && <Button label="Volver" onClick={onBack} variant="ghost" fullWidth={false} style={{ padding:'12px 36px', marginTop:18 }}/>} 
