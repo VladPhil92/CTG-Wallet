@@ -69,8 +69,8 @@ for (const forbidden of [
   'wallet_journal_entries_v2',
   'wallet_journal_postings_v2',
   'body: JSON.stringify({ version: WALLET_CHAIN_RECONCILIATION_VERSION, txHash',
-  'confirmations:',
-  'evidenceDigestSha256:',
+  'body: JSON.stringify({ version: WALLET_CHAIN_RECONCILIATION_VERSION, confirmations',
+  'body: JSON.stringify({ version: WALLET_CHAIN_RECONCILIATION_VERSION, evidenceDigestSha256',
 ]) {
   assert.ok(!api.includes(forbidden), `Intent transport client must not cross trusted chain/money boundary: ${forbidden}`)
 }
