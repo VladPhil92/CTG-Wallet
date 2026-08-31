@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { useWallets } from '@privy-io/react-auth'
-import { parseUnits } from 'ethers'
+import { formatUnits, parseUnits } from 'ethers'
 import toast from 'react-hot-toast'
 
 import { AssetSelectModal } from '@/components/ui/AssetSelectModal'
@@ -13,16 +13,25 @@ import { useCanonicalAuth } from '@/providers/CanonicalAuthProvider'
 import {
   authorizeCanonicalCryptoSendIntent,
   createCanonicalCryptoSendIntent,
+  registerCanonicalCryptoSendSubmission,
   type CanonicalWalletIntentAuthorizationResult,
+  type CanonicalWalletIntentSubmissionResult,
 } from '@/services/canonicalWalletApi'
 import { resolveVerifiedPrimaryPrivyEvmWallet } from '@/services/canonicalIdentity'
 import { verifyPin } from '@/services/securityService'
+import { broadcastCanonicalWalletSend } from '@/services/walletSendExecution'
 import { simulateCanonicalWalletSend } from '@/services/walletSendPreflight'
+import {
+  clearPendingWalletSubmissionRecovery,
+  loadPendingWalletSubmissionRecovery,
+  persistPendingWalletSubmissionRecovery,
+} from '@/services/walletSubmissionRecovery'
 import { useWalletStore } from '@/store/walletStore'
 import type { AssetSymbol } from '@/types'
 import { fmtCrypto, isValidAddress } from '@/utils'
 
 const SUPPORTED_SEND_ASSETS = new Set<AssetSymbol>(['POL', 'CTG', 'USDC', 'USDT'])
+const BROADCAST_ENABLED = import.meta.env.VITE_CANONICAL_WALLET_BROADCAST_ENABLED === 'true'
 
 function newIdempotencyKey() {
   if (!globalThis.crypto?.randomUUID) {
@@ -37,14 +46,24 @@ export const SendScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
   const canonical = useCanonicalAuth()
   const overview = useCanonicalWalletOverview()
   const { wallets } = useWallets()
+  const [initialRecovery] = useState(() => loadPendingWalletSubmissionRecovery())
 
   const [asset, setAsset] = useState<AssetSymbol>('CTG')
   const [showAsset, setShowAsset] = useState(false)
   const [to, setTo] = useState('')
   const [amount, setAmount] = useState('')
   const [showPin, setShowPin] = useState(false)
-  const [authorized, setAuthorized] = useState<CanonicalWalletIntentAuthorizationResult | null>(null)
+  const [showBroadcastPin, setShowBroadcastPin] = useState(false)
+  const [authorized, setAuthorized] = useState<CanonicalWalletIntentAuthorizationResult | null>(
+    initialRecovery?.authorization ?? null,
+  )
+  const [submitted, setSubmitted] = useState<CanonicalWalletIntentSubmissionResult | null>(null)
+  const [pendingRegistrationHash, setPendingRegistrationHash] = useState<string | null>(
+    initialRecovery?.txHash ?? null,
+  )
   const [working, setWorking] = useState(false)
+  const [broadcasting, setBroadcasting] = useState(false)
+  const [registering, setRegistering] = useState(false)
 
   const fingerprintRef = useRef('')
   const idempotencyKeyRef = useRef('')
@@ -71,6 +90,17 @@ export const SendScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
       idempotencyKeyRef.current = newIdempotencyKey()
     }
     return idempotencyKeyRef.current
+  }
+
+  const getCurrentCanonicalSigner = async () => {
+    const refreshed = await overview.refetch()
+    const canonicalOverview = refreshed.data
+    if (!canonicalOverview) throw new Error('WALLET_OVERVIEW_REQUIRED')
+
+    const embeddedWallet = wallets.find(wallet => wallet.walletClientType === 'privy') ?? null
+    if (!embeddedWallet) throw new Error('PRIVY_EMBEDDED_WALLET_REQUIRED')
+    const canonicalWallet = resolveVerifiedPrimaryPrivyEvmWallet(canonicalOverview.externalAccounts)
+    return { embeddedWallet, canonicalWallet }
   }
 
   const confirmPreparation = async (pin: string): Promise<boolean> => {
@@ -103,23 +133,24 @@ export const SendScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
       })
 
       const ethereumProvider = await embeddedWallet.getEthereumProvider()
-      const preflight = await simulateCanonicalWalletSend(
+      await simulateCanonicalWalletSend(
         ethereumProvider,
         creation.intent,
         canonicalWallet.address,
         embeddedWallet.address,
       )
 
+      // Browser simulation is a user-facing preflight only. CTG One performs an
+      // independent trusted simulation and returns the durable server digest.
       const authorization = await authorizeCanonicalCryptoSendIntent(
         accessToken,
         creation.intent,
-        preflight.simulationDigestSha256,
         canonicalWallet.address,
       )
 
       setAuthorized(authorization)
       setShowPin(false)
-      toast.success('Intent autorizado. Aún no se ha transmitido on-chain.')
+      toast.success('Intent autorizado por CTG One. Aún no se ha transmitido on-chain.')
       return true
     } catch (error) {
       const code = error instanceof Error ? error.message : 'WALLET_SEND_PREFLIGHT_FAILED'
@@ -130,26 +161,127 @@ export const SendScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     }
   }
 
+  const registerExistingHash = async (txHash: string): Promise<boolean> => {
+    if (!authorized) return false
+    setRegistering(true)
+    try {
+      const accessToken = await canonical.getAccessToken()
+      if (!accessToken) throw new Error('CANONICAL_SESSION_REQUIRED')
+      const { canonicalWallet } = await getCurrentCanonicalSigner()
+      const result = await registerCanonicalCryptoSendSubmission(
+        accessToken,
+        authorized.intent,
+        txHash,
+        canonicalWallet.address,
+      )
+      setSubmitted(result)
+      setPendingRegistrationHash(null)
+      clearPendingWalletSubmissionRecovery()
+      await overview.refetch()
+      toast.success('Hash registrado en CTG One. Confirmación on-chain pendiente.')
+      return true
+    } catch (error) {
+      const code = error instanceof Error ? error.message : 'WALLET_SUBMISSION_REGISTRATION_FAILED'
+      toast.error(`Broadcast realizado; registro pendiente: ${code}`)
+      return false
+    } finally {
+      setRegistering(false)
+    }
+  }
+
+  const confirmBroadcast = async (pin: string): Promise<boolean> => {
+    const validPin = await verifyPin(pin)
+    if (!validPin) return false
+    if (!BROADCAST_ENABLED) {
+      toast.error('Broadcast deshabilitado por rollout gate.')
+      return false
+    }
+    if (!authorized || pendingRegistrationHash || submitted) return false
+
+    setBroadcasting(true)
+    try {
+      const { embeddedWallet, canonicalWallet } = await getCurrentCanonicalSigner()
+      const ethereumProvider = await embeddedWallet.getEthereumProvider()
+      const txHash = await broadcastCanonicalWalletSend(
+        ethereumProvider,
+        authorized,
+        canonicalWallet.address,
+        embeddedWallet.address,
+      )
+
+      // Persist the exact hash before attempting any server registration. From
+      // this point recovery is registration-only; the UI must never broadcast a
+      // second transaction to compensate for a lost/failed API response.
+      persistPendingWalletSubmissionRecovery(authorized, txHash)
+      setPendingRegistrationHash(txHash)
+      setShowBroadcastPin(false)
+      toast.success('Transacción transmitida. Registrando el mismo hash en CTG One…')
+      await registerExistingHash(txHash)
+      return true
+    } catch (error) {
+      const code = error instanceof Error ? error.message : 'WALLET_BROADCAST_FAILED'
+      toast.error(`Broadcast bloqueado: ${code}`)
+      return false
+    } finally {
+      setBroadcasting(false)
+    }
+  }
+
   if (authorized) {
-    const intent = authorized.intent
+    const intent = submitted?.intent ?? authorized.intent
+    const intentAsset = (intent.assetSymbol ?? 'CTG') as AssetSymbol
+    const intentAmount = intent.amountBaseUnits
+      ? formatUnits(intent.amountBaseUnits, ASSETS[intentAsset].decimals)
+      : amount
+    const hash = submitted?.txHash ?? pendingRegistrationHash
+
     return (
       <div style={{ flex:1, display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', padding:36 }}>
+        {showBroadcastPin && <ConfirmTxModal title="Firmar y transmitir" details={[
+          { label:'Para', value: intent.destinationAddress ? `${intent.destinationAddress.slice(0,8)}…${intent.destinationAddress.slice(-6)}` : '—' },
+          { label:'Cantidad', value:`${intentAmount} ${intentAsset}` },
+          { label:'Red', value:'Polygon · mainnet' },
+        ]} onConfirm={confirmBroadcast} onCancel={() => setShowBroadcastPin(false)}/>}
+
         <div style={{ width:64, height:64, borderRadius:'50%', background:T.goldD, display:'flex', alignItems:'center', justifyContent:'center', marginBottom:16, border:`1px solid ${T.brdA}` }}>
           <svg width={30} height={30} viewBox="0 0 24 24" fill="none" stroke={T.gold} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
         </div>
-        <p style={{ fontSize:18, fontWeight:600, color:T.w, margin:'0 0 4px' }}>Autorizado para firma</p>
+        <p style={{ fontSize:18, fontWeight:600, color:T.w, margin:'0 0 4px' }}>
+          {submitted ? 'Enviado · confirmación pendiente' : pendingRegistrationHash ? 'Broadcast pendiente de registro' : 'Autorizado para firma'}
+        </p>
         <p style={{ fontSize:12, color:T.w40, margin:'0 0 18px', textAlign:'center', lineHeight:1.6 }}>
-          {fmtCrypto(amount, ASSETS[asset].decimals)} {asset} · Polygon<br/>
-          La simulación fue aceptada por CTG One. No se ha firmado ni transmitido ninguna transacción.
+          {fmtCrypto(intentAmount, ASSETS[intentAsset].decimals)} {intentAsset} · Polygon<br/>
+          {submitted
+            ? 'CTG One registró el hash; finality y reconciliación todavía no se han declarado.'
+            : pendingRegistrationHash
+              ? 'La transacción ya fue transmitida. Solo se permite reintentar el registro del mismo hash.'
+              : 'CTG One autorizó el intent con simulación independiente. La firma requiere una segunda confirmación.'}
         </p>
         <div style={{ width:'100%', maxWidth:420, marginBottom:20 }}>
           <Row label="Intent" value={`${intent.id.slice(0,8)}…${intent.id.slice(-6)}`}/>
           <Row label="Wallet autorizada" value={`${authorized.authorizedWalletAddress.slice(0,8)}…${authorized.authorizedWalletAddress.slice(-6)}`}/>
-          <Row label="Digest simulación" value={`${authorized.simulationDigestSha256.slice(0,10)}…${authorized.simulationDigestSha256.slice(-8)}`}/>
-          <Row label="Estado" value="authorized"/>
+          <Row label="Digest servidor" value={`${authorized.simulationDigestSha256.slice(0,10)}…${authorized.simulationDigestSha256.slice(-8)}`}/>
+          <Row label="Estado" value={submitted ? 'submitted' : pendingRegistrationHash ? 'broadcast / registration pending' : 'authorized'}/>
+          {hash && <Row label="Tx hash" value={`${hash.slice(0,12)}…${hash.slice(-10)}`}/>} 
         </div>
-        <InfoBox color={T.amber}>El broadcast permanece desactivado en esta fase. No existe tx hash porque todavía no se ha enviado nada a Polygon.</InfoBox>
-        <Button label="Volver" onClick={onBack} variant="ghost" fullWidth={false} style={{ padding:'12px 36px', marginTop:18 }}/>
+
+        {submitted ? (
+          <InfoBox color={T.amber}>`submitted` no significa confirmado. CTG One debe observar finality, manejar reemplazos/reorgs y reconciliar antes de marcar la operación como completada.</InfoBox>
+        ) : pendingRegistrationHash ? (
+          <>
+            <InfoBox color={T.amber}>No vuelva a firmar ni transmitir. El único paso permitido es registrar nuevamente este mismo hash en CTG One.</InfoBox>
+            <Button label={registering ? 'Registrando…' : 'Reintentar registro'} disabled={registering} onClick={() => void registerExistingHash(pendingRegistrationHash)} style={{ marginTop:14 }}/>
+          </>
+        ) : BROADCAST_ENABLED ? (
+          <>
+            <InfoBox color={T.amber}>La siguiente acción sí solicitará una firma real a la wallet Privy y transmitirá la transacción a Polygon. CTG One registrará inmediatamente el hash resultante.</InfoBox>
+            <Button label={broadcasting ? 'Transmitiendo…' : 'Firmar y transmitir'} disabled={broadcasting} onClick={() => setShowBroadcastPin(true)} style={{ marginTop:14 }}/>
+          </>
+        ) : (
+          <InfoBox color={T.amber}>La fase de firma/broadcast está desplegada pero cerrada por `VITE_CANONICAL_WALLET_BROADCAST_ENABLED=false` hasta completar el canary integrado con CTG One.</InfoBox>
+        )}
+
+        {!pendingRegistrationHash && <Button label="Volver" onClick={onBack} variant="ghost" fullWidth={false} style={{ padding:'12px 36px', marginTop:18 }}/>} 
       </div>
     )
   }
@@ -198,8 +330,8 @@ export const SendScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
         </div>
         <button onClick={() => setAmount(String(maxBal))} style={{ background:T.goldD, border:`1px solid ${T.brd}`, borderRadius:8, padding:'4px 10px', cursor:'pointer', fontSize:10, fontWeight:700, color:T.gold, marginBottom:14, fontFamily:'inherit' }}>MAX</button>
 
-        {canPrepare && <div style={{ marginBottom:14 }}><Row label="Valor aproximado" value={`$${(numAmt*priceP).toFixed(2)} USD`}/><Row label="Siguiente paso" value="Simulación read-only"/></div>}
-        <InfoBox color={T.amber}>El PIN no envía fondos. Primero se crea un intent durable, se simula exactamente en Polygon y CTG One autoriza la wallet verificada. La firma y el broadcast siguen desactivados.</InfoBox>
+        {canPrepare && <div style={{ marginBottom:14 }}><Row label="Valor aproximado" value={`$${(numAmt*priceP).toFixed(2)} USD`}/><Row label="Siguiente paso" value="Preflight + autorización server-side"/></div>}
+        <InfoBox color={T.amber}>El PIN de preparación no mueve fondos. Primero se crea un intent durable, el cliente hace un preflight read-only y CTG One ejecuta su propia simulación trusted antes de autorizar. La firma real es un paso separado.</InfoBox>
         <Button label={working ? 'Preparando…' : 'Simular y autorizar'} disabled={!canPrepare} onClick={() => setShowPin(true)} style={{ marginTop:14 }}/>
       </div>
     </div>
