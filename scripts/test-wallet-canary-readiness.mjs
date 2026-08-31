@@ -81,12 +81,15 @@ for (const fragment of [
 ]) {
   assert.ok(api.includes(fragment), `Canonical chain API missing canary invariant: ${fragment}`)
 }
-for (const forbidden of [
+
+// Trusted evidence is valid in the response contract, but it must never be
+// supplied by the client in the reconciliation request body.
+for (const forbiddenBody of [
   'body: JSON.stringify({ version: WALLET_CHAIN_RECONCILIATION_VERSION, txHash',
-  'evidenceDigestSha256:',
-  'confirmations:',
+  'body: JSON.stringify({ version: WALLET_CHAIN_RECONCILIATION_VERSION, evidenceDigestSha256',
+  'body: JSON.stringify({ version: WALLET_CHAIN_RECONCILIATION_VERSION, confirmations',
 ]) {
-  assert.ok(!api.includes(forbidden), `Client must not supply trusted chain evidence: ${forbidden}`)
+  assert.ok(!api.includes(forbiddenBody), `Client must not supply trusted chain evidence: ${forbiddenBody}`)
 }
 
 for (const fragment of [
