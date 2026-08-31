@@ -54,12 +54,14 @@ export default function SecurityScreen({ onBack }: Props) {
   const [loading, setLoading] = useState(false)
 
   useEffect(() => {
-    void isBiometricSupported().then(setBiometricSupported)
-    if (!userId) {
-      setBiometricEnabled(false)
-      return
-    }
-    setBiometricEnabled(hasBiometricCredential(userId))
+    let active = true
+    void isBiometricSupported().then((supported) => {
+      if (active) setBiometricSupported(supported)
+    })
+    void Promise.resolve(userId ? hasBiometricCredential(userId) : false).then((enabled) => {
+      if (active) setBiometricEnabled(enabled)
+    })
+    return () => { active = false }
   }, [userId])
 
   const handleToggleBiometric = async () => {
