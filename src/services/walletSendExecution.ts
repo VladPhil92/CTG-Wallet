@@ -8,6 +8,7 @@ import {
 import { ASSETS, POLYGON_CHAIN_ID } from '@/constants'
 import type { CanonicalWalletIntentAuthorizationResult } from '@/services/canonicalWalletApi'
 import { assertCanonicalWalletAddress } from '@/services/canonicalIdentity'
+import { observeWalletLocalStage } from '@/services/walletObservability'
 import type { AssetSymbol } from '@/types'
 
 const ERC20_TRANSFER = new Interface([
@@ -71,6 +72,9 @@ function buildAuthorizedTransaction(
  * broadcast a canonical Wallet V1 crypto-send. Callers must gate this function
  * behind VITE_CANONICAL_WALLET_BROADCAST_ENABLED and must never call it while a
  * previous tx hash is awaiting CTG One registration.
+ *
+ * Observability wraps this boundary without serializing transaction arguments,
+ * wallet addresses, returned hashes or provider payloads.
  */
 export async function broadcastCanonicalWalletSend(
   eip1193Provider: Eip1193Provider,
@@ -78,36 +82,38 @@ export async function broadcastCanonicalWalletSend(
   canonicalWalletAddress: string,
   embeddedWalletAddress: string,
 ): Promise<string> {
-  const authorizedWallet = authorization.authorizedWalletAddress.trim().toLowerCase()
-  assertCanonicalWalletAddress(embeddedWalletAddress, canonicalWalletAddress)
-  assertCanonicalWalletAddress(authorizedWallet, canonicalWalletAddress)
+  return observeWalletLocalStage('broadcast', async () => {
+    const authorizedWallet = authorization.authorizedWalletAddress.trim().toLowerCase()
+    assertCanonicalWalletAddress(embeddedWalletAddress, canonicalWalletAddress)
+    assertCanonicalWalletAddress(authorizedWallet, canonicalWalletAddress)
 
-  const provider = new BrowserProvider(eip1193Provider)
-  const network = await provider.getNetwork()
-  if (network.chainId !== BigInt(POLYGON_CHAIN_ID)) {
-    throw new WalletSendExecutionError('BROADCAST_CHAIN_MISMATCH')
-  }
+    const provider = new BrowserProvider(eip1193Provider)
+    const network = await provider.getNetwork()
+    if (network.chainId !== BigInt(POLYGON_CHAIN_ID)) {
+      throw new WalletSendExecutionError('BROADCAST_CHAIN_MISMATCH')
+    }
 
-  const signer = await provider.getSigner()
-  const signerAddress = (await signer.getAddress()).toLowerCase()
-  assertCanonicalWalletAddress(signerAddress, canonicalWalletAddress)
+    const signer = await provider.getSigner()
+    const signerAddress = (await signer.getAddress()).toLowerCase()
+    assertCanonicalWalletAddress(signerAddress, canonicalWalletAddress)
 
-  const transaction = buildAuthorizedTransaction(authorization)
-  let response
-  try {
-    response = await signer.sendTransaction(transaction)
-  } catch {
-    throw new WalletSendExecutionError('BROADCAST_WALLET_REJECTED_OR_FAILED')
-  }
+    const transaction = buildAuthorizedTransaction(authorization)
+    let response
+    try {
+      response = await signer.sendTransaction(transaction)
+    } catch {
+      throw new WalletSendExecutionError('BROADCAST_WALLET_REJECTED_OR_FAILED')
+    }
 
-  const hash = response.hash?.trim().toLowerCase() ?? ''
-  const responseFrom = response.from?.trim().toLowerCase() ?? ''
-  if (!TX_HASH_RE.test(hash)) throw new WalletSendExecutionError('BROADCAST_TX_HASH_INVALID')
-  if (responseFrom && responseFrom !== signerAddress) {
-    throw new WalletSendExecutionError('BROADCAST_SIGNER_RESPONSE_MISMATCH')
-  }
+    const hash = response.hash?.trim().toLowerCase() ?? ''
+    const responseFrom = response.from?.trim().toLowerCase() ?? ''
+    if (!TX_HASH_RE.test(hash)) throw new WalletSendExecutionError('BROADCAST_TX_HASH_INVALID')
+    if (responseFrom && responseFrom !== signerAddress) {
+      throw new WalletSendExecutionError('BROADCAST_SIGNER_RESPONSE_MISMATCH')
+    }
 
-  // Do not wait for confirmation here. The hash must be registered with CTG One
-  // immediately; finality and reconciliation belong to later server phases.
-  return hash
+    // Do not wait for confirmation here. The hash must be registered with CTG One
+    // immediately; finality and reconciliation belong to later server phases.
+    return hash
+  }, 'WALLET_BROADCAST_FAILED')
 }
