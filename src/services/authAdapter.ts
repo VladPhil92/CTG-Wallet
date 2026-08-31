@@ -7,6 +7,7 @@
 
 import { useCallback, useMemo } from 'react'
 import { usePrivy, useWallets } from '@privy-io/react-auth'
+import type { BrowserProvider, Signer } from 'ethers'
 import { useCanonicalAuth } from '@/providers/CanonicalAuthProvider'
 import type { WalletUser } from '@/types'
 
@@ -87,19 +88,19 @@ export function useAuth(): AuthState {
  * Direct provider/signer access used to be exposed here. That would allow a
  * caller to bypass the canonical durable-intent lifecycle and its same-hash
  * registration/reconciliation controls. The compatibility surface therefore
- * fails closed. The only reviewed runtime path that may obtain an EVM signer is
- * `walletSendExecution.ts`, after CTG One authorization and a second explicit
- * user confirmation.
+ * fails closed. Return types are intentionally preserved so old imports still
+ * typecheck while every runtime call is blocked.
  */
 export function useWalletSigner() {
-  const disabled = useCallback(async (): Promise<never> => {
+  const getEthersProvider = useCallback(async (): Promise<BrowserProvider> => {
     throw new Error('LEGACY_WALLET_SIGNER_DISABLED_USE_CANONICAL_SEND')
   }, [])
 
-  return {
-    getEthersProvider: disabled,
-    getSigner: disabled,
-  }
+  const getSigner = useCallback(async (): Promise<Signer> => {
+    throw new Error('LEGACY_WALLET_SIGNER_DISABLED_USE_CANONICAL_SEND')
+  }, [])
+
+  return { getEthersProvider, getSigner }
 }
 
 export function useOnboardingStatus() {
