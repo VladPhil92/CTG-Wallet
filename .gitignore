@@ -61,7 +61,7 @@ lerna-debug.log*
 *.temp
 
 # Package manager
-package-lock.json
+# package-lock.json is canonical and must remain versioned for reproducible npm installs.
 yarn.lock
 pnpm-lock.yaml
 
