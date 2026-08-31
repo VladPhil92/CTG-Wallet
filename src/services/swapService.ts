@@ -1,8 +1,10 @@
 /**
  * Swap Service
- * Uses 0x Protocol API to aggregate best rates across
- * QuickSwap, Uniswap v3, and other Polygon DEXes.
- * Docs: https://0x.org/docs/api
+ * Uses 0x Protocol API for read-only quote discovery.
+ *
+ * Swap execution is intentionally disabled until swaps are migrated to the same
+ * canonical CTG One durable-intent + trusted reconciliation architecture used by
+ * Polygon sends.
  */
 
 import axios from 'axios'
@@ -23,8 +25,8 @@ const client = axios.create({
 export async function getSwapQuote(
   fromSymbol: AssetSymbol,
   toSymbol:   AssetSymbol,
-  amount:     string,         // human-readable (e.g. "100")
-  slippage:   number = 0.5    // percentage
+  amount:     string,
+  slippage:   number = 0.5
 ): Promise<SwapQuote> {
   const fromAsset  = ASSETS[fromSymbol]
   const toAsset    = ASSETS[toSymbol]
@@ -36,7 +38,7 @@ export async function getSwapQuote(
       buyToken:        toAsset.contractAddress,
       sellAmount,
       slippagePercentage: slippage / 100,
-      takerAddress:    undefined, // set when user wallet is connected
+      takerAddress:    undefined,
     },
   })
 
@@ -57,41 +59,23 @@ export async function getSwapQuote(
                               .map((s: { name: string }) => s.name) ?? [fromSymbol, toSymbol],
     provider:     '0x',
     calldata:     data.data,
-    expiresAt:    Date.now() + 30_000, // quotes expire in 30s
+    expiresAt:    Date.now() + 30_000,
   }
 }
 
-// ── EXECUTE SWAP ───────────────────────────────────────────
-// NOTE: In production, pass the quote.calldata to a signer.sendTransaction()
-// This function returns the tx hash
+// ── LEGACY EXECUTE SWAP ────────────────────────────────────
+/**
+ * Deprecated compatibility export.
+ *
+ * Direct 0x approval/broadcast would bypass CTG One intent authorization,
+ * same-hash registration and trusted reconciliation. The symbol remains only so
+ * any legacy caller fails closed while the future canonical swap lifecycle is
+ * developed separately.
+ */
 export async function executeSwap(
-  signer:     import('ethers').Signer,
-  quote:      SwapQuote,
-  fromSymbol: AssetSymbol,
+  _signer: import('ethers').Signer,
+  _quote: SwapQuote,
+  _fromSymbol: AssetSymbol,
 ): Promise<string> {
-  if (!quote.calldata) throw new Error('Quote has no calldata. Refresh quote.')
-  if (Date.now() > quote.expiresAt) throw new Error('Quote expired. Please refresh.')
-
-  // For ERC-20 tokens, approve the 0x Exchange Proxy first
-  const EXCHANGE_PROXY = '0xDef1C0ded9bec7F1a1670819833240f027b25EfF'
-  const fromAsset      = ASSETS[fromSymbol]
-
-  if (fromSymbol !== 'POL') {
-    const { Contract, parseUnits } = await import('ethers')
-    const ERC20_ABI = ['function approve(address spender, uint256 amount) returns (bool)']
-    const contract  = new Contract(fromAsset.contractAddress, ERC20_ABI, signer)
-    const approveTx = await contract.approve(
-      EXCHANGE_PROXY,
-      parseUnits(quote.fromAmount, fromAsset.decimals)
-    )
-    await approveTx.wait()
-  }
-
-  const tx = await signer.sendTransaction({
-    to:    EXCHANGE_PROXY,
-    data:  quote.calldata,
-    value: fromSymbol === 'POL' ? parseUnits(quote.fromAmount, 18) : 0n,
-  })
-
-  return tx.hash
+  throw new Error('LEGACY_SWAP_EXECUTION_DISABLED_PENDING_CANONICAL_INTENT')
 }

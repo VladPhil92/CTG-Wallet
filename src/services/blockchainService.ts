@@ -1,30 +1,28 @@
 /**
  * Blockchain Service
- * Handles all on-chain interactions via ethers.js v6.
- * Reads balances, sends transactions, watches events.
+ * Handles read-only on-chain interactions via ethers.js v6.
+ * Authoritative signing/broadcast is isolated in walletSendExecution.ts.
  */
 
-import { ethers, BrowserProvider, JsonRpcProvider, Contract, parseUnits, formatUnits } from 'ethers'
+import { ethers, JsonRpcProvider, Contract, formatUnits } from 'ethers'
+import type { BrowserProvider } from 'ethers'
 import { ASSETS, ASSET_SYMBOLS, POLYGON_CONFIG, POLYGON_ADDRESS_REGEX, CHAIN_ASSETS, ETHEREUM_RPC_URL, BNB_RPC_URL } from '@/constants'
 import type { AssetSymbol, TxStatus, ChainId } from '@/types'
 
-// Minimal ERC-20 ABI (only what we need)
+// Minimal read-only ERC-20 ABI.
 const ERC20_ABI = [
   'function balanceOf(address owner) view returns (uint256)',
-  'function transfer(address to, uint256 amount) returns (bool)',
-  'function allowance(address owner, address spender) view returns (uint256)',
-  'function approve(address spender, uint256 amount) returns (bool)',
   'event Transfer(address indexed from, address indexed to, uint256 value)',
 ]
 
 // ── PROVIDER ────────────────────────────────────────────────
-let provider: JsonRpcProvider | BrowserProvider | null = null
+let provider: JsonRpcProvider | null = null
 
 export function getProvider(): JsonRpcProvider {
   if (!provider) {
     provider = new JsonRpcProvider(POLYGON_CONFIG.rpcUrl)
   }
-  return provider as JsonRpcProvider
+  return provider
 }
 
 // Phase 3: per-chain provider cache
@@ -44,12 +42,14 @@ export function getProviderForChain(chainId: ChainId): JsonRpcProvider {
   return chainProviders[chainId]!
 }
 
-// For browser wallets (MetaMask, WalletConnect)
+/**
+ * Deprecated compatibility export. Browser wallet providers can expose signing
+ * primitives, so they are not available outside the canonical reviewed send
+ * executor. The return type is preserved for old imports, but runtime access is
+ * always blocked. Use getProvider()/getProviderForChain() for read-only RPC.
+ */
 export async function getBrowserProvider(): Promise<BrowserProvider> {
-  if (typeof window.ethereum === 'undefined') {
-    throw new Error('No wallet detected. Please install MetaMask or use WalletConnect.')
-  }
-  return new BrowserProvider(window.ethereum)
+  throw new Error('LEGACY_BROWSER_PROVIDER_DISABLED_USE_CANONICAL_SEND')
 }
 
 // ── ADDRESS VALIDATION ─────────────────────────────────────
@@ -67,20 +67,18 @@ export async function fetchTokenBalance(
   walletAddress: string,
   symbol: AssetSymbol
 ): Promise<string> {
-  const asset    = ASSETS[symbol]
-  // Only handle Polygon assets in this function
+  const asset = ASSETS[symbol]
   if (asset.chainId !== 'polygon') return '0'
   const provider = getProvider()
 
   try {
-    // Native POL
     if (symbol === 'POL') {
       const bal = await provider.getBalance(walletAddress)
       return formatUnits(bal, 18)
     }
 
     const contract = new Contract(asset.contractAddress, ERC20_ABI, provider)
-    const balance  = await contract.balanceOf(walletAddress)
+    const balance = await contract.balanceOf(walletAddress)
     return formatUnits(balance, asset.decimals)
   } catch (err) {
     console.error(`[blockchain] Error fetching ${symbol} balance:`, err)
@@ -96,7 +94,6 @@ export async function fetchAllBalances(
   const results = await Promise.allSettled(
     polygonAssets.map(sym => fetchTokenBalance(walletAddress, sym))
   )
-  // Initialise all symbols to '0', then fill Polygon results
   const balances = Object.fromEntries(
     ASSET_SYMBOLS.map(sym => [sym, '0'])
   ) as Record<AssetSymbol, string>
@@ -121,31 +118,23 @@ export async function fetchEvmBalance(
   }
 }
 
-// ── SEND TOKEN ─────────────────────────────────────────────
+// ── LEGACY SEND TOKEN ──────────────────────────────────────
+/**
+ * Deprecated compatibility export. Direct token broadcasting from this service
+ * bypassed CTG One durable intents, server authorization and same-hash
+ * reconciliation. Older callers now fail closed.
+ */
 export async function sendToken(
-  signer:     ethers.Signer,
-  symbol:     AssetSymbol,
-  toAddress:  string,
-  amount:     string
+  _signer: ethers.Signer,
+  _symbol: AssetSymbol,
+  _toAddress: string,
+  _amount: string
 ): Promise<string> {
-  if (!isValidPolygonAddress(toAddress)) {
-    throw new Error('Dirección de destino inválida.')
-  }
-
-  const asset  = ASSETS[symbol]
-  const parsed = parseUnits(amount, asset.decimals)
-
-  if (symbol === 'POL') {
-    const tx = await signer.sendTransaction({ to: toAddress, value: parsed })
-    return tx.hash
-  }
-
-  const contract = new Contract(asset.contractAddress, ERC20_ABI, signer)
-  const tx       = await contract.transfer(toAddress, parsed)
-  return tx.hash
+  throw new Error('LEGACY_SEND_DISABLED_USE_CANONICAL_INTENT')
 }
 
 // ── TRANSACTION STATUS ─────────────────────────────────────
+/** Legacy display helper; CTG One reconciliation is product authority. */
 export async function waitForTransaction(
   txHash: string,
   confirmations = 2
@@ -160,6 +149,7 @@ export async function waitForTransaction(
   }
 }
 
+/** Legacy display helper; CTG One /reconcile remains authoritative. */
 export async function getTransactionStatus(txHash: string): Promise<TxStatus> {
   const provider = getProvider()
   try {
@@ -177,24 +167,23 @@ export async function estimateGas(symbol: AssetSymbol, _amount: string, _to: str
   try {
     const feeData = await provider.getFeeData()
     const gasPrice = feeData.gasPrice ?? 0n
-    const gasUnits = symbol === 'POL' ? 21_000n : 65_000n // approx ERC20 transfer
-    const gasCost  = gasPrice * gasUnits
+    const gasUnits = symbol === 'POL' ? 21_000n : 65_000n
+    const gasCost = gasPrice * gasUnits
     return formatUnits(gasCost, 18)
   } catch {
-    return '0.001' // fallback estimate in POL
+    return '0.001'
   }
 }
 
 // ── WATCH INCOMING TRANSACTIONS ────────────────────────────
 export function watchIncomingTransfers(
   walletAddress: string,
-  symbol:        AssetSymbol,
-  onTransfer:    (from: string, amount: string, txHash: string) => void
+  symbol: AssetSymbol,
+  onTransfer: (from: string, amount: string, txHash: string) => void
 ): () => void {
-  const asset    = ASSETS[symbol]
+  const asset = ASSETS[symbol]
   const provider = getProvider()
   const contract = new Contract(asset.contractAddress, ERC20_ABI, provider)
-
   const filter = contract.filters.Transfer(null, walletAddress)
 
   const listener = (from: string, _to: string, amount: bigint, event: ethers.EventLog) => {
@@ -202,13 +191,5 @@ export function watchIncomingTransfers(
   }
 
   contract.on(filter, listener)
-
   return () => { contract.off(filter, listener) }
-}
-
-// Augment window for MetaMask
-declare global {
-  interface Window {
-    ethereum?: ethers.Eip1193Provider
-  }
 }

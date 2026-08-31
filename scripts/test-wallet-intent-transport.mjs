@@ -3,7 +3,18 @@ import { readFile } from 'node:fs/promises'
 
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8')
 
-const [config, contract, api, preflight, execution, recovery, sendScreen] = await Promise.all([
+const [
+  config,
+  contract,
+  api,
+  preflight,
+  execution,
+  recovery,
+  sendScreen,
+  authAdapter,
+  blockchainService,
+  swapService,
+] = await Promise.all([
   read('src/config/ctgOne.ts'),
   read('src/services/walletIntentContract.ts'),
   read('src/services/canonicalWalletApi.ts'),
@@ -11,6 +22,9 @@ const [config, contract, api, preflight, execution, recovery, sendScreen] = awai
   read('src/services/walletSendExecution.ts'),
   read('src/services/walletSubmissionRecovery.ts'),
   read('src/screens/SendScreen.tsx'),
+  read('src/services/authAdapter.ts'),
+  read('src/services/blockchainService.ts'),
+  read('src/services/swapService.ts'),
 ])
 
 for (const fragment of [
@@ -154,6 +168,50 @@ for (const forbidden of [
   'eth_blockNumber',
 ]) {
   assert.ok(!sendScreen.includes(forbidden), `Send screen must not fabricate or independently derive financial/chain authority: ${forbidden}`)
+}
+
+for (const fragment of [
+  'LEGACY_WALLET_SIGNER_DISABLED_USE_CANONICAL_SEND',
+  'const getEthersProvider = useCallback',
+  'const getSigner = useCallback',
+  'Promise<BrowserProvider>',
+  'Promise<Signer>',
+]) {
+  assert.ok(authAdapter.includes(fragment), `Legacy auth signer boundary is not fail-closed: ${fragment}`)
+}
+for (const forbidden of [
+  'embeddedWallet.getEthereumProvider()',
+  'provider.getSigner()',
+  '.sendTransaction(',
+]) {
+  assert.ok(!authAdapter.includes(forbidden), `Auth adapter must not expose live signing transport: ${forbidden}`)
+}
+
+for (const fragment of [
+  'LEGACY_BROWSER_PROVIDER_DISABLED_USE_CANONICAL_SEND',
+  'LEGACY_SEND_DISABLED_USE_CANONICAL_INTENT',
+]) {
+  assert.ok(blockchainService.includes(fragment), `Legacy blockchain signing boundary must fail closed: ${fragment}`)
+}
+for (const forbidden of [
+  'new BrowserProvider(',
+  'signer.sendTransaction(',
+  'contract.transfer(',
+  'contract.approve(',
+]) {
+  assert.ok(!blockchainService.includes(forbidden), `Legacy blockchain service may not broadcast: ${forbidden}`)
+}
+
+assert.ok(
+  swapService.includes('LEGACY_SWAP_EXECUTION_DISABLED_PENDING_CANONICAL_INTENT'),
+  'Legacy swap execution compatibility export must fail closed.',
+)
+for (const forbidden of [
+  '.sendTransaction(',
+  '.approve(',
+  'new Contract(',
+]) {
+  assert.ok(!swapService.includes(forbidden), `Legacy swap service may not sign or broadcast: ${forbidden}`)
 }
 
 console.log('CTG One Wallet creation -> authorization -> broadcast -> same-hash submission -> trusted reconciliation invariants: PASS')
