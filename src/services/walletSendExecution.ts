@@ -74,7 +74,8 @@ function buildAuthorizedTransaction(
  * previous tx hash is awaiting CTG One registration.
  *
  * Observability wraps this boundary without serializing transaction arguments,
- * wallet addresses, returned hashes or provider payloads.
+ * wallet addresses, returned hashes or provider payloads. The durable intent ID
+ * is converted to the shared correlation fingerprint before telemetry emission.
  */
 export async function broadcastCanonicalWalletSend(
   eip1193Provider: Eip1193Provider,
@@ -115,5 +116,5 @@ export async function broadcastCanonicalWalletSend(
     // Do not wait for confirmation here. The hash must be registered with CTG One
     // immediately; finality and reconciliation belong to later server phases.
     return hash
-  }, 'WALLET_BROADCAST_FAILED')
+  }, 'WALLET_BROADCAST_FAILED', authorization.intent.id)
 }
