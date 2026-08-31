@@ -25,7 +25,11 @@ import { assertCanonicalWalletCanaryReadyForProviderAccess } from '@/services/wa
 import { verifyPin } from '@/services/securityService'
 import { revalidateCanonicalWalletExecution } from '@/services/walletExecutionRevalidation'
 import { broadcastCanonicalWalletSend } from '@/services/walletSendExecution'
-import { simulateCanonicalWalletSend } from '@/services/walletSendPreflight'
+import { summarizeWalletSendPreflight } from '@/services/walletSendPresentation'
+import {
+  simulateCanonicalWalletSend,
+  type WalletSendPreflightResult,
+} from '@/services/walletSendPreflight'
 import {
   clearPendingWalletSubmissionRecovery,
   loadPendingWalletSubmissionRecovery,
@@ -73,6 +77,7 @@ export const SendScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
   const [authorized, setAuthorized] = useState<CanonicalWalletIntentAuthorizationResult | null>(
     initialRecovery?.authorization ?? null,
   )
+  const [preflight, setPreflight] = useState<WalletSendPreflightResult | null>(null)
   const [submitted, setSubmitted] = useState<CanonicalWalletChainSubmissionResult | null>(null)
   const [reconciliation, setReconciliation] = useState<CanonicalWalletChainReconciliationResult | null>(null)
   const [pendingRegistrationHash, setPendingRegistrationHash] = useState<string | null>(
@@ -125,6 +130,7 @@ export const SendScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     const validPin = await verifyPin(pin)
     if (!validPin) return false
 
+    setPreflight(null)
     setWorking(true)
     try {
       const accessToken = await canonical.getAccessToken()
@@ -158,12 +164,16 @@ export const SendScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
       }
 
       const ethereumProvider = await embeddedWallet.getEthereumProvider()
-      await simulateCanonicalWalletSend(
+      const simulation = await simulateCanonicalWalletSend(
         ethereumProvider,
         creation.intent,
         canonicalWallet.address,
         embeddedWallet.address,
       )
+
+      // Retain the read-only evidence only for human-readable signing diagnostics.
+      // CTG One never receives this browser evidence as authorization truth.
+      setPreflight(simulation)
 
       // Browser simulation is UX-only. CTG One performs an independent trusted
       // simulation and returns the durable server authorization evidence.
@@ -175,9 +185,10 @@ export const SendScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
 
       setAuthorized(authorization)
       setShowPin(false)
-      toast.success('Intent autorizado por CTG One. Aún no se ha transmitido on-chain.')
+      toast.success('Intent autorizado. Revisa monto, dirección y gas antes de cualquier firma.')
       return true
     } catch (error) {
+      setPreflight(null)
       const code = error instanceof Error ? error.message : 'WALLET_SEND_PREFLIGHT_FAILED'
       toast.error(`Preparación bloqueada: ${code}`)
       return false
@@ -257,7 +268,7 @@ export const SendScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
       toast.error('Broadcast deshabilitado: se requiere build canary + rollout gate.')
       return false
     }
-    if (!authorized || pendingRegistrationHash || submitted) return false
+    if (!authorized || !preflight || pendingRegistrationHash || submitted) return false
 
     setBroadcasting(true)
     try {
@@ -311,6 +322,7 @@ export const SendScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     const hash = submitted?.txHash ?? pendingRegistrationHash
     const chainStatus = reconciliationLabel(reconciliation)
     const terminal = chainStatus === 'reconciled' || chainStatus === 'failed'
+    const preflightSummary = preflight ? summarizeWalletSendPreflight(preflight) : null
 
     const headline = chainStatus === 'reconciled'
       ? 'Confirmado y reconciliado'
@@ -326,13 +338,22 @@ export const SendScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                 ? 'Broadcast pendiente de registro'
                 : 'Autorizado para firma'
 
+    const signingNotice = preflightSummary
+      ? preflightSummary.lowNativeReserve
+        ? 'Advertencia: después de esta operación quedaría menos POL que una tarifa adicional al precio máximo actualmente cotizado. La estimación es read-only y CTG One revalidará el intent inmediatamente antes de firmar.'
+        : `Estimación read-only tomada en el bloque ${preflightSummary.blockNumber}. CTG One revalidará identidad, guardrails y simulación server-side inmediatamente antes de firmar.`
+      : 'No existe un resumen local de simulación para esta sesión. La firma permanece bloqueada; vuelva a preparar la operación.'
+
     return (
       <div style={{ flex:1, display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', padding:36 }}>
-        {showBroadcastPin && <ConfirmTxModal title="Firmar y transmitir" details={[
-          { label:'Para', value: intent.destinationAddress ? `${intent.destinationAddress.slice(0,8)}…${intent.destinationAddress.slice(-6)}` : '—' },
+        {showBroadcastPin && preflightSummary && <ConfirmTxModal title="Firmar y transmitir" details={[
+          { label:'Para', value: intent.destinationAddress ?? '—' },
           { label:'Cantidad', value:`${intentAmount} ${intentAsset}` },
-          { label:'Red', value:'Polygon · mainnet' },
-        ]} onConfirm={confirmBroadcast} onCancel={() => setShowBroadcastPin(false)}/>}
+          { label:'Red', value:'Polygon · mainnet (137)' },
+          { label:'Costo red est.', value:`${preflightSummary.estimatedNetworkFeePol} POL` },
+          { label:'Balance / requerido', value:`${preflightSummary.observedNativeBalancePol} / ${preflightSummary.requiredNativeReservePol} POL` },
+          { label:'Max fee', value:`${preflightSummary.maxFeePerGasGwei} gwei` },
+        ]} notice={signingNotice} onConfirm={confirmBroadcast} onCancel={() => setShowBroadcastPin(false)}/>}
 
         <div style={{ width:64, height:64, borderRadius:'50%', background:T.goldD, display:'flex', alignItems:'center', justifyContent:'center', marginBottom:16, border:`1px solid ${T.brdA}` }}>
           <svg width={30} height={30} viewBox="0 0 24 24" fill="none" stroke={chainStatus === 'failed' ? T.red : T.gold} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
@@ -348,12 +369,15 @@ export const SendScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                 ? 'El hash ya está registrado. CTG One deriva confirmaciones y evidencia directamente de Polygon.'
                 : pendingRegistrationHash
                   ? 'La transacción ya fue transmitida. Solo se permite reintentar el registro del mismo hash.'
-                  : 'CTG One autorizó el intent con simulación independiente. La firma requiere una segunda confirmación.'}
+                  : 'CTG One autorizó el intent con simulación independiente. La firma requiere una segunda confirmación informada.'}
         </p>
         <div style={{ width:'100%', maxWidth:420, marginBottom:20 }}>
           <Row label="Intent" value={`${intent.id.slice(0,8)}…${intent.id.slice(-6)}`}/>
           <Row label="Wallet autorizada" value={`${authorized.authorizedWalletAddress.slice(0,8)}…${authorized.authorizedWalletAddress.slice(-6)}`}/>
           <Row label="Digest servidor" value={`${authorized.simulationDigestSha256.slice(0,10)}…${authorized.simulationDigestSha256.slice(-8)}`}/>
+          {preflightSummary && <Row label="Gas estimado" value={`${preflightSummary.estimatedGasUnits} · ${preflightSummary.estimatedNetworkFeePol} POL`}/>} 
+          {preflightSummary && <Row label="Reserva POL" value={`${preflightSummary.observedNativeBalancePol} / ${preflightSummary.requiredNativeReservePol} POL`}/>} 
+          {preflightSummary && <Row label="Bloque simulación" value={String(preflightSummary.blockNumber)}/>} 
           <Row label="Estado" value={chainStatus ?? (submitted ? 'submitted' : pendingRegistrationHash ? 'broadcast / registration pending' : 'authorized')}/>
           {hash && <Row label="Tx hash" value={`${hash.slice(0,12)}…${hash.slice(-10)}`}/>} 
           {reconciliation?.chainBlockNumber && <Row label="Bloque" value={String(reconciliation.chainBlockNumber)}/>} 
@@ -376,11 +400,13 @@ export const SendScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
             <InfoBox color={T.amber}>No vuelva a firmar ni transmitir. El único paso permitido es registrar nuevamente este mismo hash en CTG One.</InfoBox>
             <Button label={registering ? 'Registrando…' : 'Reintentar registro'} disabled={registering} onClick={() => void registerExistingHash(pendingRegistrationHash)} style={{ marginTop:14 }}/>
           </>
-        ) : BROADCAST_ENABLED ? (
+        ) : BROADCAST_ENABLED && preflightSummary ? (
           <>
-            <InfoBox color={T.amber}>CANARY: antes de obtener el signer, CTG One validará infraestructura, identidad, kill-switch y allowlist; además ligará durablemente el commit exacto del artifact a este intent. Solo después se solicitará una firma real a Privy.</InfoBox>
-            <Button label={broadcasting ? 'Transmitiendo canary…' : 'Firmar y transmitir canary'} disabled={broadcasting} onClick={() => setShowBroadcastPin(true)} style={{ marginTop:14 }}/>
+            <InfoBox color={preflightSummary.lowNativeReserve ? T.amber : T.green}>{signingNotice}</InfoBox>
+            <Button label={broadcasting ? 'Transmitiendo canary…' : 'Revisar y firmar canary'} disabled={broadcasting} onClick={() => setShowBroadcastPin(true)} style={{ marginTop:14 }}/>
           </>
+        ) : BROADCAST_ENABLED ? (
+          <InfoBox color={T.red}>La firma permanece bloqueada porque no hay evidencia read-only de preflight disponible para mostrar al usuario. Vuelva a preparar el intent; no se permite firmar a ciegas.</InfoBox>
         ) : (
           <InfoBox color={T.amber}>La firma real permanece cerrada. Se requieren simultáneamente `VITE_CANONICAL_WALLET_CANARY_BUILD=true`, `VITE_CANONICAL_WALLET_BROADCAST_ENABLED=true` y autorización canary server-side inmediatamente antes de firmar.</InfoBox>
         )}
@@ -395,10 +421,10 @@ export const SendScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
   return (
     <div style={{ flex:1, display:'flex', flexDirection:'column', position:'relative' }}>
       {showPin && <ConfirmTxModal title="Autorizar preparación" details={[
-        { label:'Para', value: to ? `${to.slice(0,8)}…${to.slice(-6)}` : '—' },
+        { label:'Para', value: to || '—' },
         { label:'Cantidad', value:`${amount} ${asset}` },
         { label:'Acción', value:'Crear intent + simular + autorizar' },
-      ]} onConfirm={confirmPreparation} onCancel={() => setShowPin(false)}/>}
+      ]} notice="Este PIN no mueve fondos. El resumen de gas se calculará con una simulación read-only antes de la autorización server-side." onConfirm={confirmPreparation} onCancel={() => setShowPin(false)}/>}
 
       {showAsset && (
         <AssetSelectModal
@@ -437,7 +463,7 @@ export const SendScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
         <button onClick={() => setAmount(String(maxBal))} style={{ background:T.goldD, border:`1px solid ${T.brd}`, borderRadius:8, padding:'4px 10px', cursor:'pointer', fontSize:10, fontWeight:700, color:T.gold, marginBottom:14, fontFamily:'inherit' }}>MAX</button>
 
         {canPrepare && <div style={{ marginBottom:14 }}><Row label="Valor aproximado" value={`$${(numAmt*priceP).toFixed(2)} USD`}/><Row label="Siguiente paso" value="Preflight + autorización server-side"/></div>}
-        <InfoBox color={T.amber}>El PIN de preparación no mueve fondos. Primero se crea un intent durable; en builds canary, CTG One debe aprobar el preflight antes incluso de entregar el provider Privy. Después el cliente simula y CTG One ejecuta su propia simulación trusted antes de autorizar.</InfoBox>
+        <InfoBox color={T.amber}>El PIN de preparación no mueve fondos. Primero se crea un intent durable; en builds canary, CTG One debe aprobar el preflight antes incluso de entregar el provider Privy. Después el cliente simula, muestra gas/reserva POL y CTG One ejecuta su propia simulación trusted antes de autorizar.</InfoBox>
         <Button label={working ? 'Preparando…' : 'Simular y autorizar'} disabled={!canPrepare} onClick={() => setShowPin(true)} style={{ marginTop:14 }}/>
       </div>
     </div>

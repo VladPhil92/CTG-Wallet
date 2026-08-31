@@ -97,7 +97,8 @@ for (const fragment of [
   'broadcastCanonicalWalletSend(',
   'persistPendingWalletSubmissionRecovery(executionAuthorization, txHash)',
   'registerExistingHash(txHash, executionAuthorization)',
-  'if (!authorized || pendingRegistrationHash || submitted) return false',
+  'if (!authorized || !preflight || pendingRegistrationHash || submitted) return false',
+  'no se permite firmar a ciegas',
   '<CanaryEvidenceActions intentId={intent.id} terminal={terminal} />',
 ]) {
   assert.ok(sendScreen.includes(fragment), `Send screen missing canary invariant: ${fragment}`)
