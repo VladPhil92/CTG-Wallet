@@ -118,9 +118,9 @@ assert.ok(
   'Protected canary build must embed the exact GitHub commit into the client bundle.',
 )
 assert.ok(
-  canaryWorkflow.includes('"commit": "${GITHUB_SHA}"')
-    && canaryWorkflow.includes('"serverEvidenceCommitMatchRequired": true')
-    && canaryWorkflow.includes('"terminalEvidenceBundleRequired": true'),
+  canaryWorkflow.includes('commit: process.env.GITHUB_SHA')
+    && canaryWorkflow.includes('serverEvidenceCommitMatchRequired: true')
+    && canaryWorkflow.includes('terminalEvidenceBundleRequired: true'),
   'Canary manifest must bind runtime provenance and terminal evidence requirements to the immutable Git SHA.',
 )
 assert.ok(

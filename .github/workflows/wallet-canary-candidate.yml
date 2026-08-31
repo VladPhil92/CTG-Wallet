@@ -1,0 +1,125 @@
+name: Build Polygon Canary Candidate
+
+on:
+  workflow_dispatch:
+    inputs:
+      ctg_one_base_url:
+        description: 'Canonical CTG One HTTPS origin'
+        required: true
+        default: 'https://ctgone.com'
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wallet-polygon-canary-candidate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-candidate:
+    name: Build reviewed non-broadcast canary candidate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    steps:
+      - name: Require reviewed master source
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = 'refs/heads/master'
+
+      - name: Validate target origin
+        env:
+          CTG_ONE_BASE_URL: ${{ inputs.ctg_one_base_url }}
+        run: |
+          set -euo pipefail
+          case "$CTG_ONE_BASE_URL" in
+            https://*) ;;
+            *) echo "Canary candidate CTG One origin must use HTTPS" >&2; exit 1 ;;
+          esac
+
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24.20.0'
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Run full quality gate with all movement disabled
+        run: npm run check
+        env:
+          VITE_CANONICAL_WALLET_CANARY_BUILD: 'false'
+          VITE_CANONICAL_WALLET_BROADCAST_ENABLED: 'false'
+
+      - name: Build canary candidate with broadcast impossible
+        run: npm run build
+        env:
+          VITE_NETWORK: polygon
+          VITE_CTG_ONE_BASE_URL: ${{ inputs.ctg_one_base_url }}
+          VITE_PRIVY_APP_ID: ${{ secrets.VITE_PRIVY_APP_ID }}
+          VITE_CTG_WALLET_BUILD_COMMIT: ${{ github.sha }}
+          VITE_CANONICAL_WALLET_CANARY_BUILD: 'true'
+          VITE_CANONICAL_WALLET_BROADCAST_ENABLED: 'false'
+          VITE_SENTRY_ENVIRONMENT: wallet-canary-candidate
+          VITE_SENTRY_DSN: ${{ secrets.VITE_SENTRY_DSN }}
+
+      - name: Verify commit provenance is embedded in candidate
+        env:
+          EXPECTED_COMMIT: ${{ github.sha }}
+        run: |
+          grep -R --binary-files=without-match --fixed-strings "$EXPECTED_COMMIT" dist/ >/dev/null
+
+      - name: Write candidate manifest
+        env:
+          CTG_ONE_BASE_URL: ${{ inputs.ctg_one_base_url }}
+        run: |
+          node <<'NODE'
+          const fs = require('fs')
+          const manifest = {
+            kind: 'ctg-wallet-polygon-canary-candidate-v1',
+            repository: process.env.GITHUB_REPOSITORY,
+            commit: process.env.GITHUB_SHA,
+            sourceRef: process.env.GITHUB_REF,
+            workflowRunId: process.env.GITHUB_RUN_ID,
+            ctgOneBaseUrl: process.env.CTG_ONE_BASE_URL,
+            chainId: 137,
+            protocols: {
+              preflight: 'ctg-wallet-canary-preflight-v1',
+              clientBinding: 'ctg-wallet-canary-client-v1',
+              authorization: 'ctg-wallet-authorization-v1',
+              submission: 'ctg-wallet-chain-submission-v1',
+              reconciliation: 'ctg-wallet-chain-reconciliation-v1',
+              evidence: 'ctg-wallet-canary-evidence-v1',
+            },
+            canaryBuildGate: true,
+            broadcastBuildGate: false,
+            realMoneyCapable: false,
+            promotionRequired: true,
+            automaticDeployment: false,
+            artifactIntegrityFile: 'canary-candidate-files.sha256',
+          }
+          fs.writeFileSync('dist/canary-candidate-manifest.json', `${JSON.stringify(manifest, null, 2)}\n`)
+          NODE
+          node -e "const m=JSON.parse(require('fs').readFileSync('dist/canary-candidate-manifest.json','utf8')); if(m.broadcastBuildGate!==false||m.realMoneyCapable!==false||m.promotionRequired!==true) process.exit(1)"
+
+      - name: Write immutable candidate digest inventory
+        run: |
+          (
+            cd dist
+            find . -type f ! -name 'canary-candidate-files.sha256' -print0 \
+              | sort -z \
+              | xargs -0 sha256sum > canary-candidate-files.sha256
+          )
+          test -s dist/canary-candidate-files.sha256
+
+      - name: Upload non-broadcast candidate only
+        uses: actions/upload-artifact@v6
+        with:
+          name: ctg-wallet-polygon-canary-candidate-${{ github.sha }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 3
