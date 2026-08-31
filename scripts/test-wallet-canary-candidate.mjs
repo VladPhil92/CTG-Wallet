@@ -77,7 +77,7 @@ assert.ok(config.includes("DEFAULT_CTG_ONE_BASE_URL = 'https://ctgone.com'"), 'R
 for (const fragment of [
   'non-broadcast',
   '`https://ctgone.com`',
-  '`/api/health`',
+  '`https://ctgone.com/api/health`',
   '`databaseSchemaCompatible=true`',
   'migration `0091`',
   '91 migrations',
