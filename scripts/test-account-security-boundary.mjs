@@ -2,18 +2,24 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8')
-const [app, provider, boundary, welcome, security] = await Promise.all([
+const [app, provider, boundary, welcome, security, passwordPolicy] = await Promise.all([
   read('src/App.tsx'),
   read('src/providers/CanonicalAuthProvider.tsx'),
   read('src/providers/AccountSecurityBoundary.tsx'),
   read('src/screens/WelcomeScreen.tsx'),
   read('src/screens/SecurityScreen.tsx'),
+  read('src/security/passwordPolicy.ts'),
 ])
 
 for (const fragment of [
   "event === 'PASSWORD_RECOVERY'",
   'canonicalSupabase.auth.resetPasswordForEmail(',
+  'canonicalSupabase.auth.getClaims()',
+  "entry?.method === 'recovery'",
+  'claims.sub !== userId',
+  'validateAccountPassword(newPassword)',
   'canonicalSupabase.auth.updateUser({ password: newPassword })',
+  'current_password: currentPassword',
   "canonicalSupabase.auth.signOut({ scope: 'global' })",
   "canonicalSupabase.auth.signOut({ scope: 'others' })",
   'canonicalSupabase.auth.mfa.getAuthenticatorAssuranceLevel()',
@@ -24,6 +30,14 @@ for (const fragment of [
   'canonicalSupabase.auth.mfa.unenroll({ factorId })',
 ]) {
   assert.ok(provider.includes(fragment), `Canonical account security provider missing invariant: ${fragment}`)
+}
+
+for (const fragment of [
+  'PASSWORD_MIN_LENGTH = 16',
+  'PASSWORD_MAX_LENGTH = 128',
+  'characterClasses < 3',
+]) {
+  assert.ok(passwordPolicy.includes(fragment), `Password policy missing global hardening invariant: ${fragment}`)
 }
 
 for (const forbidden of [
@@ -51,6 +65,8 @@ assert.ok(mfaIndex > authenticatedIndex, 'Authenticated sessions must still pass
 
 for (const fragment of [
   'wallet, Privy y las operaciones financieras permanecen bloqueadas',
+  'validateAccountPassword(password)',
+  'PASSWORD_MIN_LENGTH',
   'Actualizar contraseña y cerrar sesiones',
   'Verificación en dos pasos',
   'elevar la sesión a AAL2',
@@ -81,4 +97,4 @@ for (const fragment of [
   assert.ok(security.includes(fragment), `Security settings missing account protection invariant: ${fragment}`)
 }
 
-console.log('CTG Wallet canonical password recovery, session revocation and AAL2/TOTP account security boundary: PASS')
+console.log('CTG Wallet verified recovery JWT, strong password policy, current-password validation, session revocation and AAL2/TOTP boundary: PASS')
