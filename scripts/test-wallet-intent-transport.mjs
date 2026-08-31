@@ -10,6 +10,7 @@ const [
   preflight,
   execution,
   recovery,
+  revalidation,
   sendScreen,
   authAdapter,
   blockchainService,
@@ -21,6 +22,7 @@ const [
   read('src/services/walletSendPreflight.ts'),
   read('src/services/walletSendExecution.ts'),
   read('src/services/walletSubmissionRecovery.ts'),
+  read('src/services/walletExecutionRevalidation.ts'),
   read('src/screens/SendScreen.tsx'),
   read('src/services/authAdapter.ts'),
   read('src/services/blockchainService.ts'),
@@ -31,6 +33,7 @@ for (const fragment of [
   "CTG_ONE_WALLET_INTENTS_PATH = '/api/wallet/intents'",
   'getCanonicalWalletIntentsUrl',
   'getCanonicalWalletIntentAuthorizationUrl',
+  'getCanonicalWalletIntentExecutionRevalidationUrl',
   'getCanonicalWalletIntentSubmissionUrl',
   'getCanonicalWalletIntentReconciliationUrl',
 ]) {
@@ -90,6 +93,21 @@ for (const forbidden of [
 }
 
 for (const fragment of [
+  'revalidateCanonicalWalletExecution(',
+  'getCanonicalWalletIntentExecutionRevalidationUrl(original.id)',
+  "original.status !== 'authorized'",
+  'returnedDigest !== originalDigest',
+  'body.authorizedAt !== authorization.authorizedAt',
+  'intent.txHash !== null',
+  'intent.externalReference !== null',
+]) {
+  assert.ok(revalidation.includes(fragment), `Execution revalidation is missing invariant: ${fragment}`)
+}
+for (const forbidden of ['.getSigner(', '.sendTransaction(', 'privateKey', 'eth_sendTransaction']) {
+  assert.ok(!revalidation.includes(forbidden), `Execution revalidation must remain non-signing: ${forbidden}`)
+}
+
+for (const fragment of [
   "WALLET_SEND_SIMULATION_VERSION = 'ctg-wallet-simulation-v1'",
   'buildWalletSendSimulationPlan(',
   'assertCanonicalWalletAddress(embeddedWalletAddress, canonicalWalletAddress)',
@@ -132,24 +150,35 @@ for (const fragment of [
 assert.ok(!recovery.includes('sendTransaction('), 'Recovery cache must never contain a rebroadcast path.')
 
 for (const fragment of [
+  "VITE_CANONICAL_WALLET_CANARY_BUILD === 'true'",
   "VITE_CANONICAL_WALLET_BROADCAST_ENABLED === 'true'",
+  'CANARY_BUILD &&',
   'simulateCanonicalWalletSend(',
   'authorizeCanonicalCryptoSendIntent(',
+  'const executionAuthorization = await revalidateCanonicalWalletExecution(',
   'broadcastCanonicalWalletSend(',
-  'persistPendingWalletSubmissionRecovery(authorized, txHash)',
+  'persistPendingWalletSubmissionRecovery(executionAuthorization, txHash)',
   'setPendingRegistrationHash(txHash)',
+  'registerExistingHash(txHash, executionAuthorization)',
   'registerCanonicalCryptoSendSubmission(',
   'reconcileCanonicalCryptoSendIntent(',
   'Actualizar estado on-chain',
   'Reintentar registro',
   'No vuelva a firmar ni transmitir',
-  'La firma real es un paso separado.',
 ]) {
   assert.ok(sendScreen.includes(fragment), `Send screen is missing transaction-lifecycle invariant: ${fragment}`)
 }
-const persistIndex = sendScreen.indexOf('persistPendingWalletSubmissionRecovery(authorized, txHash)')
-const registerIndex = sendScreen.indexOf('await registerExistingHash(txHash)')
-assert.ok(persistIndex >= 0 && registerIndex > persistIndex, 'Tx hash must be persisted before server registration is attempted.')
+
+const revalidateIndex = sendScreen.indexOf('const executionAuthorization = await revalidateCanonicalWalletExecution(')
+const providerIndex = sendScreen.indexOf('const ethereumProvider = await embeddedWallet.getEthereumProvider()', revalidateIndex)
+const broadcastIndex = sendScreen.indexOf('const txHash = await broadcastCanonicalWalletSend(', revalidateIndex)
+const persistIndex = sendScreen.indexOf('persistPendingWalletSubmissionRecovery(executionAuthorization, txHash)')
+const registerIndex = sendScreen.indexOf('await registerExistingHash(txHash, executionAuthorization)')
+assert.ok(revalidateIndex >= 0, 'Current server execution eligibility must be revalidated immediately before signing.')
+assert.ok(providerIndex > revalidateIndex, 'Execution revalidation must occur before Privy provider access.')
+assert.ok(broadcastIndex > providerIndex, 'Broadcast must occur only after server revalidation and provider acquisition.')
+assert.ok(persistIndex > broadcastIndex, 'Returned tx hash must be persisted after exactly one broadcast.')
+assert.ok(registerIndex > persistIndex, 'Same hash must be persisted before server registration is attempted.')
 assert.ok(
   sendScreen.includes('if (!authorized || pendingRegistrationHash || submitted) return false'),
   'A pending tx hash or submitted claim must prevent any second broadcast attempt.',
@@ -214,4 +243,4 @@ for (const forbidden of [
   assert.ok(!swapService.includes(forbidden), `Legacy swap service may not sign or broadcast: ${forbidden}`)
 }
 
-console.log('CTG One Wallet creation -> authorization -> broadcast -> same-hash submission -> trusted reconciliation invariants: PASS')
+console.log('CTG One Wallet authorization -> server revalidation -> broadcast -> same-hash submission -> trusted reconciliation invariants: PASS')
