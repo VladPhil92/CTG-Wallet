@@ -24,6 +24,7 @@ const [
   ios,
   androidRelease,
   iosRelease,
+  deployStaging,
   architecture,
 ] = await Promise.all([
   read('package.json'),
@@ -46,12 +47,14 @@ const [
   read('.github/workflows/ios.yml'),
   read('.github/workflows/android-release.yml'),
   read('.github/workflows/ios-release.yml'),
+  read('.github/workflows/deploy-staging.yml'),
   read('docs/CTG_ONE_WALLET_ARCHITECTURE.md'),
 ])
 
 const pkg = JSON.parse(packageRaw)
 
-assert.equal(pkg.engines?.node, '>=22.22.0 <23.0.0', 'Wallet runtime must stay on the reviewed Node 22 baseline.')
+assert.equal(pkg.engines?.node, '>=24.20.0 <25.0.0', 'Wallet runtime must stay on the reviewed Node 24 LTS baseline.')
+assert.equal(pkg.version, '1.2.0', 'Submission/broadcast phase must ship as the 1.2 client baseline.')
 assert.ok(pkg.dependencies?.react?.startsWith('^19.'), 'React 19 is required by the modern wallet baseline.')
 assert.ok(pkg.dependencies?.['@capacitor/core']?.startsWith('^8.'), 'Capacitor 8 is required for native packaging.')
 assert.ok(pkg.devDependencies?.vite?.startsWith('^8.'), 'Vite 8 is required by the modern web/PWA baseline.')
@@ -65,12 +68,14 @@ for (const fragment of [
   'web, PWA, Android and iOS',
   'ctg_ledger_v2',
   'Saldo CTG',
+  'ctg-wallet-submission-v1',
 ]) {
   assert.ok(readme.includes(fragment), `README is missing canonical wallet statement: ${fragment}`)
 }
 
 assert.ok(env.includes('VITE_CTG_ONE_BASE_URL=https://ctgone.com'), 'Client config must explicitly target the canonical CTG One origin.')
 assert.ok(env.includes('VITE_CANONICAL_WALLET_IDENTITY_LINK_ENABLED=false'), 'Trusted identity linking must remain disabled by default.')
+assert.ok(env.includes('VITE_CANONICAL_WALLET_BROADCAST_ENABLED=false'), 'Real blockchain broadcast must remain disabled by default.')
 assert.ok(!env.includes('VITE_API_KEY='), 'A server API key must never be modeled as a public Vite variable.')
 assert.ok(!/VITE_CTG_TOKEN_ADDRESS=0x[0-9a-fA-F]{40}/.test(env), 'Production CTG token address must not be copied into the client template without deployment evidence.')
 
@@ -91,6 +96,7 @@ assert.ok(canonicalConfig.includes("['legacy_wallets', 'ctg_ledger_v2']"), 'Clie
 assert.ok(canonicalConfig.includes('isSupportedCtgOneCopBalanceAuthority'), 'COP authority validation must remain centralized.')
 assert.ok(canonicalConfig.includes('CTG_ONE_POLYGON_CHAIN_ID = 137'), 'Polygon chain authority must remain centralized.')
 assert.ok(canonicalConfig.includes("CTG_ONE_WALLET_IDENTITY_LINK_PATH = '/api/wallet/identity/link'"), 'Trusted identity-link endpoint must be pinned to CTG One.')
+assert.ok(canonicalConfig.includes('getCanonicalWalletIntentSubmissionUrl'), 'Wallet submission endpoint must be derived from canonical CTG One config.')
 assert.ok(canonicalOverview.includes('isSupportedCtgOneCopBalanceAuthority'), 'Overview parser must validate the centralized COP authority allow-list.')
 assert.ok(canonicalOverview.includes("balanceAuthority === 'ctg_ledger_v2'"), 'Overview parser must explicitly recognize ledger authority.')
 assert.ok(canonicalOverview.includes('journalPostingEnabled !== expectedJournalPosting'), 'Partial ledger cutovers must fail closed.')
@@ -151,8 +157,8 @@ assert.ok(privyProvider.includes("ethereum: { createOnLogin: 'off' }"), 'Privy a
 assert.ok(!privyProvider.includes("createOnLogin: 'users-without-wallets'"), 'Convergence must never silently provision a replacement Privy wallet.')
 assert.ok(!privyProvider.includes("createOnLogin: 'all-users'"), 'Convergence must never auto-provision wallets for all users.')
 
-for (const workflow of [ci, android, ios, androidRelease, iosRelease]) {
-  assert.ok(workflow.includes("node-version: '22.22.0'"), 'All wallet CI/release workflows must use the reviewed Node 22 runtime.')
+for (const workflow of [ci, android, ios, androidRelease, iosRelease, deployStaging]) {
+  assert.ok(workflow.includes("node-version: '24.20.0'"), 'All wallet CI/release/deploy workflows must use the reviewed Node 24 LTS runtime.')
   assert.ok(!workflow.includes('pnpm install --frozen-lockfile'), 'Workflows must not demand a pnpm lockfile that the repository does not contain.')
 }
 assert.ok(android.includes('assembleDebug'), 'Android validation must compile a non-signing debug artifact.')
