@@ -61,11 +61,11 @@ export interface CanonicalAuthState {
   currentAal: AuthenticatorAssuranceLevel
   nextAal: AuthenticatorAssuranceLevel
   mfaFactors: CanonicalMfaFactor[]
-  signInWithPassword: (email: string, password: string) => Promise<void>
-  reauthenticateWithPassword: (password: string) => Promise<void>
-  requestPasswordReset: (email: string) => Promise<void>
+  signInWithPassword: (email: string, password: string, captchaToken?: string) => Promise<void>
+  reauthenticateWithPassword: (password: string, captchaToken?: string) => Promise<void>
+  requestPasswordReset: (email: string, captchaToken?: string) => Promise<void>
   completePasswordRecovery: (newPassword: string) => Promise<void>
-  changePassword: (currentPassword: string, newPassword: string) => Promise<void>
+  changePassword: (currentPassword: string, newPassword: string, captchaToken?: string) => Promise<void>
   refreshAccountSecurity: () => Promise<void>
   enrollTotp: () => Promise<TotpEnrollment>
   verifyTotpEnrollment: (factorId: string, code: string) => Promise<void>
@@ -235,7 +235,7 @@ export function CanonicalAuthProvider({ children }: { children: ReactNode }) {
     }
   }, [clearSession, setRecoveryMode, validateSession])
 
-  const signInWithPassword = useCallback(async (email: string, password: string) => {
+  const signInWithPassword = useCallback(async (email: string, password: string, captchaToken?: string) => {
     if (!canonicalSupabase) throw new Error('CTG One authentication is not configured')
     const normalized = normalizeEmail(email)
     if (!normalized || !password) throw new Error('Email and password are required')
@@ -245,6 +245,7 @@ export function CanonicalAuthProvider({ children }: { children: ReactNode }) {
     const { data, error } = await canonicalSupabase.auth.signInWithPassword({
       email: normalized,
       password,
+      options: captchaToken ? { captchaToken } : undefined,
     })
 
     if (error || !data.session?.access_token) {
@@ -255,7 +256,7 @@ export function CanonicalAuthProvider({ children }: { children: ReactNode }) {
     await validateSession(data.session.access_token)
   }, [setRecoveryMode, validateSession])
 
-  const reauthenticateWithPassword = useCallback(async (password: string) => {
+  const reauthenticateWithPassword = useCallback(async (password: string, captchaToken?: string) => {
     if (!canonicalSupabase) throw new Error('CTG One authentication is not configured')
     const currentUser = user
     const email = normalizeEmail(currentUser?.email ?? '')
@@ -263,7 +264,11 @@ export function CanonicalAuthProvider({ children }: { children: ReactNode }) {
       throw new Error('A current CTG One email identity and password are required')
     }
 
-    const { data, error } = await canonicalSupabase.auth.signInWithPassword({ email, password })
+    const { data, error } = await canonicalSupabase.auth.signInWithPassword({
+      email,
+      password,
+      options: captchaToken ? { captchaToken } : undefined,
+    })
     if (error || !data.session?.access_token || data.user?.id !== currentUser.id) {
       throw error ?? new Error('CTG One reauthentication failed')
     }
@@ -271,13 +276,14 @@ export function CanonicalAuthProvider({ children }: { children: ReactNode }) {
     await validateSession(data.session.access_token)
   }, [user, validateSession])
 
-  const requestPasswordReset = useCallback(async (email: string) => {
+  const requestPasswordReset = useCallback(async (email: string, captchaToken?: string) => {
     if (!canonicalSupabase) throw new Error('CTG One authentication is not configured')
     const normalized = normalizeEmail(email)
     if (!normalized) throw new Error('Email is required')
 
     const { error } = await canonicalSupabase.auth.resetPasswordForEmail(normalized, {
       redirectTo: getRecoveryRedirectUrl(),
+      captchaToken,
     })
     if (error) throw new Error('Password recovery request failed')
   }, [])
@@ -312,13 +318,13 @@ export function CanonicalAuthProvider({ children }: { children: ReactNode }) {
     if (error) throw error
   }, [])
 
-  const changePassword = useCallback(async (currentPassword: string, newPassword: string) => {
+  const changePassword = useCallback(async (currentPassword: string, newPassword: string, captchaToken?: string) => {
     if (!canonicalSupabase) throw new Error('CTG One authentication is not configured')
     const policy = validateAccountPassword(newPassword)
     if (!policy.valid) throw new Error(policy.message ?? 'Password does not meet policy')
     if (currentPassword === newPassword) throw new Error('New password must be different')
 
-    await reauthenticateWithPassword(currentPassword)
+    await reauthenticateWithPassword(currentPassword, captchaToken)
     const { error } = await canonicalSupabase.auth.updateUser({
       password: newPassword,
       current_password: currentPassword,
