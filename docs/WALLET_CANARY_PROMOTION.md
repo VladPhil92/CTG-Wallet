@@ -1,0 +1,109 @@
+# CTG Wallet — Canary Candidate Promotion V1
+
+## Purpose
+
+This phase adds a two-step promotion boundary between ordinary fail-closed builds and the reviewed real-broadcast Polygon canary artifact.
+
+The first artifact is a canary candidate that cannot broadcast. The second artifact is the existing real-broadcast canary, but it can now be built only after GitHub verifies a successful candidate workflow run for the same Git commit.
+
+This phase does not activate CTG One, does not change the server execution kill-switch, does not deploy either artifact automatically, and does not move funds.
+
+## Stage 1 — non-broadcast candidate
+
+Run `.github/workflows/wallet-canary-candidate.yml` for the exact CTG Wallet commit intended for review.
+
+The candidate:
+
+- runs the complete quality gate with both movement flags disabled first;
+- then builds with `VITE_CANONICAL_WALLET_CANARY_BUILD=true`;
+- keeps `VITE_CANONICAL_WALLET_BROADCAST_ENABLED=false`;
+- embeds the exact Git commit as `VITE_CTG_WALLET_BUILD_COMMIT`;
+- targets the reviewed HTTPS CTG One origin;
+- writes `canary-candidate-manifest.json` with `broadcastBuildGate:false`, `realMoneyCapable:false` and `promotionRequired:true`;
+- writes `canary-candidate-files.sha256` over the candidate contents;
+- uploads the candidate only as a short-lived GitHub Actions artifact;
+- does not deploy automatically.
+
+Because `SendScreen` requires both the canary-build flag and the broadcast flag, this candidate cannot enter the reviewed transaction broadcast boundary even though it exercises the canary-specific client surface and commit provenance.
+
+## Stage 2 — promotion to real-broadcast artifact
+
+The existing `.github/workflows/wallet-canary.yml` remains manual and still requires the explicit acknowledgement:
+
+`I_UNDERSTAND_REAL_POLYGON_BROADCAST`
+
+It now also requires `candidate_run_id`.
+
+Before checkout or build, GitHub validates that this ID identifies:
+
+1. a `Build Polygon Canary Candidate` workflow run;
+2. triggered by `workflow_dispatch`;
+3. completed successfully;
+4. whose `head_sha` equals the exact commit currently being promoted;
+5. with a non-expired artifact named `ctg-wallet-polygon-canary-candidate-<same-commit>`.
+
+A successful candidate workflow run for a different commit is rejected. Failed or incomplete candidate runs are rejected. Missing or expired candidate artifacts are rejected.
+
+Only after that evidence is accepted does the real workflow perform the ordinary fail-closed quality gate and then compile its isolated artifact with both reviewed canary flags enabled.
+
+The promoted `canary-manifest.json` records the candidate workflow run ID and requires both `candidateArtifactRequired:true` and `candidateCommitMatchRequired:true`.
+
+## Server boundary
+
+Candidate promotion is intentionally independent from server activation. During this phase CTG One must remain:
+
+```env
+WALLET_CRYPTO_SEND_EXECUTION_MODE=disabled
+```
+
+The allowlisted canonical user and `WALLET_CANARY_CLIENT_COMMIT_SHA` may be prepared server-side only under the existing canary runbook, but building or promoting a client artifact is not permission to switch the execution mode to `canary`.
+
+The authenticated CTG One preflight remains the authority for user-specific readiness, including schema compatibility, reviewed client commit, verified Privy wallet, Polygon RPC health, chain 137 and native gas availability.
+
+## Operational dependency
+
+Before any future activation, Canonical Correlation & Stuck-State Operations must be green so an operator can distinguish:
+
+- authorized without submission;
+- submitted/pending chain states;
+- confirmed external state waiting for finality/reconciliation;
+- terminal failures;
+- broadcast-before-submit recovery using the already persisted hash.
+
+Operational uncertainty must never be cleared by rebroadcasting.
+
+## Promotion sequence
+
+1. Keep normal builds and CTG One execution fail-closed.
+2. Select one reviewed CTG Wallet commit.
+3. Run the non-broadcast candidate workflow for that commit.
+4. Verify the candidate workflow succeeds and preserve its workflow run ID.
+5. Review the candidate manifest and SHA-256 inventory.
+6. If the candidate is rejected, change code and begin again from a new candidate run.
+7. If the candidate is accepted, invoke the real-broadcast workflow on the same commit and provide the successful candidate run ID plus the explicit real-money acknowledgement.
+8. The workflow verifies candidate run identity, success, commit equality and artifact freshness before building.
+9. The real artifact remains upload-only and must not be automatically deployed.
+10. Keep `WALLET_CRYPTO_SEND_EXECUTION_MODE=disabled` until the separate server activation procedure and authenticated preflight are deliberately executed.
+
+## Safety invariants
+
+- Candidate and promoted artifacts must come from the same Git commit.
+- The candidate cannot broadcast.
+- The candidate does not require or accept the real-money acknowledgement.
+- The real artifact still requires the explicit real-money acknowledgement.
+- The real artifact cannot be built from a failed, incomplete, different-commit or expired candidate run.
+- Neither workflow changes Supabase, CTG One runtime configuration or Polygon state.
+- Neither workflow deploys its artifact automatically.
+- A real Polygon transaction remains a separate operator action after server activation and authenticated preflight.
+
+## Rollback
+
+No rollback is necessary for an unused candidate because it has no transaction capability and expires automatically.
+
+For a promoted real-broadcast artifact, discard the artifact and keep or restore:
+
+```env
+WALLET_CRYPTO_SEND_EXECUTION_MODE=disabled
+```
+
+Do not attempt to compensate for an already-broadcast transaction with a second send. Registration and reconciliation of an existing hash remain the only recovery path.
