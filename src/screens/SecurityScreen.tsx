@@ -8,6 +8,7 @@ import {
   registerBiometric, clearBiometricCredential,
 } from '@/services/securityService'
 import { useCanonicalAuth, type TotpEnrollment } from '@/providers/CanonicalAuthProvider'
+import { PASSWORD_MIN_LENGTH, validateAccountPassword } from '@/security/passwordPolicy'
 import toast from 'react-hot-toast'
 
 interface Props { onBack: () => void }
@@ -139,8 +140,9 @@ export default function SecurityScreen({ onBack }: Props) {
 
   const handlePasswordChange = async () => {
     setAccountError('')
-    if (newPassword.length < 12) {
-      setAccountError('La nueva contraseña debe contener al menos 12 caracteres.')
+    const policy = validateAccountPassword(newPassword)
+    if (!policy.valid) {
+      setAccountError(policy.message ?? 'La nueva contraseña no cumple la política de seguridad.')
       return
     }
     if (newPassword !== confirmPassword) {
@@ -237,9 +239,12 @@ export default function SecurityScreen({ onBack }: Props) {
           <label style={{ color:T.w60, fontSize:12, marginBottom:7, display:'block' }}>Contraseña actual</label>
           <input type="password" autoComplete="current-password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} disabled={loading} style={accountInputStyle}/>
           <label style={{ color:T.w60, fontSize:12, marginBottom:7, display:'block' }}>Nueva contraseña</label>
-          <input type="password" autoComplete="new-password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} disabled={loading} style={accountInputStyle}/>
+          <input type="password" autoComplete="new-password" minLength={PASSWORD_MIN_LENGTH} value={newPassword} onChange={(event) => setNewPassword(event.target.value)} disabled={loading} style={accountInputStyle}/>
+          <p style={{ color:T.w25, fontSize:10, lineHeight:1.5, margin:'-5px 0 14px' }}>
+            Mínimo {PASSWORD_MIN_LENGTH} caracteres y al menos tres tipos entre mayúsculas, minúsculas, números y símbolos.
+          </p>
           <label style={{ color:T.w60, fontSize:12, marginBottom:7, display:'block' }}>Confirmar nueva contraseña</label>
-          <input type="password" autoComplete="new-password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} disabled={loading} style={accountInputStyle}/>
+          <input type="password" autoComplete="new-password" minLength={PASSWORD_MIN_LENGTH} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} disabled={loading} style={accountInputStyle}/>
           {accountError && <p role="alert" style={{ color:T.red, fontSize:11, lineHeight:1.5, margin:'0 0 14px' }}>{accountError}</p>}
           <Button label={loading ? 'Actualizando...' : 'Actualizar contraseña'} onClick={handlePasswordChange} disabled={loading || !currentPassword || !newPassword || !confirmPassword}/>
         </div>
@@ -322,7 +327,7 @@ export default function SecurityScreen({ onBack }: Props) {
         <div style={{ background:T.bg3, borderRadius:14, padding:'4px 16px', border:`1px solid ${T.brd}`, marginBottom:16 }}>
           <SettingRow label="Nivel de sesión" sub={aalLabel} right={<span style={{ fontSize:fs.xs, color:currentAal === 'aal2' ? T.green : T.gold, fontWeight:700 }}>{currentAal?.toUpperCase() ?? '—'}</span>}/>
           <SettingRow label="Verificación en dos pasos (TOTP)" sub={verifiedTotp ? 'Activa · requerida al iniciar una nueva sesión' : 'Inactiva · recomendable para proteger la cuenta'} onPress={loading ? undefined : verifiedTotp ? () => setAccountMode('mfa_disable') : () => { void startMfaEnrollment() }}/>
-          <SettingRow label="Cambiar contraseña" sub="Requiere la contraseña actual · mínimo 12 caracteres" onPress={loading ? undefined : () => setAccountMode('change_password')}/>
+          <SettingRow label="Cambiar contraseña" sub={`Requiere la contraseña actual · mínimo ${PASSWORD_MIN_LENGTH} caracteres · 3 clases`} onPress={loading ? undefined : () => setAccountMode('change_password')}/>
           <SettingRow label="Cerrar otras sesiones" sub="Revoca sesiones activas en otros navegadores y dispositivos" onPress={loading ? undefined : () => { void handleSignOutOthers() }}/>
         </div>
         <InfoBox color={verifiedTotp ? T.green : T.amber}>
