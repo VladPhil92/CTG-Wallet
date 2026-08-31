@@ -111,7 +111,7 @@ export const TxRow: React.FC<TxRowProps> = ({ tx, currency, fiatRate, prices, on
         <div>
           <div style={{ display:'flex', alignItems:'center', gap:6 }}>
             <p style={{ fontSize: fs.base, fontWeight:500, color:T.w, margin:0 }}>{txLabel(tx.type)}</p>
-            {tx.status === 'pending' && <span className="spin" style={{ width:8, height:8, border:`1.5px solid ${T.amber}30`, borderTopColor:T.amber, borderRadius:'50%', display:'inline-block' }}/>}
+            {tx.status === 'pending' && <span className="spin" style={{ width:8, height:8, border:`1.5px solid ${T.amber}30`, borderTopColor:T.amber, borderRadius:'50%', display:'inline-block' }}/>} 
           </div>
           <p style={{ fontSize: fs.xs, color:T.w40, margin:'3px 0 0' }}>{fmtDate(tx.timestamp)}</p>
         </div>
@@ -137,17 +137,39 @@ const NAV_ITEMS: Array<{ id: TabId; label: string; path: string }> = [
   { id:'profile',   label:'Perfil',     path:'M20 21a8 8 0 0 0-16 0M12 8a4 4 0 1 0 0-8 4 4 0 0 0 0 8z' },
 ]
 
-interface NavBarProps { active: TabId; onNavigate: (id: TabId) => void; unreadCount?: number }
+interface NavBarProps {
+  active: TabId
+  onNavigate: (id: TabId) => void
+  unreadCount?: number
+  disabledReasons?: Partial<Record<TabId, string>>
+  onBlocked?: (reason: string) => void
+}
 
-export const NavBar: React.FC<NavBarProps> = ({ active, onNavigate, unreadCount = 0 }) => (
+export const NavBar: React.FC<NavBarProps> = ({
+  active,
+  onNavigate,
+  unreadCount = 0,
+  disabledReasons = {},
+  onBlocked,
+}) => (
   <div style={{ display:'flex', justifyContent:'space-around', padding:'10px 0 24px', background:T.bg1, borderTop:`1px solid ${T.brd}`, flexShrink:0 }}>
     {NAV_ITEMS.map(item => {
       const isActive = active === item.id
+      const disabledReason = disabledReasons[item.id]
+      const disabled = Boolean(disabledReason)
       return (
         <button
           key={item.id}
-          onClick={() => onNavigate(item.id)}
-          style={{ display:'flex', flexDirection:'column', alignItems:'center', gap:3, background:'none', border:'none', cursor:'pointer', padding:'4px 8px', position:'relative' }}
+          onClick={() => {
+            if (disabledReason) {
+              onBlocked?.(disabledReason)
+              return
+            }
+            onNavigate(item.id)
+          }}
+          aria-disabled={disabled}
+          title={disabledReason}
+          style={{ display:'flex', flexDirection:'column', alignItems:'center', gap:3, background:'none', border:'none', cursor:disabled?'not-allowed':'pointer', padding:'4px 8px', position:'relative', opacity:disabled?0.45:1 }}
         >
           {item.id === 'profile' && unreadCount > 0 && (
             <div style={{ position:'absolute', top:2, right:4, width:14, height:14, borderRadius:'50%', background:T.red, border:`2px solid ${T.bg1}`, display:'flex', alignItems:'center', justifyContent:'center' }}>
@@ -155,11 +177,11 @@ export const NavBar: React.FC<NavBarProps> = ({ active, onNavigate, unreadCount 
             </div>
           )}
           <svg width={20} height={20} viewBox="0 0 24 24" fill="none"
-            stroke={isActive ? T.gold : T.w15} strokeWidth={1.5}
+            stroke={!disabled && isActive ? T.gold : T.w15} strokeWidth={1.5}
             strokeLinecap="round" strokeLinejoin="round">
             <path d={item.path}/>
           </svg>
-          <span style={{ fontSize: fs.xs, fontWeight:700, color:isActive?T.gold:T.w15, letterSpacing:'0.06em', textTransform:'uppercase' }}>
+          <span style={{ fontSize: fs.xs, fontWeight:700, color:!disabled&&isActive?T.gold:T.w15, letterSpacing:'0.06em', textTransform:'uppercase' }}>
             {item.label}
           </span>
         </button>
