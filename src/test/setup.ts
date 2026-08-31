@@ -1,4 +1,5 @@
 import '@testing-library/jest-dom'
+import { webcrypto } from 'node:crypto'
 import { afterEach, vi } from 'vitest'
 import { cleanup } from '@testing-library/react'
 
@@ -32,35 +33,12 @@ const localStorageMock = {
 }
 global.localStorage = localStorageMock as any
 
-// Mock crypto for securityService
-Object.defineProperty(global, 'crypto', {
-  value: {
-    getRandomValues: (arr: any) => {
-      for (let i = 0; i < arr.length; i++) {
-        arr[i] = Math.floor(Math.random() * 256)
-      }
-      return arr
-    },
-    subtle: {
-      digest: vi.fn().mockImplementation(async (_algorithm: string, data: BufferSource) => {
-        // Create a unique hash based on the input data
-        const text = new TextDecoder().decode(data)
-        let hash = 0
-        for (let i = 0; i < text.length; i++) {
-          const char = text.charCodeAt(i)
-          hash = ((hash << 5) - hash) + char
-          hash = hash & hash
-        }
-        // Return a 32-byte ArrayBuffer with the hash repeated
-        const buffer = new ArrayBuffer(32)
-        const view = new Uint8Array(buffer)
-        for (let i = 0; i < 32; i++) {
-          view[i] = (hash >> (i % 4) * 8) & 0xFF
-        }
-        return buffer
-      }),
-    },
-  },
+// Use Node's complete Web Crypto implementation in tests. The previous mock
+// exposed only subtle.digest(), which masked importKey()/deriveBits() and broke
+// the production PBKDF2 PIN path exercised by securityService.
+Object.defineProperty(globalThis, 'crypto', {
+  configurable: true,
+  value: webcrypto,
 })
 
 // Mock window.ethereum for blockchain tests
