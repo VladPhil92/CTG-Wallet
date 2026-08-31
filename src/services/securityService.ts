@@ -164,28 +164,45 @@ export function clearPin(): void {
 
 // ── SESSION / AUTO-LOCK ────────────────────────────────────
 const LOCK_TIMEOUT_MS = 5 * 60 * 1000 // 5 minutes
+const AUTO_LOCK_EVENTS = ['click', 'keydown', 'touchstart', 'mousemove'] as const
 let lockTimer: ReturnType<typeof setTimeout> | null = null
 let onLockCallback: (() => void) | null = null
+let activityResetHandler: (() => void) | null = null
 
 export function startAutoLock(onLock: () => void): void {
+  // A session can remount after auth/PWA lifecycle changes. Always tear down
+  // the previous timer/listeners first so auto-lock remains single-instance.
+  stopAutoLock()
   onLockCallback = onLock
+  activityResetHandler = () => resetLockTimer()
+  AUTO_LOCK_EVENTS.forEach(eventName => {
+    window.addEventListener(eventName, activityResetHandler!, { passive: true })
+  })
   resetLockTimer()
-
-  // Reset timer on user interaction.
-  const events = ['click', 'keydown', 'touchstart', 'mousemove']
-  const reset = () => resetLockTimer()
-  events.forEach(eventName => window.addEventListener(eventName, reset, { passive: true }))
 }
 
 export function resetLockTimer(): void {
   if (lockTimer) clearTimeout(lockTimer)
+  if (!onLockCallback) {
+    lockTimer = null
+    return
+  }
   lockTimer = setTimeout(() => {
+    lockTimer = null
     onLockCallback?.()
   }, LOCK_TIMEOUT_MS)
 }
 
 export function stopAutoLock(): void {
   if (lockTimer) clearTimeout(lockTimer)
+  lockTimer = null
+
+  if (activityResetHandler) {
+    AUTO_LOCK_EVENTS.forEach(eventName => {
+      window.removeEventListener(eventName, activityResetHandler!)
+    })
+  }
+  activityResetHandler = null
   onLockCallback = null
 }
 
