@@ -136,7 +136,7 @@ for (const fragment of [
   'simulateCanonicalWalletSend(',
   'authorizeCanonicalCryptoSendIntent(',
   'broadcastCanonicalWalletSend(',
-  'persistPendingWalletSubmissionRecovery(authorized, txHash)',
+  'persistPendingWalletSubmissionRecovery(executionAuthorization, txHash)',
   'setPendingRegistrationHash(txHash)',
   'registerCanonicalCryptoSendSubmission(',
   'reconcileCanonicalCryptoSendIntent(',
@@ -147,8 +147,8 @@ for (const fragment of [
 ]) {
   assert.ok(sendScreen.includes(fragment), `Send screen is missing transaction-lifecycle invariant: ${fragment}`)
 }
-const persistIndex = sendScreen.indexOf('persistPendingWalletSubmissionRecovery(authorized, txHash)')
-const registerIndex = sendScreen.indexOf('await registerExistingHash(txHash)')
+const persistIndex = sendScreen.indexOf('persistPendingWalletSubmissionRecovery(executionAuthorization, txHash)')
+const registerIndex = sendScreen.indexOf('await registerExistingHash(txHash, executionAuthorization)')
 assert.ok(persistIndex >= 0 && registerIndex > persistIndex, 'Tx hash must be persisted before server registration is attempted.')
 assert.ok(
   sendScreen.includes('if (!authorized || pendingRegistrationHash || submitted) return false'),
@@ -214,4 +214,4 @@ for (const forbidden of [
   assert.ok(!swapService.includes(forbidden), `Legacy swap service may not sign or broadcast: ${forbidden}`)
 }
 
-console.log('CTG One Wallet creation -> authorization -> broadcast -> same-hash submission -> trusted reconciliation invariants: PASS')
+console.log('CTG One Wallet creation -> authorization -> execution-revalidation -> broadcast -> same-hash submission -> trusted reconciliation invariants: PASS')
