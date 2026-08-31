@@ -68,18 +68,51 @@ jobs:
           VITE_SENTRY_ENVIRONMENT: wallet-canary
           VITE_SENTRY_DSN: ${{ secrets.VITE_SENTRY_DSN }}
 
+      - name: Verify commit provenance is embedded in built artifact
+        env:
+          EXPECTED_COMMIT: ${{ github.sha }}
+        run: |
+          grep -R --binary-files=without-match --fixed-strings "$EXPECTED_COMMIT" dist/ >/dev/null
+
       - name: Write canary build manifest
         run: |
           cat > dist/canary-manifest.json <<EOF
           {
             "kind": "ctg-wallet-polygon-canary-v1",
+            "repository": "${GITHUB_REPOSITORY}",
             "commit": "${GITHUB_SHA}",
+            "sourceRef": "${GITHUB_REF}",
+            "workflowRunId": "${GITHUB_RUN_ID}",
             "ctgOneBaseUrl": "${{ inputs.ctg_one_base_url }}",
+            "chainId": 137,
+            "protocols": {
+              "preflight": "ctg-wallet-canary-preflight-v1",
+              "clientBinding": "ctg-wallet-canary-client-v1",
+              "authorization": "ctg-wallet-authorization-v1",
+              "submission": "ctg-wallet-chain-submission-v1",
+              "reconciliation": "ctg-wallet-chain-reconciliation-v1",
+              "evidence": "ctg-wallet-canary-evidence-v1"
+            },
             "broadcastBuildGate": true,
+            "durableClientBindingRequired": true,
             "serverExecutionRevalidationRequired": true,
-            "serverEvidenceCommitMatchRequired": true
+            "terminalEvidenceBundleRequired": true,
+            "serverEvidenceCommitMatchRequired": true,
+            "automaticDeployment": false,
+            "artifactIntegrityFile": "canary-files.sha256"
           }
           EOF
+          node -e "JSON.parse(require('fs').readFileSync('dist/canary-manifest.json', 'utf8'))"
+
+      - name: Write immutable artifact digest inventory
+        run: |
+          (
+            cd dist
+            find . -type f ! -name 'canary-files.sha256' -print0 \
+              | sort -z \
+              | xargs -0 sha256sum > canary-files.sha256
+          )
+          test -s dist/canary-files.sha256
 
       - name: Upload canary artifact only
         uses: actions/upload-artifact@v6
