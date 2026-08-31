@@ -3,13 +3,29 @@ import { readFile } from 'node:fs/promises'
 
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8')
 
-const [app, canonicalAuth, authAdapter, securityService, securityScreen, pinScreen, main, vite, swRefresh] = await Promise.all([
+const [
+  app,
+  canonicalAuth,
+  authAdapter,
+  securityService,
+  securityScreen,
+  pinScreen,
+  identityGate,
+  overviewHook,
+  welcomeScreen,
+  main,
+  vite,
+  swRefresh,
+] = await Promise.all([
   read('src/App.tsx'),
   read('src/providers/CanonicalAuthProvider.tsx'),
   read('src/services/authAdapter.ts'),
   read('src/services/securityService.ts'),
   read('src/screens/SecurityScreen.tsx'),
   read('src/components/ui/PinScreen.tsx'),
+  read('src/components/CanonicalWalletIdentityGate.tsx'),
+  read('src/hooks/useCanonicalWalletOverview.ts'),
+  read('src/screens/WelcomeScreen.tsx'),
   read('src/main.tsx'),
   read('vite.config.ts'),
   read('public/security-sw-refresh.js'),
@@ -118,13 +134,49 @@ for (const fragment of [
   "toast.error('No hay una identidad CTG One válida para configurar biometría.')",
   'registerBiometric(userId,',
   "change_new: 'Nuevo PIN (4 dígitos)'",
-  ".slice(0, 4)",
+  '.slice(0, 4)',
   'disabled={pinInput.length !== 4}',
 ]) {
   assert.ok(securityScreen.includes(fragment), `Security settings invariant missing: ${fragment}`)
 }
 for (const forbidden of ["?? 'demo'", "|| 'demo'", 'demo-user-001', 'DemoPrivyProvider']) {
   assert.ok(!securityScreen.includes(forbidden), `Biometric settings must not use a fictitious identity: ${forbidden}`)
+}
+
+for (const fragment of [
+  'useWalletStore((state) => state.isLocked)',
+  'const hasLocalPin = hasPin()',
+  'enabled: hasLocalPin && !isLocalWalletLocked',
+  'if (!hasLocalPin || isLocalWalletLocked)',
+  'return children',
+  'CTG Wallet está protegido; la vinculación final sigue en validación',
+]) {
+  assert.ok(identityGate.includes(fragment), `PIN-first canonical wallet gate missing invariant: ${fragment}`)
+}
+assert.ok(
+  identityGate.indexOf('if (!hasLocalPin || isLocalWalletLocked)') < identityGate.indexOf('if (overview.isPending)'),
+  'Local PIN enrollment/unlock must be evaluated before canonical migration/loading UI can preempt the screen.',
+)
+assert.ok(
+  overviewHook.includes("enabled: isAuthenticated && Boolean(user?.id) && (options.enabled ?? true)"),
+  'Canonical wallet overview must support deferral while the local device boundary is locked.',
+)
+
+for (const fragment of [
+  'Contraseña de CTG One',
+  'No sustituye el PIN local de 4 dígitos',
+  'CTG Wallet no crea una contraseña paralela ni reutiliza esa contraseña como PIN local',
+  'Verifica tu correo y contraseña de CTG One',
+]) {
+  assert.ok(welcomeScreen.includes(fragment), `Canonical password/PIN UX separation missing invariant: ${fragment}`)
+}
+for (const forbidden of [
+  'contraseña de Wallet',
+  'password ===',
+  "password || 'demo'",
+  "password ?? 'demo'",
+]) {
+  assert.ok(!welcomeScreen.includes(forbidden), `Wallet sign-in UI must not introduce password fallback/bypass semantics: ${forbidden}`)
 }
 
 for (const fragment of [
@@ -146,4 +198,4 @@ for (const fragment of [
 assert.ok(!main.includes("addEventListener('controllerchange'"), 'Stale-client remediation must not depend on controllerchange code in the potentially stale page bundle.')
 assert.ok(main.includes('registration.update()'), 'Foreground PWA clients must continue requesting service-worker update checks.')
 
-console.log('CTG Wallet canonical authentication, PIN verifier, lockout, recovery and stale-PWA regression boundary: PASS')
+console.log('CTG Wallet canonical authentication, password/PIN separation, PIN-first gate, lockout, recovery and stale-PWA regression boundary: PASS')

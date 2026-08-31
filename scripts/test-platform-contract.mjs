@@ -141,10 +141,11 @@ for (const fragment of [
 }
 assert.ok(!identityGate.includes("identityLink.mutate('new')"), 'Legacy rollout must never fall back to a new-wallet link mutation.')
 assert.ok(!identityGate.includes("mutateAsync('new')"), 'Legacy rollout must never auto-provision a new wallet through the identity gate.')
-assert.ok(identityGate.includes('Local onboarding/PIN state can never bypass it.'), 'Identity gate must remain explicitly independent from local UX state.')
+assert.ok(identityGate.includes('Device unlock must happen before migration/linking UI.'), 'Canonical migration UI must defer to the local four-digit PIN boundary without weakening server authority.')
+assert.ok(identityGate.includes('if (!hasLocalPin || isLocalWalletLocked)'), 'Canonical identity gate must yield only while local PIN enrollment/unlock is still pending.')
 
 assert.ok(app.includes('<CanonicalWalletIdentityGate>'), 'Canonical wallet identity gate must wrap the authenticated application surface.')
-assert.ok(app.indexOf('<CanonicalWalletIdentityGate>') < app.indexOf('<WalletApp/>'), 'Canonical identity gate must be evaluated before WalletApp renders local onboarding or PIN state.')
+assert.ok(app.indexOf('<CanonicalWalletIdentityGate>') < app.indexOf('<WalletApp/>'), 'Canonical identity gate must continue wrapping WalletApp; PIN-first deferral is enforced inside the gate.')
 
 assert.ok(onboarding.includes('Tutorial state is UX-only.'), 'Onboarding must explicitly remain UX-only state.')
 for (const forbiddenClaim of ['Tu wallet ya está lista.', 'Retira a Bancolombia', 'Retira a Bancolombia, Davivienda o Nequi']) {

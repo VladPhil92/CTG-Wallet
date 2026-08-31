@@ -148,7 +148,7 @@ function CanonicalLoginForm({ onBack }: { onBack: () => void }) {
     try {
       await signInWithPassword(email, password)
     } catch {
-      setError('No fue posible iniciar sesión. Verifica tus credenciales de CTG One.')
+      setError('No fue posible iniciar sesión. Verifica tu correo y contraseña de CTG One.')
     } finally {
       setSubmitting(false)
     }
@@ -165,10 +165,13 @@ function CanonicalLoginForm({ onBack }: { onBack: () => void }) {
       <h1 style={{ color: T.w, fontSize: 24, margin: '0 0 6px' }}>Iniciar sesión</h1>
       <p style={{ color: T.w40, fontSize: 13, margin: '0 0 28px', lineHeight: 1.5 }}>Accede con tu cuenta canónica de CTG One.</p>
 
-      <label style={{ color: T.w60, fontSize: 12, marginBottom: 7 }}>Correo electrónico</label>
-      <input value={email} onChange={(e) => setEmail(e.target.value)} type="email" autoComplete="email" required style={{ ...inputStyle, marginBottom: 16 }} />
-      <label style={{ color: T.w60, fontSize: 12, marginBottom: 7 }}>Contraseña</label>
-      <input value={password} onChange={(e) => setPassword(e.target.value)} type="password" autoComplete="current-password" required style={{ ...inputStyle, marginBottom: 8 }} />
+      <label style={{ color:T.w60, fontSize:12, marginBottom:7 }}>Correo electrónico</label>
+      <input value={email} onChange={(e) => setEmail(e.target.value)} type="email" autoComplete="email" required style={{ ...inputStyle, marginBottom:16 }} />
+      <label style={{ color:T.w60, fontSize:12, marginBottom:7 }}>Contraseña de CTG One</label>
+      <input value={password} onChange={(e) => setPassword(e.target.value)} type="password" autoComplete="current-password" required style={{ ...inputStyle, marginBottom:8 }} />
+      <p style={{ color:T.w25, fontSize:11, lineHeight:1.5, margin:'0 0 8px' }}>
+        Esta contraseña valida tu cuenta CTG One. No sustituye el PIN local de 4 dígitos, que se solicita después para desbloquear este dispositivo.
+      </p>
       <button
         type="button"
         onClick={() => setRecoverPassword(true)}
@@ -177,11 +180,11 @@ function CanonicalLoginForm({ onBack }: { onBack: () => void }) {
         ¿Olvidaste tu contraseña?
       </button>
 
-      {error && <p role="alert" style={{ color: T.red, fontSize: 12, lineHeight: 1.5, margin: '0 0 14px' }}>{error}</p>}
+      {error && <p role="alert" style={{ color:T.red, fontSize:12, lineHeight:1.5, margin:'0 0 14px' }}>{error}</p>}
       <Button label={(submitting || isLoading) ? 'Validando...' : 'Entrar a CTG Wallet'} onClick={() => {}} disabled={submitting || isLoading} />
 
-      <p style={{ color: T.w25, fontSize: 11, lineHeight: 1.5, textAlign: 'center', marginTop: 22 }}>
-        La identidad se valida con CTG One. Privy se utiliza únicamente para la wallet y la firma criptográfica.
+      <p style={{ color:T.w25, fontSize:11, lineHeight:1.5, textAlign:'center', marginTop:22 }}>
+        La identidad se valida exclusivamente con CTG One. CTG Wallet no crea una contraseña paralela ni reutiliza esa contraseña como PIN local; Privy se utiliza únicamente para la wallet y la firma criptográfica.
       </p>
     </form>
   )
