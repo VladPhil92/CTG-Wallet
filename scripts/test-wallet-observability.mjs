@@ -13,6 +13,7 @@ const [
   androidRelease,
   iosRelease,
   observabilityDoc,
+  correlationDoc,
 ] = await Promise.all([
   read('package.json'),
   read('src/main.tsx'),
@@ -23,6 +24,7 @@ const [
   read('.github/workflows/android-release.yml'),
   read('.github/workflows/ios-release.yml'),
   read('docs/WALLET_PRODUCTION_OBSERVABILITY.md'),
+  read('docs/WALLET_CORRELATION_OPERATIONS.md'),
 ])
 
 const pkg = JSON.parse(packageRaw)
@@ -72,6 +74,19 @@ for (const fragment of [
   assert.ok(observability.includes(fragment), `Wallet observability missing invariant: ${fragment}`)
 }
 
+for (const fragment of [
+  'export async function walletIntentFingerprint(intentId: string)',
+  'intentId.trim().toLowerCase()',
+  "globalThis.crypto.subtle.digest('SHA-256', bytes)",
+  ".slice(0, 16)",
+  "'ctg.wallet.intent_fingerprint': intentFingerprint",
+  "scope.setTag('ctg.wallet.intent_fingerprint', intentFingerprint)",
+  'const intentFingerprint = observed.intentId',
+  'await walletIntentFingerprint(observed.intentId)',
+]) {
+  assert.ok(observability.includes(fragment), `Wallet correlation missing privacy-safe invariant: ${fragment}`)
+}
+
 for (const forbidden of [
   'response.json(',
   'response.text(',
@@ -85,6 +100,8 @@ for (const forbidden of [
   'walletAddress',
   'privateKey',
   'seedPhrase',
+  "'ctg.wallet.intent_id'",
+  'scope.setTag(\'ctg.wallet.intentId\'',
 ]) {
   assert.ok(!observability.includes(forbidden), `Wallet observability must not inspect/capture sensitive data: ${forbidden}`)
 }
@@ -92,7 +109,7 @@ for (const forbidden of [
 for (const fragment of [
   "import { observeWalletLocalStage } from '@/services/walletObservability'",
   "return observeWalletLocalStage('broadcast'",
-  "'WALLET_BROADCAST_FAILED'",
+  "'WALLET_BROADCAST_FAILED', authorization.intent.id)",
 ]) {
   assert.ok(sendExecution.includes(fragment), `Reviewed broadcast boundary missing observability invariant: ${fragment}`)
 }
@@ -131,4 +148,16 @@ for (const fragment of [
   assert.ok(observabilityDoc.includes(fragment), `Observability runbook missing invariant: ${fragment}`)
 }
 
-console.log('CTG One Wallet Production Observability V1 invariants: PASS')
+for (const fragment of [
+  'SHA-256',
+  'first 16 hexadecimal characters',
+  '`ctg.wallet.intent_fingerprint`',
+  '`intent_create` intentionally has no fingerprint',
+  'registration-only',
+  'must never trigger another broadcast',
+  'VITE_CANONICAL_WALLET_BROADCAST_ENABLED=false',
+]) {
+  assert.ok(correlationDoc.includes(fragment), `Correlation runbook missing invariant: ${fragment}`)
+}
+
+console.log('CTG One Wallet Production Observability + Correlation V1 invariants: PASS')
