@@ -17,6 +17,8 @@ for (const fragment of [
   "VITE_CANONICAL_WALLET_BROADCAST_ENABLED: 'false'",
   'wallet-canary-candidate',
   "kind: 'ctg-wallet-polygon-canary-candidate-v1'",
+  "requiredServerMigration: '0091'",
+  'serverCanaryGuardrailsRequired: true',
   'broadcastBuildGate: false',
   'realMoneyCapable: false',
   'promotionRequired: true',
@@ -29,12 +31,15 @@ for (const fragment of [
 for (const forbidden of [
   "VITE_CANONICAL_WALLET_BROADCAST_ENABLED: 'true'",
   'I_UNDERSTAND_REAL_POLYGON_BROADCAST',
+  'WALLET_CRYPTO_SEND_CANARY_ASSET_SYMBOL',
+  'WALLET_CRYPTO_SEND_CANARY_MAX_AMOUNT_BASE_UNITS',
+  'WALLET_CRYPTO_SEND_CANARY_DESTINATION_ADDRESS',
   'vercel-action',
   'firebase deploy',
   'supabase db push',
   'eth_sendTransaction',
   'eth_sendRawTransaction',
-]) assert.ok(!candidate.includes(forbidden), `Candidate workflow crossed non-broadcast boundary: ${forbidden}`)
+]) assert.ok(!candidate.includes(forbidden), `Candidate workflow crossed non-broadcast/server-only boundary: ${forbidden}`)
 
 for (const fragment of [
   'candidate_run_id:',
@@ -55,6 +60,8 @@ for (const fragment of [
   'gh run download "$CANDIDATE_RUN_ID"',
   'candidate-artifact/canary-candidate-manifest.json',
   '.ctgOneBaseUrl == $origin',
+  '.requiredServerMigration == "0091"',
+  '.serverCanaryGuardrailsRequired == true',
   '.broadcastBuildGate == false',
   '.realMoneyCapable == false',
   '.promotionRequired == true',
@@ -63,6 +70,8 @@ for (const fragment of [
   "VITE_CANONICAL_WALLET_CANARY_BUILD: 'true'",
   "VITE_CANONICAL_WALLET_BROADCAST_ENABLED: 'true'",
   'candidateWorkflowRunId: process.env.CANDIDATE_RUN_ID',
+  "requiredServerMigration: '0091'",
+  'serverCanaryGuardrailsRequired: true',
   'candidateArtifactRequired: true',
   'candidateCommitMatchRequired: true',
   'candidateOriginMatchRequired: true',
@@ -72,13 +81,19 @@ for (const fragment of [
   'automaticDeployment: false',
 ]) assert.ok(canary.includes(fragment), `Promoted canary workflow missing invariant: ${fragment}`)
 
+for (const forbidden of [
+  'WALLET_CRYPTO_SEND_CANARY_ASSET_SYMBOL',
+  'WALLET_CRYPTO_SEND_CANARY_MAX_AMOUNT_BASE_UNITS',
+  'WALLET_CRYPTO_SEND_CANARY_DESTINATION_ADDRESS',
+]) assert.ok(!canary.includes(forbidden), `Promoted artifact must not receive server-only guardrail values: ${forbidden}`)
+
 const masterSourceIndex = canary.indexOf('Require reviewed master source and real-money acknowledgement')
 const candidateValidationIndex = canary.indexOf('Validate candidate run provenance and artifact')
 const checkoutIndex = canary.indexOf('Checkout code')
 const buildIndex = canary.indexOf('Build canary bundle')
 assert.ok(masterSourceIndex >= 0, 'Real-broadcast workflow must require master source.')
 assert.ok(candidateValidationIndex > masterSourceIndex, 'Candidate evidence must be validated only after master + acknowledgement gates pass.')
-assert.ok(checkoutIndex > candidateValidationIndex, 'Candidate run, manifest, origin and integrity must all be accepted before checkout/build steps begin.')
+assert.ok(checkoutIndex > candidateValidationIndex, 'Candidate run, manifest, origin, guardrail contract and integrity must all be accepted before checkout/build steps begin.')
 assert.ok(buildIndex > checkoutIndex, 'Real-broadcast build must happen only after candidate validation and checkout.')
 
 for (const fragment of [
@@ -94,7 +109,15 @@ for (const fragment of [
   'does not activate CTG One',
   'does not deploy either artifact automatically',
   'WALLET_CRYPTO_SEND_EXECUTION_MODE=disabled',
+  '0091_wallet_canary_execution_guardrails_v1',
+  'requiredServerMigration: "0091"',
+  'serverCanaryGuardrailsRequired: true',
+  'WALLET_CRYPTO_SEND_CANARY_ASSET_SYMBOL',
+  'WALLET_CRYPTO_SEND_CANARY_MAX_AMOUNT_BASE_UNITS',
+  'WALLET_CRYPTO_SEND_CANARY_DESTINATION_ADDRESS',
+  'canaryGuardrailsConfigured=true',
+  'must never contain the configured canary asset, maximum amount or approved destination',
   'real Polygon transaction remains a separate operator action',
 ]) assert.ok(doc.includes(fragment), `Canary promotion documentation missing invariant: ${fragment}`)
 
-console.log('CTG Wallet Canary Candidate Promotion V1 invariants: PASS')
+console.log('CTG Wallet Guardrail-aware Canary Candidate Promotion V1 invariants: PASS')
