@@ -18,22 +18,21 @@ type TurnstileOptions = {
 }
 
 type TurnstileApi = {
-  render: (container: HTMLElement, options: TurnstileOptions) => string
+  render: (container: HTMLElement, options: TurnstileOptions) => string | undefined
   reset: (widgetId?: string) => void
   remove: (widgetId: string) => void
 }
 
-declare global {
-  interface Window {
-    turnstile?: TurnstileApi
-  }
+function getTurnstileApi(): TurnstileApi | undefined {
+  if (typeof window === 'undefined') return undefined
+  return (window as unknown as { turnstile?: TurnstileApi }).turnstile
 }
 
 let scriptPromise: Promise<void> | null = null
 
 function loadTurnstile() {
   if (typeof window === 'undefined') return Promise.resolve()
-  if (window.turnstile) return Promise.resolve()
+  if (getTurnstileApi()) return Promise.resolve()
   if (scriptPromise) return scriptPromise
 
   scriptPromise = new Promise<void>((resolve, reject) => {
@@ -41,7 +40,7 @@ function loadTurnstile() {
     const script = existing ?? document.createElement('script')
 
     const finish = () => {
-      if (window.turnstile) resolve()
+      if (getTurnstileApi()) resolve()
       else reject(new Error('Turnstile API did not initialize'))
     }
 
@@ -84,24 +83,26 @@ export function AuthTurnstile({ action, onTokenChange, resetKey = 0 }: AuthTurns
 
     void loadTurnstile()
       .then(() => {
-        if (cancelled || !window.turnstile) return
-        if (widgetIdRef.current) window.turnstile.remove(widgetIdRef.current)
+        const turnstile = getTurnstileApi()
+        if (cancelled || !turnstile) return
+        if (widgetIdRef.current) turnstile.remove(widgetIdRef.current)
         container.replaceChildren()
-        widgetIdRef.current = window.turnstile.render(container, {
+        widgetIdRef.current = turnstile.render(container, {
           sitekey: authTurnstileSiteKey,
           action,
           theme: 'dark',
           callback: (token) => onTokenChange(token),
           'expired-callback': () => onTokenChange(null),
           'error-callback': () => onTokenChange(null),
-        })
+        }) ?? null
       })
       .catch(() => onTokenChange(null))
 
     return () => {
       cancelled = true
-      if (widgetIdRef.current && window.turnstile) {
-        window.turnstile.remove(widgetIdRef.current)
+      const turnstile = getTurnstileApi()
+      if (widgetIdRef.current && turnstile) {
+        turnstile.remove(widgetIdRef.current)
         widgetIdRef.current = null
       }
       onTokenChange(null)
