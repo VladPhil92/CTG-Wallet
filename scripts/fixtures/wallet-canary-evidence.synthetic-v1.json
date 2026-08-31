@@ -5,12 +5,14 @@
   "client": {
     "repository": "VladPhil92/CTG-Wallet",
     "version": "1.2.0",
+    "canaryBuildGate": false,
     "broadcastGate": false
   },
   "canonicalBackend": {
     "repository": "VladPhil92/ctg_one_website",
     "requiredMigration": "0088",
     "requiredMigrationName": "wallet_chain_reconciliation_v1",
+    "executionMode": "disabled",
     "deploymentVerified": false
   },
   "identity": {
