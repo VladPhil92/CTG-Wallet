@@ -3,11 +3,12 @@ import { readFile } from 'node:fs/promises'
 
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8')
 
-const [app, canonicalAuth, authAdapter, securityService] = await Promise.all([
+const [app, canonicalAuth, authAdapter, securityService, securityScreen] = await Promise.all([
   read('src/App.tsx'),
   read('src/providers/CanonicalAuthProvider.tsx'),
   read('src/services/authAdapter.ts'),
   read('src/services/securityService.ts'),
+  read('src/screens/SecurityScreen.tsx'),
 ])
 
 for (const fragment of [
@@ -65,5 +66,16 @@ assert.ok(
   !securityService.includes("if (!stored) return true"),
   'Missing local PIN material must never authenticate or unlock.',
 )
+
+for (const fragment of [
+  'const userId = user?.id ?? null',
+  "toast.error('No hay una identidad CTG One válida para configurar biometría.')",
+  'registerBiometric(userId,',
+]) {
+  assert.ok(securityScreen.includes(fragment), `Biometric identity boundary missing invariant: ${fragment}`)
+}
+for (const forbidden of ["?? 'demo'", "|| 'demo'", 'demo-user-001', 'DemoPrivyProvider']) {
+  assert.ok(!securityScreen.includes(forbidden), `Biometric settings must not use a fictitious identity: ${forbidden}`)
+}
 
 console.log('CTG Wallet canonical authentication and historical demo/PIN bypass regression boundary: PASS')
