@@ -29,30 +29,31 @@ jobs:
           VITE_CANONICAL_WALLET_CANARY_BUILD: 'false'
           VITE_CANONICAL_WALLET_BROADCAST_ENABLED: 'false'
 
-      - name: Build staging bundle
-        run: npm run build
-        env:
-          VITE_NETWORK: polygon
-          VITE_CTG_ONE_BASE_URL: https://ctgone.com
-          VITE_PRIVY_APP_ID: ${{ secrets.VITE_PRIVY_APP_ID }}
-          VITE_CTG_ONE_SUPABASE_URL: ${{ secrets.VITE_CTG_ONE_SUPABASE_URL }}
-          VITE_CTG_ONE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_CTG_ONE_SUPABASE_PUBLISHABLE_KEY }}
-          VITE_CANONICAL_WALLET_CANARY_BUILD: 'false'
-          VITE_CANONICAL_WALLET_BROADCAST_ENABLED: 'false'
-
       - name: Require canonical staging identity configuration
         env:
           CTG_ONE_SUPABASE_URL: ${{ secrets.VITE_CTG_ONE_SUPABASE_URL }}
           CTG_ONE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_CTG_ONE_SUPABASE_PUBLISHABLE_KEY }}
+          PRIVY_APP_ID: ${{ secrets.VITE_PRIVY_APP_ID }}
         run: |
           test -n "$CTG_ONE_SUPABASE_URL"
           test -n "$CTG_ONE_SUPABASE_PUBLISHABLE_KEY"
+          test -n "$PRIVY_APP_ID"
 
-      - name: Deploy to Vercel staging
-        uses: amondnet/vercel-action@v25
+      - name: Build and deploy reviewed Vercel staging artifact
+        uses: amondnet/vercel-action@v42
         with:
           vercel-token: ${{ secrets.VERCEL_TOKEN }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
           vercel-org-id: ${{ secrets.VERCEL_ORG_ID }}
           vercel-project-id: ${{ secrets.VERCEL_PROJECT_ID }}
           working-directory: ./
+          vercel-build: true
+          build-env: |
+            VITE_NETWORK=polygon
+            VITE_CTG_ONE_BASE_URL=https://ctgone.com
+            VITE_PRIVY_APP_ID=${{ secrets.VITE_PRIVY_APP_ID }}
+            VITE_CTG_ONE_SUPABASE_URL=${{ secrets.VITE_CTG_ONE_SUPABASE_URL }}
+            VITE_CTG_ONE_SUPABASE_PUBLISHABLE_KEY=${{ secrets.VITE_CTG_ONE_SUPABASE_PUBLISHABLE_KEY }}
+            VITE_CANONICAL_WALLET_CANARY_BUILD=false
+            VITE_CANONICAL_WALLET_BROADCAST_ENABLED=false
           alias-domains: ctg-wallet-staging.vercel.app
