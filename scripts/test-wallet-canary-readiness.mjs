@@ -33,6 +33,7 @@ const fixture = JSON.parse(fixtureRaw)
 assert.equal(pkg.version, '1.2.0', 'Canary readiness must remain on the reviewed 1.2 client baseline.')
 assert.equal(pkg.engines?.node, '>=24.20.0 <25.0.0', 'Canary readiness must use the reviewed Node 24 LTS baseline.')
 
+assert.ok(env.includes('VITE_CANONICAL_WALLET_CANARY_BUILD=false'), 'Canary artifact gate must remain disabled by default.')
 assert.ok(env.includes('VITE_CANONICAL_WALLET_BROADCAST_ENABLED=false'), 'Broadcast must remain disabled by default.')
 
 for (const fragment of [
@@ -104,6 +105,8 @@ for (const fragment of [
 
 for (const fragment of [
   'ctg-wallet-polygon-canary-evidence-v1',
+  'VITE_CANONICAL_WALLET_CANARY_BUILD=false',
+  'WALLET_CRYPTO_SEND_EXECUTION_MODE=disabled',
   'broadcastCount',
   'sameHashRegistrationVerified',
   'offlineReconciliationVerified',
@@ -115,9 +118,11 @@ for (const fragment of [
 
 assert.equal(fixture.version, 'ctg-wallet-polygon-canary-evidence-v1')
 assert.equal(fixture.classification, 'synthetic-ci')
+assert.equal(fixture.client.canaryBuildGate, false)
 assert.equal(fixture.client.broadcastGate, false)
 assert.equal(fixture.canonicalBackend.requiredMigration, '0088')
 assert.equal(fixture.canonicalBackend.requiredMigrationName, 'wallet_chain_reconciliation_v1')
+assert.equal(fixture.canonicalBackend.executionMode, 'disabled')
 assert.equal(fixture.transaction.chainId, 137)
 assert.equal(fixture.transaction.broadcastCount, 1)
 assert.equal(fixture.transaction.sameHashRegistrationVerified, true)
@@ -130,6 +135,7 @@ assert.equal(fixture.result, 'PASS')
 
 for (const fragment of [
   "node-version: '24.20.0'",
+  'VITE_CANONICAL_WALLET_CANARY_BUILD: \'false\'',
   'VITE_CANONICAL_WALLET_BROADCAST_ENABLED: \'false\'',
   'node scripts/test-wallet-canary-readiness.mjs',
   'npm run build',
