@@ -23,6 +23,12 @@ jobs:
       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'master')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    # Vercel CI credentials were originally provisioned under this GitHub
+    # Environment for the manual staging workflow. This scopes credential
+    # access only; the Vercel target below remains production and is certified
+    # by exact SHA. Move these shared infrastructure credentials to a dedicated
+    # production/repository scope when GitHub Environment governance is updated.
+    environment: staging
     env:
       DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
     steps:
