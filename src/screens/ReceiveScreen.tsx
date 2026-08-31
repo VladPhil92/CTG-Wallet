@@ -3,6 +3,10 @@ import { QRCodeSVG } from 'qrcode.react'
 import toast from 'react-hot-toast'
 import { useWalletStore } from '@/store/walletStore'
 import { useCanonicalWalletOverview } from '@/hooks/useCanonicalWalletOverview'
+import {
+  CanonicalIdentityError,
+  resolveVerifiedPrimaryPrivyEvmWallet,
+} from '@/services/canonicalIdentity'
 import { Button, InfoBox, ScreenHeader } from '@/components/ui/primitives'
 import { T, br, fs } from '@/components/ui/tokens'
 
@@ -11,25 +15,30 @@ interface Props { onBack: () => void }
 /**
  * Canonical receive surface.
  *
- * Receiving is intentionally limited to the verified primary Privy EVM account
- * projected by CTG One for the canonical Polygon runtime. Local/watch-only
- * addresses and placeholder addresses are never valid deposit destinations.
+ * Receiving is intentionally limited to the single verified primary Privy EVM
+ * account projected by CTG One for Polygon. The shared canonical resolver is
+ * used here and by other wallet surfaces so address selection cannot drift.
  */
 export default function ReceiveScreen({ onBack }: Props) {
   const activeChain = useWalletStore(s => s.activeChain)
   const overview = useCanonicalWalletOverview()
   const [copied, setCopied] = useState(false)
 
-  const primaryAccount = overview.data?.externalAccounts.find(account =>
-    account.provider === 'privy'
-    && account.chainFamily === 'evm'
-    && account.isPrimary
-    && account.status === 'verified',
-  )
+  let canonicalAddress: string | null = null
+  let identityProblem: string | null = null
 
-  const canonicalAddress = primaryAccount?.address ?? null
+  if (overview.data?.identity?.status === 'verified') {
+    try {
+      canonicalAddress = resolveVerifiedPrimaryPrivyEvmWallet(overview.data.externalAccounts).address
+    } catch (error) {
+      identityProblem = error instanceof CanonicalIdentityError
+        ? error.code
+        : 'CANONICAL_WALLET_UNAVAILABLE'
+    }
+  }
+
   const isCanonicalNetwork = activeChain === 'polygon'
-  const canReceive = isCanonicalNetwork && Boolean(canonicalAddress)
+  const canReceive = isCanonicalNetwork && Boolean(canonicalAddress) && !identityProblem
 
   const copyAddress = async () => {
     if (!canonicalAddress) return
@@ -72,7 +81,13 @@ export default function ReceiveScreen({ onBack }: Props) {
           </InfoBox>
         )}
 
-        {isCanonicalNetwork && !overview.isLoading && !canonicalAddress && (
+        {isCanonicalNetwork && !overview.isLoading && identityProblem && (
+          <InfoBox color={T.red}>
+            La identidad de wallet no es unívoca ({identityProblem}). La recepción permanece cerrada hasta corregir el vínculo canónico.
+          </InfoBox>
+        )}
+
+        {isCanonicalNetwork && !overview.isLoading && !identityProblem && !canonicalAddress && (
           <InfoBox color={T.amber}>
             No existe una dirección Privy EVM primaria verificada para esta identidad. La recepción permanece cerrada.
           </InfoBox>
@@ -102,7 +117,7 @@ export default function ReceiveScreen({ onBack }: Props) {
             </div>
 
             <InfoBox color={T.amber}>
-              Envía únicamente activos compatibles con la red Polygon a esta dirección. La Wallet no publica direcciones Bitcoin, Ethereum o BNB como rails de recepción hasta que CTG One las certifique explícitamente.
+              Envía únicamente activos compatibles con Polygon a esta dirección. Ninguna dirección local, watch-only o de otra red se presenta como destino de depósito.
             </InfoBox>
           </>
         )}
@@ -110,7 +125,7 @@ export default function ReceiveScreen({ onBack }: Props) {
         {!canReceive && !overview.isLoading && (
           <div style={{ marginTop:16, border:`1px solid ${T.brd}`, borderRadius:16, background:T.bg3, padding:18, width:'100%' }}>
             <p style={{ margin:0, fontSize:fs.sm, color:T.w60, lineHeight:1.65 }}>
-              Las redes no certificadas permanecen como vistas de portafolio/watch-only. Ninguna dirección almacenada localmente se presenta como destino de depósito.
+              La recepción funciona con una sola autoridad de identidad: CTG One + Privy verificado. El almacenamiento local nunca puede sustituir esa decisión.
             </p>
           </div>
         )}
