@@ -3,11 +3,12 @@ import { readFile } from 'node:fs/promises'
 
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8')
 
-const [config, revalidation, sendScreen, envExample] = await Promise.all([
+const [config, revalidation, sendScreen, envExample, canaryWorkflow] = await Promise.all([
   read('src/config/ctgOne.ts'),
   read('src/services/walletExecutionRevalidation.ts'),
   read('src/screens/SendScreen.tsx'),
   read('.env.example'),
+  read('.github/workflows/wallet-canary.yml'),
 ])
 
 for (const fragment of [
@@ -67,6 +68,25 @@ for (const fragment of [
   'VITE_CANONICAL_WALLET_BROADCAST_ENABLED=false',
 ]) {
   assert.ok(envExample.includes(fragment), `Default environment must remain fail-closed: ${fragment}`)
+}
+
+for (const fragment of [
+  'workflow_dispatch:',
+  'I_UNDERSTAND_REAL_POLYGON_BROADCAST',
+  'environment: wallet-canary',
+  "VITE_CANONICAL_WALLET_CANARY_BUILD: 'true'",
+  "VITE_CANONICAL_WALLET_BROADCAST_ENABLED: 'true'",
+  'Upload canary artifact only',
+  'retention-days: 1',
+]) {
+  assert.ok(canaryWorkflow.includes(fragment), `Canary workflow missing safety invariant: ${fragment}`)
+}
+for (const forbidden of [
+  'vercel-action',
+  'firebase deploy',
+  'supabase db push',
+]) {
+  assert.ok(!canaryWorkflow.includes(forbidden), `Canary readiness workflow must build an artifact, not deploy automatically: ${forbidden}`)
 }
 
 console.log('CTG One Wallet Canary Readiness invariants: PASS')
