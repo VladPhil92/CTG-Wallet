@@ -21,6 +21,7 @@ import {
 } from '@/services/canonicalWalletApi'
 import { resolveVerifiedPrimaryPrivyEvmWallet } from '@/services/canonicalIdentity'
 import { verifyPin } from '@/services/securityService'
+import { revalidateCanonicalWalletExecution } from '@/services/walletExecutionRevalidation'
 import { broadcastCanonicalWalletSend } from '@/services/walletSendExecution'
 import { simulateCanonicalWalletSend } from '@/services/walletSendPreflight'
 import {
@@ -33,7 +34,8 @@ import type { AssetSymbol } from '@/types'
 import { fmtCrypto, isValidAddress } from '@/utils'
 
 const SUPPORTED_SEND_ASSETS = new Set<AssetSymbol>(['POL', 'CTG', 'USDC', 'USDT'])
-const BROADCAST_ENABLED = import.meta.env.VITE_CANONICAL_WALLET_BROADCAST_ENABLED === 'true'
+const CANARY_BUILD = import.meta.env.VITE_CANONICAL_WALLET_CANARY_BUILD === 'true'
+const BROADCAST_ENABLED = CANARY_BUILD && import.meta.env.VITE_CANONICAL_WALLET_BROADCAST_ENABLED === 'true'
 
 function newIdempotencyKey() {
   if (!globalThis.crypto?.randomUUID) {
@@ -205,15 +207,18 @@ export const SendScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     }
   }
 
-  const registerExistingHash = async (txHash: string): Promise<boolean> => {
-    if (!authorized) return false
+  const registerExistingHash = async (
+    txHash: string,
+    currentAuthorization: CanonicalWalletIntentAuthorizationResult | null = authorized,
+  ): Promise<boolean> => {
+    if (!currentAuthorization) return false
     setRegistering(true)
     try {
       const accessToken = await canonical.getAccessToken()
       if (!accessToken) throw new Error('CANONICAL_SESSION_REQUIRED')
       const result = await registerCanonicalCryptoSendSubmission(
         accessToken,
-        authorized.intent,
+        currentAuthorization.intent,
         txHash,
       )
       setSubmitted(result)
@@ -240,7 +245,7 @@ export const SendScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     const validPin = await verifyPin(pin)
     if (!validPin) return false
     if (!BROADCAST_ENABLED) {
-      toast.error('Broadcast deshabilitado por rollout gate.')
+      toast.error('Broadcast deshabilitado: se requiere build canary + rollout gate.')
       return false
     }
     if (!authorized || pendingRegistrationHash || submitted) return false
@@ -248,10 +253,23 @@ export const SendScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     setBroadcasting(true)
     try {
       const { embeddedWallet, canonicalWallet } = await getCurrentCanonicalSigner()
+      const accessToken = await canonical.getAccessToken()
+      if (!accessToken) throw new Error('CANONICAL_SESSION_REQUIRED')
+
+      // Last server checkpoint before any signer is obtained. CTG One replays
+      // the durable authorization only if the current server-side canary mode
+      // and canonical-user allowlist still permit execution.
+      const executionAuthorization = await revalidateCanonicalWalletExecution(
+        accessToken,
+        authorized,
+        canonicalWallet.address,
+      )
+      setAuthorized(executionAuthorization)
+
       const ethereumProvider = await embeddedWallet.getEthereumProvider()
       const txHash = await broadcastCanonicalWalletSend(
         ethereumProvider,
-        authorized,
+        executionAuthorization,
         canonicalWallet.address,
         embeddedWallet.address,
       )
@@ -259,11 +277,11 @@ export const SendScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
       // Persist the exact hash before attempting any server registration. From
       // this point recovery is registration-only; the UI must never broadcast a
       // second transaction to compensate for a lost/failed API response.
-      persistPendingWalletSubmissionRecovery(authorized, txHash)
+      persistPendingWalletSubmissionRecovery(executionAuthorization, txHash)
       setPendingRegistrationHash(txHash)
       setShowBroadcastPin(false)
-      toast.success('Transacción transmitida. Registrando el mismo hash en CTG One…')
-      await registerExistingHash(txHash)
+      toast.success('Transacción canary transmitida. Registrando el mismo hash en CTG One…')
+      await registerExistingHash(txHash, executionAuthorization)
       return true
     } catch (error) {
       const code = error instanceof Error ? error.message : 'WALLET_BROADCAST_FAILED'
@@ -350,11 +368,11 @@ export const SendScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
           </>
         ) : BROADCAST_ENABLED ? (
           <>
-            <InfoBox color={T.amber}>La siguiente acción solicitará una firma real a la wallet Privy y transmitirá la transacción a Polygon. El hash se persistirá antes de registrarlo en CTG One.</InfoBox>
-            <Button label={broadcasting ? 'Transmitiendo…' : 'Firmar y transmitir'} disabled={broadcasting} onClick={() => setShowBroadcastPin(true)} style={{ marginTop:14 }}/>
+            <InfoBox color={T.amber}>CANARY: antes de obtener el signer, CTG One volverá a validar el kill-switch y la allowlist del usuario canónico. Solo después se solicitará una firma real a Privy.</InfoBox>
+            <Button label={broadcasting ? 'Transmitiendo canary…' : 'Firmar y transmitir canary'} disabled={broadcasting} onClick={() => setShowBroadcastPin(true)} style={{ marginTop:14 }}/>
           </>
         ) : (
-          <InfoBox color={T.amber}>La fase de firma/broadcast está integrada pero cerrada por `VITE_CANONICAL_WALLET_BROADCAST_ENABLED=false` hasta completar el canary controlado con CTG One.</InfoBox>
+          <InfoBox color={T.amber}>La firma real permanece cerrada. Se requieren simultáneamente `VITE_CANONICAL_WALLET_CANARY_BUILD=true`, `VITE_CANONICAL_WALLET_BROADCAST_ENABLED=true` y autorización canary server-side inmediatamente antes de firmar.</InfoBox>
         )}
 
         {!pendingRegistrationHash && <Button label="Volver" onClick={onBack} variant="ghost" fullWidth={false} style={{ padding:'12px 36px', marginTop:18 }}/>} 
