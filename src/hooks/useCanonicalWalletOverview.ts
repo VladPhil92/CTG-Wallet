@@ -4,6 +4,10 @@ import { fetchCanonicalWalletOverview } from '@/services/canonicalWalletApi'
 
 export const CANONICAL_WALLET_QUERY_KEY = ['canonical-wallet-overview'] as const
 
+type CanonicalWalletOverviewOptions = {
+  enabled?: boolean
+}
+
 /**
  * Canonical CTG One wallet read model.
  *
@@ -14,8 +18,11 @@ export const CANONICAL_WALLET_QUERY_KEY = ['canonical-wallet-overview'] as const
  * The CTG One COP top-up flow is a first-party web handoff. Always revalidate
  * when this client regains focus or connectivity so a completed/reconciled
  * action is reflected immediately instead of waiting for staleTime/interval.
+ *
+ * Security-sensitive callers may temporarily defer this query (for example
+ * while the local PIN boundary is locked) without weakening canonical auth.
  */
-export function useCanonicalWalletOverview() {
+export function useCanonicalWalletOverview(options: CanonicalWalletOverviewOptions = {}) {
   const { isAuthenticated, user, getAccessToken } = useCanonicalAuth()
 
   return useQuery({
@@ -25,7 +32,7 @@ export function useCanonicalWalletOverview() {
       if (!token) throw new Error('Canonical CTG One session required')
       return fetchCanonicalWalletOverview(token, signal)
     },
-    enabled: isAuthenticated && Boolean(user?.id),
+    enabled: isAuthenticated && Boolean(user?.id) && (options.enabled ?? true),
     staleTime: 15_000,
     refetchInterval: 30_000,
     refetchIntervalInBackground: false,

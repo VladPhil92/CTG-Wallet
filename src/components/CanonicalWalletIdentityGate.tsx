@@ -6,6 +6,8 @@ import { T, br, fs } from '@/components/ui/tokens'
 import { useCanonicalWalletIdentityLink } from '@/hooks/useCanonicalWalletIdentityLink'
 import { useCanonicalWalletOverview } from '@/hooks/useCanonicalWalletOverview'
 import { useCanonicalAuth } from '@/providers/CanonicalAuthProvider'
+import { hasPin } from '@/services/securityService'
+import { useWalletStore } from '@/store/walletStore'
 import {
   assertCanonicalWalletAddress,
   CanonicalIdentityError,
@@ -137,7 +139,11 @@ function GateShell({
 }
 
 /**
- * Canonical identity gate. Local onboarding/PIN state can never bypass it.
+ * Canonical identity gate for wallet linking and signing authority.
+ *
+ * The local four-digit PIN remains the device unlock boundary and is evaluated
+ * by WalletApp before canonical wallet migration UI is allowed to preempt the
+ * screen. Passing the local PIN never authorizes a canonical link by itself.
  *
  * The only mutation exposed in this rollout is an explicit legacy-preservation
  * request. There is intentionally no `new` wallet action here: new-wallet
@@ -148,7 +154,11 @@ export function CanonicalWalletIdentityGate({ children }: Props) {
   const canonical = useCanonicalAuth()
   const { ready: privyReady, authenticated: privyAuthenticated } = usePrivy()
   const { wallets } = useWallets()
-  const overview = useCanonicalWalletOverview()
+  const isLocalWalletLocked = useWalletStore((state) => state.isLocked)
+  const hasLocalPin = hasPin()
+  const overview = useCanonicalWalletOverview({
+    enabled: hasLocalPin && !isLocalWalletLocked,
+  })
   const identityLink = useCanonicalWalletIdentityLink()
 
   const embeddedWallet = useMemo(
@@ -177,6 +187,12 @@ export function CanonicalWalletIdentityGate({ children }: Props) {
   }, [embeddedWallet, overview.data])
 
   if (canonical.isLoading || !canonical.isAuthenticated) {
+    return children
+  }
+
+  // Device unlock must happen before migration/linking UI. This does not bypass
+  // canonical authority: after unlock the gate resumes and remains fail-closed.
+  if (!hasLocalPin || isLocalWalletLocked) {
     return children
   }
 
@@ -282,9 +298,9 @@ export function CanonicalWalletIdentityGate({ children }: Props) {
   if (!identityLink.featureEnabled) {
     return (
       <GateShell
-        badge="Migración protegida"
-        title="La vinculación legacy aún no está habilitada"
-        detail="Tu sesión CTG One está activa, pero el rollout de vinculación permanece cerrado hasta completar la configuración Privy, el inventario legacy y las verificaciones de producción."
+        badge="Vinculación en validación"
+        title="CTG Wallet está protegido; la vinculación final sigue en validación"
+        detail="Tu cuenta CTG One y el PIN local ya fueron validados. La Wallet permanecerá en modo seguro hasta que CTG One confirme Privy, la identidad canónica y el inventario legacy. No se asociará ni reasignará una dirección sin evidencia verificable."
       />
     )
   }
