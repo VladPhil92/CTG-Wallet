@@ -238,8 +238,8 @@ export function CanonicalWalletIdentityGate({ children }: Props) {
     return children
   }
 
-  // Device unlock must happen before migration/linking/proof UI. Passing the
-  // local PIN never authorizes canonical wallet access by itself.
+  // Device unlock must happen before migration/linking UI.
+  // The identity proof is also deferred until the local device boundary is unlocked.
   if (!hasLocalPin || isLocalWalletLocked) {
     return children
   }
