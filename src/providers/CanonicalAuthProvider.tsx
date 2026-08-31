@@ -9,6 +9,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
+import { validateAccountPassword } from '@/security/passwordPolicy'
 
 const supabaseUrl = import.meta.env.VITE_CTG_ONE_SUPABASE_URL?.trim() ?? ''
 const supabasePublicKey = (
@@ -92,6 +93,16 @@ function getRecoveryRedirectUrl() {
 
 function normalizeTotpCode(value: string) {
   return value.replace(/\D/g, '').slice(0, 6)
+}
+
+type VerifiedClaims = {
+  sub?: string
+  amr?: Array<{ method?: string }>
+}
+
+function claimsAuthorizePasswordRecovery(claims: VerifiedClaims | null | undefined, userId?: string) {
+  if (!claims?.sub || !userId || claims.sub !== userId || !Array.isArray(claims.amr)) return false
+  return claims.amr.some((entry) => entry?.method === 'recovery')
 }
 
 export function CanonicalAuthProvider({ children }: { children: ReactNode }) {
@@ -275,7 +286,16 @@ export function CanonicalAuthProvider({ children }: { children: ReactNode }) {
     if (!canonicalSupabase || !isPasswordRecovery) {
       throw new Error('No verified password recovery session is active')
     }
-    if (newPassword.length < 12) throw new Error('Password must contain at least 12 characters')
+
+    const policy = validateAccountPassword(newPassword)
+    if (!policy.valid) throw new Error(policy.message ?? 'Password does not meet policy')
+
+    const { data: claimsData, error: claimsError } = await canonicalSupabase.auth.getClaims()
+    const claims = claimsData?.claims as VerifiedClaims | undefined
+    if (claimsError || !claimsAuthorizePasswordRecovery(claims, user?.id)) {
+      setRecoveryMode(false)
+      throw new Error('Password recovery JWT is not authorized for this account')
+    }
 
     const { error } = await canonicalSupabase.auth.updateUser({ password: newPassword })
     if (error) throw error
@@ -284,7 +304,7 @@ export function CanonicalAuthProvider({ children }: { children: ReactNode }) {
     const { error: signOutError } = await canonicalSupabase.auth.signOut({ scope: 'global' })
     clearSession()
     if (signOutError) throw signOutError
-  }, [clearSession, isPasswordRecovery, setRecoveryMode])
+  }, [clearSession, isPasswordRecovery, setRecoveryMode, user?.id])
 
   const signOutOtherSessions = useCallback(async () => {
     if (!canonicalSupabase) throw new Error('CTG One authentication is not configured')
@@ -294,11 +314,15 @@ export function CanonicalAuthProvider({ children }: { children: ReactNode }) {
 
   const changePassword = useCallback(async (currentPassword: string, newPassword: string) => {
     if (!canonicalSupabase) throw new Error('CTG One authentication is not configured')
-    if (newPassword.length < 12) throw new Error('Password must contain at least 12 characters')
+    const policy = validateAccountPassword(newPassword)
+    if (!policy.valid) throw new Error(policy.message ?? 'Password does not meet policy')
     if (currentPassword === newPassword) throw new Error('New password must be different')
 
     await reauthenticateWithPassword(currentPassword)
-    const { error } = await canonicalSupabase.auth.updateUser({ password: newPassword })
+    const { error } = await canonicalSupabase.auth.updateUser({
+      password: newPassword,
+      current_password: currentPassword,
+    })
     if (error) throw error
 
     await signOutOtherSessions()
