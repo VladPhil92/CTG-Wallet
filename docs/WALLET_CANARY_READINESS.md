@@ -49,11 +49,15 @@ WALLET_CRYPTO_SEND_CANARY_USER_IDS=
 
 For a controlled canary, operators explicitly switch mode to `canary` and add the canonical Supabase user UUID. There is no public execution mode in this phase.
 
+The server gate is non-bypassable for fresh authorization: any first `created -> authorized` transition requires current canary eligibility even if a modified or older client omits the `execution=canary` query. Intent creation and read-only preflight can still be exercised while the rollout is disabled; fresh signing authority cannot be created.
+
 ## Last-moment kill-switch
 
 Preparation authorization is not enough to broadcast. After the user's second confirmation, but before the client obtains the Privy EIP-1193 provider, CTG-Wallet calls the execution-revalidation variant of the authorization endpoint.
 
 If the server kill-switch is disabled, the user is removed from the canary allowlist, the session is invalid, or durable authorization evidence changes, broadcast stops before a signer is obtained.
+
+This second check also covers an authorization that was legitimately created earlier during an active canary window: once the server mode returns to `disabled`, the reviewed client cannot continue from that authorization to a new broadcast.
 
 ## Recovery invariant
 
@@ -69,8 +73,8 @@ Once Privy returns a transaction hash:
 
 The canary is green only when all of these are demonstrated against the target CTG One deployment:
 
-- non-allowlisted user fails execution revalidation;
-- allowlisted user passes immediately before signing;
+- non-allowlisted user cannot create fresh authorization evidence or pass execution revalidation;
+- allowlisted user can authorize and passes again immediately before signing;
 - exactly one Polygon transaction is broadcast;
 - exact hash is persisted before registration;
 - repeated registration cannot create a second send;
