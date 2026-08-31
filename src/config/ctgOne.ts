@@ -69,6 +69,10 @@ export function getCanonicalWalletIntentReconciliationUrl(intentId: string): str
   return `${getCtgOneBaseUrl()}${CTG_ONE_WALLET_INTENTS_PATH}/${requireIntentId(intentId)}/reconcile`
 }
 
+export function getCanonicalWalletIntentEvidenceUrl(intentId: string): string {
+  return `${getCtgOneBaseUrl()}${CTG_ONE_WALLET_INTENTS_PATH}/${requireIntentId(intentId)}/evidence`
+}
+
 /**
  * Only canonical CTG One relative paths may be handed off from the wallet.
  * The overview parser independently pins the COP top-up action to this exact
