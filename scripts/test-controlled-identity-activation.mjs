@@ -24,10 +24,10 @@ const [
 const vercel = JSON.parse(vercelText)
 const env = vercel.build?.env ?? {}
 
-assert.equal(env.VITE_PRIVY_JWT_AUTH_ENABLED, 'true', 'Controlled activation must derive Privy auth from canonical CTG One JWT auth.')
-assert.equal(env.VITE_CANONICAL_WALLET_IDENTITY_LINK_ENABLED, 'true', 'Controlled activation must enable only the explicit trusted identity-link boundary.')
-assert.equal(env.VITE_CANONICAL_WALLET_CANARY_BUILD, 'false', 'Identity activation must not enable the financial canary artifact.')
-assert.equal(env.VITE_CANONICAL_WALLET_BROADCAST_ENABLED, 'false', 'Identity activation must never enable transaction broadcast.')
+assert.equal(env.VITE_PRIVY_JWT_AUTH_ENABLED, 'true', 'Canary readiness must preserve Privy auth derived from canonical CTG One JWT auth.')
+assert.equal(env.VITE_CANONICAL_WALLET_IDENTITY_LINK_ENABLED, 'true', 'Canary readiness must preserve the explicit trusted identity-link boundary.')
+assert.equal(env.VITE_CANONICAL_WALLET_CANARY_BUILD, 'true', 'Production readiness must expose the reviewed canary preparation surface.')
+assert.equal(env.VITE_CANONICAL_WALLET_BROADCAST_ENABLED, 'false', 'Production readiness must never enable transaction broadcast.')
 
 for (const fragment of [
   'useSubscribeToJwtAuthWithFlag',
@@ -52,7 +52,7 @@ for (const fragment of [
 
 assert.ok(
   privyProvider.includes("ethereum: { createOnLogin: 'off' }"),
-  'Controlled identity activation must never silently create a replacement embedded wallet.',
+  'Canary readiness must never silently create a replacement embedded wallet.',
 )
 
 for (const fragment of [
@@ -78,15 +78,19 @@ const sendControlledBlock = capabilityPolicy.slice(
   capabilityPolicy.indexOf('const sendControlled = Boolean('),
   capabilityPolicy.indexOf('return {'),
 )
-assert.ok(sendControlledBlock.includes('canaryBuild'), 'Send capability must remain impossible while canaryBuild=false.')
+assert.ok(sendControlledBlock.includes('canaryBuild'), 'Controlled send visibility must still depend on the explicit canary build gate.')
+assert.ok(
+  capabilityPolicy.includes("broadcastEnabled\n          ? 'Canary controlado habilitado") || capabilityPolicy.includes("broadcastEnabled\r\n          ? 'Canary controlado habilitado"),
+  'Capability policy must continue distinguishing readiness-only from broadcast-enabled canary mode.',
+)
 
 for (const fragment of [
   'privyJwtAuth: true',
   'canonicalIdentityLink: true',
-  'canaryBuild: false',
+  'canaryBuild: true',
   'broadcast: false',
 ]) {
-  assert.ok(runtimeVerifier.includes(fragment), `Production runtime certification missing activation profile: ${fragment}`)
+  assert.ok(runtimeVerifier.includes(fragment), `Production runtime certification missing readiness profile: ${fragment}`)
 }
 
-console.log('CTG Wallet controlled Privy + canonical identity activation boundary: PASS')
+console.log('CTG Wallet canonical identity + non-broadcast canary readiness boundary: PASS')
