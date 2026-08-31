@@ -3,9 +3,10 @@ import { readFile } from 'node:fs/promises'
 
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8')
 
-const [packageRaw, config, revalidation, sendScreen, envExample, canaryWorkflow, readinessDoc] = await Promise.all([
+const [packageRaw, config, canaryPreflight, revalidation, sendScreen, envExample, canaryWorkflow, readinessDoc] = await Promise.all([
   read('package.json'),
   read('src/config/ctgOne.ts'),
+  read('src/services/walletCanaryPreflight.ts'),
   read('src/services/walletExecutionRevalidation.ts'),
   read('src/screens/SendScreen.tsx'),
   read('.env.example'),
@@ -18,6 +19,9 @@ assert.equal(pkg.version, '1.2.0', 'Canary readiness must remain on the reviewed
 assert.equal(pkg.engines?.node, '>=24.20.0 <25.0.0', 'Canary readiness must use the reviewed Node 24 LTS baseline.')
 
 for (const fragment of [
+  'CTG_ONE_WALLET_CANARY_PREFLIGHT_PATH',
+  '/api/wallet/canary/preflight',
+  'getCanonicalWalletCanaryPreflightUrl',
   'getCanonicalWalletIntentExecutionRevalidationUrl',
   '?execution=canary',
 ]) {
@@ -25,7 +29,30 @@ for (const fragment of [
 }
 
 for (const fragment of [
+  "WALLET_CANARY_PREFLIGHT_VERSION = 'ctg-wallet-canary-preflight-v1'",
+  'assertCanonicalWalletCanaryReadyForExecution(',
+  'getCanonicalWalletCanaryPreflightUrl()',
+  "body: JSON.stringify({ version: WALLET_CANARY_PREFLIGHT_VERSION })",
+  "parsed.status !== 'ready_for_canary_execution'",
+  "parsed.executionMode !== 'canary'",
+  '!checks.schemaCompatible',
+  '!checks.canaryUserConfigured',
+  '!checks.verifiedPrimaryPrivyWallet',
+  '!checks.polygonRpcHealthy',
+  'checks.polygonChainId !== CTG_ONE_POLYGON_CHAIN_ID',
+  '!checks.nativeGasBalanceAvailable',
+  'parsed.blockers.length !== 0',
+  "throw new CanonicalWalletApiError('WALLET_CANARY_PREFLIGHT_NOT_READY', 409)",
+]) {
+  assert.ok(canaryPreflight.includes(fragment), `Canary preflight client missing invariant: ${fragment}`)
+}
+for (const forbidden of ['getEthereumProvider(', '.getSigner(', '.sendTransaction(', 'eth_sendTransaction', 'privateKey']) {
+  assert.ok(!canaryPreflight.includes(forbidden), `Canary preflight client must remain non-signing: ${forbidden}`)
+}
+
+for (const fragment of [
   'revalidateCanonicalWalletExecution(',
+  'assertCanonicalWalletCanaryReadyForExecution(token, signal)',
   'getCanonicalWalletIntentExecutionRevalidationUrl(original.id)',
   "body.replayed !== true",
   "original.status !== 'authorized'",
@@ -39,6 +66,11 @@ for (const fragment of [
 for (const forbidden of ['.getSigner(', '.sendTransaction(', 'eth_sendTransaction', 'privateKey']) {
   assert.ok(!revalidation.includes(forbidden), `Execution revalidation must remain non-signing: ${forbidden}`)
 }
+
+const readinessIndex = revalidation.indexOf('await assertCanonicalWalletCanaryReadyForExecution(token, signal)')
+const authorizationFetchIndex = revalidation.indexOf('getCanonicalWalletIntentExecutionRevalidationUrl(original.id)')
+assert.ok(readinessIndex >= 0, 'Authenticated server canary preflight is required before execution revalidation.')
+assert.ok(authorizationFetchIndex > readinessIndex, 'Infrastructure/identity preflight must happen before the final authorization replay.')
 
 for (const fragment of [
   "VITE_CANONICAL_WALLET_CANARY_BUILD === 'true'",
@@ -59,8 +91,8 @@ const broadcastIndex = sendScreen.indexOf('const txHash = await broadcastCanonic
 const persistIndex = sendScreen.indexOf('persistPendingWalletSubmissionRecovery(executionAuthorization, txHash)')
 const registerIndex = sendScreen.indexOf('await registerExistingHash(txHash, executionAuthorization)')
 assert.ok(revalidateIndex >= 0, 'Pre-broadcast server execution revalidation is required.')
-assert.ok(providerIndex > revalidateIndex, 'Server execution revalidation must happen before Privy provider access in the broadcast path.')
-assert.ok(broadcastIndex > providerIndex, 'Broadcast must happen only after execution revalidation and provider acquisition.')
+assert.ok(providerIndex > revalidateIndex, 'Server preflight + execution revalidation must finish before Privy provider access in the broadcast path.')
+assert.ok(broadcastIndex > providerIndex, 'Broadcast must happen only after server preflight/revalidation and provider acquisition.')
 assert.ok(persistIndex > broadcastIndex, 'Returned tx hash must be persisted after broadcast.')
 assert.ok(registerIndex > persistIndex, 'Same hash must be persisted before CTG One registration.')
 
