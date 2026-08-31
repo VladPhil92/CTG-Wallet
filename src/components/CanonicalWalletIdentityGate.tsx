@@ -241,7 +241,6 @@ export function CanonicalWalletIdentityGate({ children }: Props) {
     () => wallets.filter(wallet => wallet.walletClientType === 'privy'),
     [wallets],
   )
-  const embeddedWallet = embeddedPrivyWallets.length === 1 ? embeddedPrivyWallets[0] : null
 
   const parityReadiness = useMemo(
     () => buildWalletParityReadiness({
