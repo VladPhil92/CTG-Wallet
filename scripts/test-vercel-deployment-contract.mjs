@@ -28,6 +28,7 @@ assert.equal(
 for (const requiredGate of [
   'scripts/test-wallet-canary-candidate.mjs',
   'scripts/test-auth-regression-boundary.mjs',
+  'scripts/test-pwa-security-refresh.mjs',
   'scripts/test-vercel-deployment-contract.mjs',
 ]) {
   assert.ok(
