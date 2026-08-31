@@ -43,10 +43,10 @@ function SettingRow({ label, sub, right, onPress }: SettingRowProps) {
 
 export default function SecurityScreen({ onBack }: Props) {
   const user = useWalletStore(s => s.user)
-  const userId = user?.id ?? 'demo'
+  const userId = user?.id ?? null
 
   const [biometricSupported, setBiometricSupported] = useState(false)
-  const [biometricEnabled, setBiometricEnabled] = useState(() => hasBiometricCredential(userId))
+  const [biometricEnabled, setBiometricEnabled] = useState(() => userId ? hasBiometricCredential(userId) : false)
   const [pinMode, setPinMode] = useState<PinMode>(null)
   const [pinInput, setPinInput] = useState('')
   const [newPin, setNewPin] = useState('')
@@ -55,17 +55,26 @@ export default function SecurityScreen({ onBack }: Props) {
 
   useEffect(() => {
     void isBiometricSupported().then(setBiometricSupported)
-    void Promise.resolve(hasBiometricCredential(userId)).then(setBiometricEnabled)
+    if (!userId) {
+      setBiometricEnabled(false)
+      return
+    }
+    setBiometricEnabled(hasBiometricCredential(userId))
   }, [userId])
 
   const handleToggleBiometric = async () => {
+    if (!userId) {
+      toast.error('No hay una identidad CTG One válida para configurar biometría.')
+      return
+    }
+
     if (biometricEnabled) {
       clearBiometricCredential(userId)
       setBiometricEnabled(false)
       toast('Biometría desactivada')
     } else {
       setLoading(true)
-      const ok = await registerBiometric(userId, user?.displayName ?? 'Usuario')
+      const ok = await registerBiometric(userId, user?.displayName ?? 'Usuario CTG One')
       setLoading(false)
       if (ok) {
         setBiometricEnabled(true)
@@ -137,14 +146,16 @@ export default function SecurityScreen({ onBack }: Props) {
         <div style={{ background: T.bg3, borderRadius: 14, padding: '4px 16px', border: `1px solid ${T.brd}`, marginBottom: 16 }}>
           <SettingRow
             label="Huella / Face ID"
-            sub={biometricSupported
-              ? (biometricEnabled ? 'Activado — toca para desactivar' : 'Disponible — toca para activar')
-              : 'No disponible en este dispositivo/navegador'}
+            sub={!userId
+              ? 'Requiere una identidad CTG One válida'
+              : biometricSupported
+                ? (biometricEnabled ? 'Activado — toca para desactivar' : 'Disponible — toca para activar')
+                : 'No disponible en este dispositivo/navegador'}
             right={
               <div style={{
                 width: 44, height: 26, borderRadius: 13,
                 background: biometricEnabled ? T.green : T.w15,
-                position: 'relative', cursor: biometricSupported ? 'pointer' : 'default',
+                position: 'relative', cursor: biometricSupported && userId ? 'pointer' : 'default',
                 transition: 'background 0.2s',
               }}>
                 <div style={{
@@ -154,7 +165,7 @@ export default function SecurityScreen({ onBack }: Props) {
                 }}/>
               </div>
             }
-            onPress={biometricSupported && !loading ? handleToggleBiometric : undefined}
+            onPress={biometricSupported && userId && !loading ? handleToggleBiometric : undefined}
           />
         </div>
 
@@ -181,10 +192,10 @@ export default function SecurityScreen({ onBack }: Props) {
         <div style={{ background: T.bg3, borderRadius: 14, padding: '12px 16px', border: `1px solid ${T.brd}`, marginBottom: 16 }}>
           <p style={{ fontSize: fs.xs, fontWeight: 700, color: T.w40, textTransform: 'uppercase', letterSpacing: '0.08em', margin: '0 0 8px' }}>Tecnología de seguridad</p>
           {[
-            'Claves nunca almacenadas en texto plano',
-            'PIN hasheado con SHA-256 + salt único por dispositivo',
+            'Claves privadas fuera del almacenamiento local de la app',
+            'PIN local hasheado con SHA-256 + salt único por dispositivo',
             'WebAuthn — biometría estándar W3C',
-            'Wallet MPC via Privy — sin seed phrase',
+            'Wallet embebida administrada mediante Privy',
           ].map((item, i) => (
             <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '5px 0' }}>
               <svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke={T.green} strokeWidth={2.5} strokeLinecap="round">
