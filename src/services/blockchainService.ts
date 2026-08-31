@@ -4,7 +4,7 @@
  * Authoritative signing/broadcast is isolated in walletSendExecution.ts.
  */
 
-import { ethers, BrowserProvider, JsonRpcProvider, Contract, formatUnits } from 'ethers'
+import { ethers, JsonRpcProvider, Contract, formatUnits } from 'ethers'
 import { ASSETS, ASSET_SYMBOLS, POLYGON_CONFIG, POLYGON_ADDRESS_REGEX, CHAIN_ASSETS, ETHEREUM_RPC_URL, BNB_RPC_URL } from '@/constants'
 import type { AssetSymbol, TxStatus, ChainId } from '@/types'
 
@@ -15,13 +15,13 @@ const ERC20_ABI = [
 ]
 
 // ── PROVIDER ────────────────────────────────────────────────
-let provider: JsonRpcProvider | BrowserProvider | null = null
+let provider: JsonRpcProvider | null = null
 
 export function getProvider(): JsonRpcProvider {
   if (!provider) {
     provider = new JsonRpcProvider(POLYGON_CONFIG.rpcUrl)
   }
-  return provider as JsonRpcProvider
+  return provider
 }
 
 // Phase 3: per-chain provider cache
@@ -41,13 +41,13 @@ export function getProviderForChain(chainId: ChainId): JsonRpcProvider {
   return chainProviders[chainId]!
 }
 
-// Legacy browser-wallet provider access is retained for non-authoritative
-// compatibility reads only. Canonical Privy signing is not sourced here.
-export async function getBrowserProvider(): Promise<BrowserProvider> {
-  if (typeof window.ethereum === 'undefined') {
-    throw new Error('No wallet detected. Please install MetaMask or use WalletConnect.')
-  }
-  return new BrowserProvider(window.ethereum)
+/**
+ * Deprecated compatibility export. Browser wallet providers can expose signing
+ * primitives, so they are not available outside the canonical reviewed send
+ * executor. Use getProvider()/getProviderForChain() for read-only RPC access.
+ */
+export async function getBrowserProvider(): Promise<never> {
+  throw new Error('LEGACY_BROWSER_PROVIDER_DISABLED_USE_CANONICAL_SEND')
 }
 
 // ── ADDRESS VALIDATION ─────────────────────────────────────
@@ -201,11 +201,4 @@ export function watchIncomingTransfers(
   contract.on(filter, listener)
 
   return () => { contract.off(filter, listener) }
-}
-
-// Augment window for MetaMask
-declare global {
-  interface Window {
-    ethereum?: ethers.Eip1193Provider
-  }
 }
