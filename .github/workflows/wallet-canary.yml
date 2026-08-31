@@ -3,6 +3,10 @@ name: Build Polygon Canary Artifact
 on:
   workflow_dispatch:
     inputs:
+      candidate_run_id:
+        description: 'Successful Build Polygon Canary Candidate workflow run ID for this exact commit'
+        required: true
+        type: string
       confirmation:
         description: 'Type I_UNDERSTAND_REAL_POLYGON_BROADCAST to build a real-broadcast canary artifact'
         required: true
@@ -14,6 +18,7 @@ on:
         type: string
 
 permissions:
+  actions: read
   contents: read
 
 concurrency:
@@ -33,11 +38,38 @@ jobs:
           CONFIRMATION: ${{ inputs.confirmation }}
           CTG_ONE_BASE_URL: ${{ inputs.ctg_one_base_url }}
         run: |
+          set -euo pipefail
           test "$CONFIRMATION" = "I_UNDERSTAND_REAL_POLYGON_BROADCAST"
           case "$CTG_ONE_BASE_URL" in
             https://*) ;;
             *) echo "Canary CTG One origin must use HTTPS" >&2; exit 1 ;;
           esac
+
+      - name: Validate successful non-broadcast candidate for this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_RUN_ID: ${{ inputs.candidate_run_id }}
+          EXPECTED_COMMIT: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          case "$CANDIDATE_RUN_ID" in
+            ''|*[!0-9]*) echo "candidate_run_id must be a numeric GitHub Actions run id" >&2; exit 1 ;;
+          esac
+
+          run_json="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${CANDIDATE_RUN_ID}")"
+          printf '%s' "$run_json" | jq -e --arg sha "$EXPECTED_COMMIT" '
+            .name == "Build Polygon Canary Candidate" and
+            .event == "workflow_dispatch" and
+            .status == "completed" and
+            .conclusion == "success" and
+            .head_sha == $sha
+          ' >/dev/null
+
+          artifacts_json="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${CANDIDATE_RUN_ID}/artifacts?per_page=100")"
+          expected_name="ctg-wallet-polygon-canary-candidate-${EXPECTED_COMMIT}"
+          printf '%s' "$artifacts_json" | jq -e --arg name "$expected_name" '
+            any(.artifacts[]; .name == $name and .expired == false)
+          ' >/dev/null
 
       - name: Checkout code
         uses: actions/checkout@v6
@@ -48,7 +80,7 @@ jobs:
           node-version: '24.20.0'
 
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
 
       - name: Run full quality gate with money movement still disabled
         run: npm run check
@@ -75,34 +107,42 @@ jobs:
           grep -R --binary-files=without-match --fixed-strings "$EXPECTED_COMMIT" dist/ >/dev/null
 
       - name: Write canary build manifest
+        env:
+          CTG_ONE_BASE_URL: ${{ inputs.ctg_one_base_url }}
+          CANDIDATE_RUN_ID: ${{ inputs.candidate_run_id }}
         run: |
-          cat > dist/canary-manifest.json <<EOF
-          {
-            "kind": "ctg-wallet-polygon-canary-v1",
-            "repository": "${GITHUB_REPOSITORY}",
-            "commit": "${GITHUB_SHA}",
-            "sourceRef": "${GITHUB_REF}",
-            "workflowRunId": "${GITHUB_RUN_ID}",
-            "ctgOneBaseUrl": "${{ inputs.ctg_one_base_url }}",
-            "chainId": 137,
-            "protocols": {
-              "preflight": "ctg-wallet-canary-preflight-v1",
-              "clientBinding": "ctg-wallet-canary-client-v1",
-              "authorization": "ctg-wallet-authorization-v1",
-              "submission": "ctg-wallet-chain-submission-v1",
-              "reconciliation": "ctg-wallet-chain-reconciliation-v1",
-              "evidence": "ctg-wallet-canary-evidence-v1"
+          node <<'NODE'
+          const fs = require('fs')
+          const manifest = {
+            kind: 'ctg-wallet-polygon-canary-v1',
+            repository: process.env.GITHUB_REPOSITORY,
+            commit: process.env.GITHUB_SHA,
+            sourceRef: process.env.GITHUB_REF,
+            workflowRunId: process.env.GITHUB_RUN_ID,
+            candidateWorkflowRunId: process.env.CANDIDATE_RUN_ID,
+            ctgOneBaseUrl: process.env.CTG_ONE_BASE_URL,
+            chainId: 137,
+            protocols: {
+              preflight: 'ctg-wallet-canary-preflight-v1',
+              clientBinding: 'ctg-wallet-canary-client-v1',
+              authorization: 'ctg-wallet-authorization-v1',
+              submission: 'ctg-wallet-chain-submission-v1',
+              reconciliation: 'ctg-wallet-chain-reconciliation-v1',
+              evidence: 'ctg-wallet-canary-evidence-v1',
             },
-            "broadcastBuildGate": true,
-            "durableClientBindingRequired": true,
-            "serverExecutionRevalidationRequired": true,
-            "terminalEvidenceBundleRequired": true,
-            "serverEvidenceCommitMatchRequired": true,
-            "automaticDeployment": false,
-            "artifactIntegrityFile": "canary-files.sha256"
+            candidateArtifactRequired: true,
+            candidateCommitMatchRequired: true,
+            broadcastBuildGate: true,
+            durableClientBindingRequired: true,
+            serverExecutionRevalidationRequired: true,
+            terminalEvidenceBundleRequired: true,
+            serverEvidenceCommitMatchRequired: true,
+            automaticDeployment: false,
+            artifactIntegrityFile: 'canary-files.sha256',
           }
-          EOF
-          node -e "JSON.parse(require('fs').readFileSync('dist/canary-manifest.json', 'utf8'))"
+          fs.writeFileSync('dist/canary-manifest.json', `${JSON.stringify(manifest, null, 2)}\n`)
+          NODE
+          node -e "const m=JSON.parse(require('fs').readFileSync('dist/canary-manifest.json','utf8')); if(m.candidateArtifactRequired!==true||m.candidateCommitMatchRequired!==true||m.broadcastBuildGate!==true) process.exit(1)"
 
       - name: Write immutable artifact digest inventory
         run: |
