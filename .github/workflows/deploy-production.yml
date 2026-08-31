@@ -118,3 +118,11 @@ jobs:
           PARITY_ATTEMPTS: '20'
           PARITY_INTERVAL_MS: '15000'
         run: node scripts/verify-production-runtime-manifest.mjs
+
+      - name: Certify CTG One production identity boundary
+        env:
+          CTG_ONE_IDENTITY_PROOF_URL: https://ctgone.com/api/wallet/identity/proof
+          WALLET_ORIGIN: https://ctg-one-wallet.vercel.app
+          IDENTITY_BOUNDARY_ATTEMPTS: '6'
+          IDENTITY_BOUNDARY_INTERVAL_MS: '10000'
+        run: node scripts/verify-production-identity-boundary.mjs
