@@ -27,7 +27,7 @@ function validateManifest(value) {
   const expectedGates = {
     privyJwtAuth: true,
     canonicalIdentityLink: true,
-    canaryBuild: false,
+    canaryBuild: true,
     broadcast: false,
   }
   for (const [key, expected] of Object.entries(expectedGates)) {
@@ -56,7 +56,7 @@ for (let attempt = 1; attempt <= attempts; attempt += 1) {
       } else if (manifest.gitCommitSha.toLowerCase() !== expectedSha) {
         lastProblem = `production serves ${manifest.gitCommitSha}, expected ${expectedSha}`
       } else {
-        console.log(`Wallet controlled identity production parity: PASS (${expectedSha.slice(0, 12)} is live at ${runtimeUrl})`)
+        console.log(`Wallet non-broadcast canary readiness parity: PASS (${expectedSha.slice(0, 12)} is live at ${runtimeUrl})`)
         process.exit(0)
       }
     }
@@ -67,10 +67,10 @@ for (let attempt = 1; attempt <= attempts; attempt += 1) {
   }
 
   if (attempt < attempts) {
-    console.log(`Wallet controlled identity production parity: attempt ${attempt}/${attempts} not ready (${lastProblem}); retrying.`)
+    console.log(`Wallet non-broadcast canary readiness parity: attempt ${attempt}/${attempts} not ready (${lastProblem}); retrying.`)
     await new Promise((resolve) => setTimeout(resolve, intervalMs))
   }
 }
 
-console.error(`Wallet controlled identity production parity: FAIL (${lastProblem})`)
+console.error(`Wallet non-broadcast canary readiness parity: FAIL (${lastProblem})`)
 process.exit(1)
