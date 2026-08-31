@@ -43,6 +43,22 @@ try {
     },
   })
 
+  const explicitCiEnv = {
+    ...env,
+    VERCEL_GIT_COMMIT_SHA: '',
+    VERCEL_GIT_COMMIT_REF: '',
+    VERCEL_ENV: '',
+    CTG_WALLET_BUILD_SHA: sha,
+    CTG_WALLET_BUILD_REF: 'master',
+    CTG_WALLET_BUILD_ENV: 'production',
+  }
+  const explicitCi = spawnSync(process.execPath, [writerPath], { env: explicitCiEnv, encoding: 'utf8' })
+  assert.equal(explicitCi.status, 0, explicitCi.stderr || explicitCi.stdout)
+  const explicitCiManifest = JSON.parse(await readFile(outputPath, 'utf8'))
+  assert.equal(explicitCiManifest.gitCommitSha, sha)
+  assert.equal(explicitCiManifest.gitBranch, 'master')
+  assert.equal(explicitCiManifest.vercelEnvironment, 'production')
+
   const serialized = JSON.stringify(manifest).toLowerCase()
   for (const forbidden of ['service_role', 'sb_secret_', 'private_key', 'privy_app_secret', 'authorization']) {
     assert.ok(!serialized.includes(forbidden), `runtime evidence must not expose ${forbidden}`)

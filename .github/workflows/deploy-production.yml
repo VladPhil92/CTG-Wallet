@@ -1,0 +1,91 @@
+name: Deploy Web Production
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  deployments: write
+
+concurrency:
+  group: ctg-wallet-production-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy-production:
+    name: Deploy reviewed master to canonical Vercel production
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'master')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+    steps:
+      - name: Checkout reviewed production revision
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ env.DEPLOY_SHA }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24.20.0'
+          cache: 'npm'
+          cache-dependency-path: package-lock.json
+
+      - name: Revalidate manual production dispatch
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          npm ci --no-audit --no-fund
+          npm audit --omit=dev --audit-level=high
+          npm run check
+
+      - name: Require Vercel production deployment credentials
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          test -n "$VERCEL_TOKEN"
+          test -n "$VERCEL_ORG_ID"
+          test -n "$VERCEL_PROJECT_ID"
+
+      - name: Deploy exact reviewed SHA to Vercel production
+        id: vercel
+        uses: amondnet/vercel-action@v42.3.0
+        with:
+          vercel-token: ${{ secrets.VERCEL_TOKEN }}
+          vercel-org-id: ${{ secrets.VERCEL_ORG_ID }}
+          vercel-project-id: ${{ secrets.VERCEL_PROJECT_ID }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          github-comment: false
+          github-deployment: true
+          github-deployment-environment: production
+          working-directory: ./
+          vercel-args: >-
+            --prod --force
+            --build-env CTG_WALLET_BUILD_SHA=${{ env.DEPLOY_SHA }}
+            --build-env CTG_WALLET_BUILD_REF=master
+            --build-env CTG_WALLET_BUILD_ENV=production
+
+      - name: Require deployment evidence
+        env:
+          DEPLOYMENT_URL: ${{ steps.vercel.outputs.preview-url }}
+          DEPLOYMENT_ID: ${{ steps.vercel.outputs.deployment-id }}
+        run: |
+          test -n "$DEPLOYMENT_URL"
+          test -n "$DEPLOYMENT_ID"
+          echo "Vercel deployment: $DEPLOYMENT_URL"
+
+      - name: Certify canonical production alias and runtime SHA
+        env:
+          EXPECTED_WALLET_SHA: ${{ env.DEPLOY_SHA }}
+          WALLET_RUNTIME_URL: https://ctg-one-wallet.vercel.app/wallet-runtime.json
+          PARITY_ATTEMPTS: '20'
+          PARITY_INTERVAL_MS: '15000'
+        run: node scripts/verify-production-runtime-manifest.mjs

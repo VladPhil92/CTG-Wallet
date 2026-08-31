@@ -4,21 +4,22 @@ import { dirname, resolve } from 'node:path'
 const SHA_RE = /^[0-9a-f]{40}$/i
 const ALLOWED_ENVIRONMENTS = new Set(['production', 'preview', 'development'])
 const value = (name) => process.env[name]?.trim() ?? ''
+const firstValue = (...names) => names.map(value).find(Boolean) ?? ''
 
 if (process.env.VERCEL !== '1') {
   console.log('CTG Wallet runtime manifest: SKIP (not running on Vercel)')
   process.exit(0)
 }
 
-const gitCommitSha = value('VERCEL_GIT_COMMIT_SHA')
-const gitBranch = value('VERCEL_GIT_COMMIT_REF')
-const vercelEnvironment = value('VERCEL_ENV')
+const gitCommitSha = firstValue('CTG_WALLET_BUILD_SHA', 'VERCEL_GIT_COMMIT_SHA')
+const gitBranch = firstValue('CTG_WALLET_BUILD_REF', 'VERCEL_GIT_COMMIT_REF')
+const vercelEnvironment = firstValue('CTG_WALLET_BUILD_ENV', 'VERCEL_ENV')
 const ctgOneOrigin = value('VITE_CTG_ONE_BASE_URL').replace(/\/$/, '')
 
 const failures = []
-if (!SHA_RE.test(gitCommitSha)) failures.push('VERCEL_GIT_COMMIT_SHA must be a full 40-character Git SHA.')
-if (!gitBranch) failures.push('VERCEL_GIT_COMMIT_REF must be available for a Git-backed Wallet build.')
-if (!ALLOWED_ENVIRONMENTS.has(vercelEnvironment)) failures.push('VERCEL_ENV must identify the Vercel deployment environment.')
+if (!SHA_RE.test(gitCommitSha)) failures.push('Wallet build provenance must include a full 40-character Git SHA.')
+if (!gitBranch) failures.push('Wallet build provenance must include a Git branch.')
+if (!ALLOWED_ENVIRONMENTS.has(vercelEnvironment)) failures.push('Wallet build provenance must identify a supported deployment environment.')
 if (ctgOneOrigin !== 'https://ctgone.com') failures.push('VITE_CTG_ONE_BASE_URL must remain pinned to https://ctgone.com.')
 
 if (failures.length > 0) {
