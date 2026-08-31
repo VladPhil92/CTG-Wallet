@@ -1,5 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { T } from '@/components/ui/tokens'
+import { PASSWORD_MIN_LENGTH, validateAccountPassword } from '@/security/passwordPolicy'
 import { useCanonicalAuth } from './CanonicalAuthProvider'
 
 interface Props {
@@ -74,8 +75,10 @@ function PasswordRecoveryGate() {
     event.preventDefault()
     if (submitting) return
     setError(null)
-    if (password.length < 12) {
-      setError('La nueva contraseña debe contener al menos 12 caracteres.')
+
+    const policy = validateAccountPassword(password)
+    if (!policy.valid) {
+      setError(policy.message)
       return
     }
     if (password !== confirmPassword) {
@@ -97,8 +100,11 @@ function PasswordRecoveryGate() {
     <form onSubmit={submit} style={{ flex:1, display:'flex', flexDirection:'column', justifyContent:'center', padding:28 }}>
       <div style={{ width:56, height:56, borderRadius:'50%', background:T.goldD, border:`1px solid ${T.brdA}`, display:'flex', alignItems:'center', justifyContent:'center', fontSize:24, margin:'0 auto 18px' }}>🔑</div>
       <h1 style={{ color:T.w, fontSize:18, textAlign:'center', margin:'0 0 8px' }}>Crear nueva contraseña</h1>
-      <p style={{ color:T.w40, fontSize:12, lineHeight:1.6, textAlign:'center', margin:'0 0 22px' }}>
+      <p style={{ color:T.w40, fontSize:12, lineHeight:1.6, textAlign:'center', margin:'0 0 12px' }}>
         El enlace de recuperación sólo autoriza este cambio. La wallet, Privy y las operaciones financieras permanecen bloqueadas hasta finalizar y volver a iniciar sesión.
+      </p>
+      <p style={{ color:T.w25, fontSize:10, lineHeight:1.5, textAlign:'center', margin:'0 0 22px' }}>
+        Usa al menos {PASSWORD_MIN_LENGTH} caracteres y combina por lo menos tres tipos entre mayúsculas, minúsculas, números y símbolos.
       </p>
       <label htmlFor="ctg-recovery-password" style={{ color:T.w60, fontSize:12, marginBottom:7 }}>Nueva contraseña</label>
       <input
@@ -109,6 +115,7 @@ function PasswordRecoveryGate() {
         onChange={(event) => setPassword(event.target.value)}
         disabled={submitting}
         required
+        minLength={PASSWORD_MIN_LENGTH}
         style={{ ...inputStyle, marginBottom:14 }}
       />
       <label htmlFor="ctg-recovery-password-confirm" style={{ color:T.w60, fontSize:12, marginBottom:7 }}>Confirmar contraseña</label>
@@ -120,6 +127,7 @@ function PasswordRecoveryGate() {
         onChange={(event) => setConfirmPassword(event.target.value)}
         disabled={submitting}
         required
+        minLength={PASSWORD_MIN_LENGTH}
         style={{ ...inputStyle, marginBottom:14 }}
       />
       {error && <p role="alert" style={{ color:T.red, fontSize:11, lineHeight:1.5, margin:'0 0 14px' }}>{error}</p>}
