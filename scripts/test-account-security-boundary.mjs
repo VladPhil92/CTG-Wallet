@@ -59,7 +59,8 @@ for (const forbidden of [
 for (const fragment of [
   'VITE_CTG_AUTH_TURNSTILE_SITE_KEY',
   'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit',
-  'window.turnstile.render',
+  'getTurnstileApi()',
+  'turnstile.render(container, {',
   "'expired-callback': () => onTokenChange(null)",
   "'error-callback': () => onTokenChange(null)",
   "action: 'ctg_wallet_login' | 'ctg_wallet_recovery' | 'ctg_wallet_password_change'",
