@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { Toaster } from 'react-hot-toast'
+import toast, { Toaster } from 'react-hot-toast'
 import { useWalletStore } from '@/store/walletStore'
 import { useWalletDataSync } from '@/hooks'
 import { useCanonicalWalletOverview } from '@/hooks/useCanonicalWalletOverview'
@@ -15,6 +15,7 @@ import { NavBar, type TabId } from '@/components/ui/AssetIcon'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { InstallBanner } from '@/components/ui/InstallBanner'
 import { CanonicalWalletIdentityGate } from '@/components/CanonicalWalletIdentityGate'
+import { resolveWalletCapabilityPolicy } from '@/services/walletCapabilityPolicy'
 import { WelcomeView } from './screens/WelcomeScreen'
 
 const HomeScreen      = React.lazy(() => import('./screens/HomeScreen'))
@@ -33,6 +34,9 @@ const BuyScreen           = React.lazy(() => import('./screens/BuyScreen'))
 const SecurityScreen      = React.lazy(() => import('./screens/SecurityScreen'))
 const PriceAlertsScreen   = React.lazy(() => import('./screens/PriceAlertsScreen'))
 const FiatAccountsScreen  = React.lazy(() => import('./screens/FiatAccountsScreen'))
+
+const CANARY_BUILD = import.meta.env.VITE_CANONICAL_WALLET_CANARY_BUILD === 'true'
+const BROADCAST_ENABLED = CANARY_BUILD && import.meta.env.VITE_CANONICAL_WALLET_BROADCAST_ENABLED === 'true'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -189,11 +193,42 @@ const WalletApp: React.FC = () => {
   // read model. The canonical query is memory-only and becomes the authority for
   // COP balance, KYC, wallet identity, activity and capability flags.
   useWalletDataSync()
-  useCanonicalWalletOverview()
+  const overview = useCanonicalWalletOverview()
+
+  const capabilityPolicy = React.useMemo(
+    () => resolveWalletCapabilityPolicy(overview.data, {
+      canaryBuild: CANARY_BUILD,
+      broadcastEnabled: BROADCAST_ENABLED,
+    }),
+    [overview.data],
+  )
 
   const navTabs: TabId[] = ['home','portfolio','swap','offramp','profile']
   const activeTab = navTabs.includes(screen as TabId) ? screen as TabId : 'home'
-  const navigate = (s: ScreenId) => setScreen(s)
+
+  const navigate = (target: ScreenId) => {
+    if (target === 'send' && capabilityPolicy.sendCrypto.availability === 'unavailable') {
+      toast.error(capabilityPolicy.sendCrypto.reason)
+      return
+    }
+    if (target === 'receive' && capabilityPolicy.receiveCrypto.availability !== 'enabled') {
+      toast.error(capabilityPolicy.receiveCrypto.reason)
+      return
+    }
+    if (target === 'offramp') {
+      toast.error(capabilityPolicy.offrampCrypto.reason)
+      return
+    }
+    if (target === 'buy' && capabilityPolicy.copTopUp.availability !== 'enabled') {
+      toast.error(`${capabilityPolicy.buyCrypto.reason} ${capabilityPolicy.copTopUp.reason}`)
+      return
+    }
+    setScreen(target)
+  }
+
+  const disabledReasons: Partial<Record<TabId, string>> = {
+    offramp: capabilityPolicy.offrampCrypto.reason,
+  }
 
   if (authLoading) {
     return (
@@ -294,7 +329,13 @@ const WalletApp: React.FC = () => {
       </div>
 
       {navTabs.includes(screen as TabId) && (
-        <NavBar active={activeTab} onNavigate={(id) => navigate(id)} unreadCount={unreadCount} />
+        <NavBar
+          active={activeTab}
+          onNavigate={(id) => navigate(id)}
+          unreadCount={unreadCount}
+          disabledReasons={disabledReasons}
+          onBlocked={(reason) => toast.error(reason)}
+        />
       )}
     </>
   )
