@@ -4,7 +4,7 @@
 
 CTG One Wallet is the client and cryptographic signing surface of the wallet platform governed by `ctgone.com`. The product target is one CTG identity, one Saldo CTG experience and one normalized activity history while preserving a separate authority for COP, blockchain assets and investments.
 
-> **Core invariant:** this repository is not a second ledger and not a second canonical login. A screen, SDK, quote or local feature flag never proves that a financial capability is live.
+> **Core invariant:** this repository is not a second ledger and not a second canonical login. A screen, SDK, quote or local feature flag never proves that a financial capability is live. Zustand/localStorage, local PIN state and optimistic transactions are never sources of truth for money.
 
 ## Architecture in one minute
 
