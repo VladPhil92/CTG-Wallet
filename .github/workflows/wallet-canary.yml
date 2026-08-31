@@ -87,6 +87,8 @@ jobs:
             .sourceRef == "refs/heads/master" and
             .ctgOneBaseUrl == $origin and
             .chainId == 137 and
+            .requiredServerMigration == "0091" and
+            .serverCanaryGuardrailsRequired == true and
             .canaryBuildGate == true and
             .broadcastBuildGate == false and
             .realMoneyCapable == false and
@@ -159,6 +161,8 @@ jobs:
               reconciliation: 'ctg-wallet-chain-reconciliation-v1',
               evidence: 'ctg-wallet-canary-evidence-v1',
             },
+            requiredServerMigration: '0091',
+            serverCanaryGuardrailsRequired: true,
             candidateArtifactRequired: true,
             candidateCommitMatchRequired: true,
             candidateOriginMatchRequired: true,
@@ -175,7 +179,7 @@ jobs:
           }
           fs.writeFileSync('dist/canary-manifest.json', `${JSON.stringify(manifest, null, 2)}\n`)
           NODE
-          node -e "const m=JSON.parse(require('fs').readFileSync('dist/canary-manifest.json','utf8')); if(m.candidateArtifactRequired!==true||m.candidateCommitMatchRequired!==true||m.candidateOriginMatchRequired!==true||m.candidateIntegrityVerificationRequired!==true||m.candidateWorkflowPathRequired!==true||m.masterSourceRequired!==true||m.broadcastBuildGate!==true) process.exit(1)"
+          node -e "const m=JSON.parse(require('fs').readFileSync('dist/canary-manifest.json','utf8')); if(m.requiredServerMigration!=='0091'||m.serverCanaryGuardrailsRequired!==true||m.candidateArtifactRequired!==true||m.candidateCommitMatchRequired!==true||m.candidateOriginMatchRequired!==true||m.candidateIntegrityVerificationRequired!==true||m.candidateWorkflowPathRequired!==true||m.masterSourceRequired!==true||m.broadcastBuildGate!==true) process.exit(1)"
 
       - name: Write immutable artifact digest inventory
         run: |
