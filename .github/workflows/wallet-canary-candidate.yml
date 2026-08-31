@@ -23,6 +23,11 @@ jobs:
     timeout-minutes: 30
 
     steps:
+      - name: Require reviewed master source
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = 'refs/heads/master'
+
       - name: Validate target origin
         env:
           CTG_ONE_BASE_URL: ${{ inputs.ctg_one_base_url }}
