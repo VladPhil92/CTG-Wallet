@@ -8,6 +8,9 @@ interface ImportMetaEnv {
   readonly VITE_PRIVY_APP_ID: string
   readonly VITE_PRIVY_JWT_AUTH_ENABLED: string
   readonly VITE_CANONICAL_WALLET_IDENTITY_LINK_ENABLED: string
+  readonly VITE_CANONICAL_WALLET_CANARY_BUILD: string
+  readonly VITE_CANONICAL_WALLET_BROADCAST_ENABLED: string
+  readonly VITE_CTG_WALLET_BUILD_COMMIT?: string
   readonly VITE_E2E_PUBLIC_SHELL?: string
 
   readonly VITE_POLYGON_RPC_URL: string
