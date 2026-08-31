@@ -132,23 +132,29 @@ export const PinScreen: React.FC<PinScreenProps> = ({
 interface ConfirmTxModalProps {
   title:    string
   details:  Array<{ label: string; value: string }>
+  notice?:  string
   onConfirm: (pin: string) => Promise<boolean>
   onCancel:  () => void
 }
 
 export const ConfirmTxModal: React.FC<ConfirmTxModalProps> = ({
-  title, details, onConfirm, onCancel,
+  title, details, notice, onConfirm, onCancel,
 }) => (
-  <div style={{ position:'absolute', inset:0, background:'rgba(4,4,4,0.97)', backdropFilter:'blur(20px)', zIndex:200, display:'flex', flexDirection:'column' }}>
+  <div style={{ position:'absolute', inset:0, background:'rgba(4,4,4,0.97)', backdropFilter:'blur(20px)', zIndex:200, display:'flex', flexDirection:'column', overflowY:'auto' }}>
     {/* Summary */}
-    <div style={{ padding:'32px 24px 20px', borderBottom:`1px solid ${T.brd}` }}>
-      <p style={{ fontSize:15, fontWeight:600, color:T.w, margin:'0 0 16px' }}>{title}</p>
+    <div style={{ padding:'28px 24px 18px', borderBottom:`1px solid ${T.brd}`, flexShrink:0 }}>
+      <p style={{ fontSize:15, fontWeight:600, color:T.w, margin:'0 0 14px' }}>{title}</p>
       {details.map((d, i) => (
-        <div key={i} style={{ display:'flex', justifyContent:'space-between', padding:'7px 0', borderBottom:`1px solid ${T.w04}` }}>
-          <span style={{ fontSize:11, color:T.w40 }}>{d.label}</span>
-          <span style={{ fontSize:11, color:T.w }}>{d.value}</span>
+        <div key={i} style={{ display:'flex', gap:16, justifyContent:'space-between', alignItems:'flex-start', padding:'7px 0', borderBottom:`1px solid ${T.w04}` }}>
+          <span style={{ fontSize:11, color:T.w40, flexShrink:0 }}>{d.label}</span>
+          <span style={{ fontSize:11, color:T.w, textAlign:'right', maxWidth:'68%', overflowWrap:'anywhere', fontFamily:d.label === 'Para' ? 'monospace' : 'inherit' }}>{d.value}</span>
         </div>
       ))}
+      {notice && (
+        <p style={{ fontSize:10, lineHeight:1.5, color:T.amber, margin:'12px 0 0', padding:'9px 10px', border:`1px solid ${T.amber}44`, borderRadius:br.sm, background:`${T.amber}0d` }}>
+          {notice}
+        </p>
+      )}
     </div>
     {/* PIN */}
     <PinScreen

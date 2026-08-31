@@ -14,6 +14,9 @@ interface Props { onNavigate: (s: string) => void }
  *
  * This screen is intentionally informational until CTG One exposes a reviewed
  * off-ramp capability with durable intent, provider evidence and reconciliation.
+ * Bank withdrawal is not a canonical CTG One capability yet. This screen is
+ * intentionally informational and must never mutate local balances, fabricate
+ * hashes, or create confirmed financial activity.
  */
 export default function OffRampScreen({ onNavigate }: Props) {
   const overview = useCanonicalWalletOverview()
@@ -42,6 +45,7 @@ export default function OffRampScreen({ onNavigate }: Props) {
         <div style={{ marginTop:12, border:`1px solid ${T.brd}`, borderRadius:16, background:T.w04, padding:18 }}>
           <p style={{ margin:0, fontSize:fs.sm, color:T.w60, lineHeight:1.65 }}>
             Para habilitar esta función se requerirá, como mínimo: un intent server-side versionado, cuenta bancaria verificada, proveedor de pago certificado, idempotencia, evidencia de ejecución y reconciliación independiente antes de reflejar cualquier cambio financiero.
+            Para habilitar esta función se requerirá, como mínimo: intent server-side versionado, cuenta bancaria verificada, proveedor aprobado, idempotencia, evidencia durable de ejecución y reconciliación independiente antes de reflejar cualquier cambio financiero.
           </p>
         </div>
 

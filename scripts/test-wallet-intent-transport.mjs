@@ -150,8 +150,8 @@ const persistIndex = sendScreen.indexOf('persistPendingWalletSubmissionRecovery(
 const registerIndex = sendScreen.indexOf('await registerExistingHash(txHash, executionAuthorization)')
 assert.ok(persistIndex >= 0 && registerIndex > persistIndex, 'Tx hash must be persisted before server registration is attempted.')
 assert.ok(
-  sendScreen.includes('if (!authorized || pendingRegistrationHash || submitted) return false'),
-  'A pending tx hash or submitted claim must prevent any second broadcast attempt.',
+  sendScreen.includes('if (!authorized || !preflight || pendingRegistrationHash || submitted) return false'),
+  'Missing preflight evidence, a pending tx hash or a submitted claim must prevent broadcast.',
 )
 assert.ok(
   sendScreen.includes('await reconcileHash(txHash, false)'),

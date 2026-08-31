@@ -55,6 +55,11 @@ function hasVerifiedPrimaryEvmAccount(overview: CanonicalWalletOverview | undefi
  * Quote-only/read-only surfaces are allowed to explain future functionality,
  * but they must not mutate balances, fabricate confirmed transactions or imply
  * that a financial rail is available when CTG One has not certified it.
+ * CTG One is authoritative for product capabilities. Client build flags may
+ * narrow access further for a reviewed canary but must never widen a server
+ * capability. Read-only surfaces may explain future functionality, but they
+ * must not mutate canonical balances, fabricate financial evidence, or imply
+ * that an unreviewed rail is production-ready.
  */
 export function resolveWalletCapabilityPolicy(
   overview: CanonicalWalletOverview | undefined,
@@ -94,6 +99,7 @@ export function resolveWalletCapabilityPolicy(
       availability: receiveEnabled ? 'enabled' : 'unavailable',
       reason: receiveEnabled
         ? 'Dirección EVM primaria verificada por CTG One.'
+        ? 'Dirección EVM primaria verificada por CTG One; la superficie de recepción queda restringida a Polygon.'
         : 'Se requiere una dirección EVM primaria verificada por CTG One.',
     },
     sendCrypto: {
@@ -104,11 +110,15 @@ export function resolveWalletCapabilityPolicy(
           ? 'Canary controlado habilitado; cada envío sigue sujeto a preflight, autorización y guardrails server-side.'
           : 'Canary de preparación habilitado; el broadcast continúa bloqueado por el kill-switch del cliente.'
         : 'El envío crypto público no está habilitado. CTG One mantiene moneyMovement cerrado y el cliente no puede ampliarlo.',
+          ? 'Canary controlado habilitado; cada envío sigue sujeto a informed signing, preflight, autorización y guardrails server-side.'
+          : 'Canary de preparación habilitado; el broadcast continúa bloqueado por el kill-switch del cliente.'
+        : 'El envío crypto público no está habilitado. El cliente no puede ampliar los guardrails server-side de CTG One.',
     },
     swapCrypto: {
       id: 'swap_crypto',
       availability: 'read_only',
       reason: 'Swap disponible únicamente como cotización ilustrativa; no existe todavía un lifecycle canónico ejecutable.',
+      reason: 'Swap disponible únicamente como cotización; no existe todavía un lifecycle canónico ejecutable.',
     },
     offrampCrypto: {
       id: 'offramp_crypto',
