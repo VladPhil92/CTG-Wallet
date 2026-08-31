@@ -19,7 +19,14 @@ updates:
       - "dependencies"
       - "automated"
     versioning-strategy: increase
-    
+    ignore:
+      # TypeScript 7 is not yet supported by the current typescript-eslint line.
+      # Keep the repository on the reviewed TypeScript 6 baseline until the
+      # peer range is widened and the full lint/typecheck/test/build gate passes.
+      - dependency-name: "typescript"
+        versions:
+          - ">=7.0.0 <8.0.0"
+
   # GitHub Actions updates
   - package-ecosystem: "github-actions"
     directory: "/"
