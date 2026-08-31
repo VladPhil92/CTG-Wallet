@@ -50,11 +50,15 @@ for (const credential of ['VERCEL_TOKEN', 'VERCEL_ORG_ID', 'VERCEL_PROJECT_ID'])
     productionWorkflowText.includes(`secrets.${credential}`),
     `Production deployment must source ${credential} from GitHub Environment secrets.`,
   )
-  assert.ok(
-    productionWorkflowText.includes(`${credential} is not configured`),
-    `A missing ${credential} must fail with an actionable production deployment error.`,
-  )
 }
+assert.ok(
+  productionWorkflowText.includes('${name} is not configured'),
+  'Missing production credentials must fail with an actionable named-secret error.',
+)
+assert.ok(
+  productionWorkflowText.includes("Settings > Environments > production > Environment secrets"),
+  'The credential failure must tell the operator exactly where to configure production secrets.',
+)
 assert.ok(
   productionWorkflowText.includes('github-deployment-environment: production'),
   'Explicit Vercel deployments must remain recorded as production deployments.',
