@@ -60,6 +60,9 @@ jobs:
             VITE_CTG_ONE_SUPABASE_PUBLISHABLE_KEY=${{ secrets.VITE_CTG_ONE_SUPABASE_PUBLISHABLE_KEY }}
             VITE_CANONICAL_WALLET_CANARY_BUILD=false
             VITE_CANONICAL_WALLET_BROADCAST_ENABLED=false
+            VITE_CTG_WALLET_BUILD_COMMIT=${{ github.sha }}
+            VITE_SENTRY_DSN=${{ secrets.VITE_SENTRY_DSN }}
+            VITE_SENTRY_ENVIRONMENT=staging
 
       - name: Record immutable staging deployment
         env:
@@ -71,6 +74,7 @@ jobs:
             echo
             echo "- Git SHA: \`${GITHUB_SHA}\`"
             echo "- Vercel preview: ${PREVIEW_URL}"
+            echo "- Sentry environment: \`staging\`"
             echo "- Canary build gate: \`false\`"
             echo "- Broadcast gate: \`false\`"
           } >> "$GITHUB_STEP_SUMMARY"
