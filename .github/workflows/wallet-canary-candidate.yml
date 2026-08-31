@@ -13,6 +13,7 @@ concurrency:
 env:
   CANONICAL_CTG_ONE_BASE_URL: https://ctgone.com
   CANONICAL_CTG_ONE_SUPABASE_URL: https://mdscwjvlihdiflcvghhk.supabase.co
+  CANONICAL_CTG_ONE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_nWuNh6mfZX_l5uHPyDpW1Q_FwBvUdAJ
   REQUIRED_SERVER_MIGRATION: '0091'
   REQUIRED_SERVER_MIGRATION_COUNT: '91'
   REVIEWED_CTG_ONE_REPOSITORY: VladPhil92/ctg_one_website
@@ -38,6 +39,10 @@ jobs:
           set -euo pipefail
           test "$CANONICAL_CTG_ONE_BASE_URL" = 'https://ctgone.com'
           test "$CANONICAL_CTG_ONE_SUPABASE_URL" = 'https://mdscwjvlihdiflcvghhk.supabase.co'
+          case "$CANONICAL_CTG_ONE_SUPABASE_PUBLISHABLE_KEY" in
+            sb_publishable_*) ;;
+            *) echo 'Canonical Supabase publishable key is invalid.' >&2; exit 1 ;;
+          esac
 
       - name: Checkout code
         uses: actions/checkout@v7
@@ -102,15 +107,10 @@ jobs:
 
       - name: Require canonical client configuration
         env:
-          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_CTG_ONE_SUPABASE_PUBLISHABLE_KEY }}
           PRIVY_APP_ID: ${{ secrets.VITE_PRIVY_APP_ID }}
         run: |
           set -euo pipefail
-          test -n "$SUPABASE_PUBLISHABLE_KEY"
           test -n "$PRIVY_APP_ID"
-          case "$SUPABASE_PUBLISHABLE_KEY" in
-            sb_secret_*) echo 'Supabase secret keys are forbidden in client artifacts.' >&2; exit 1 ;;
-          esac
 
       - name: Build canary candidate with broadcast impossible
         run: npm run build
@@ -118,7 +118,7 @@ jobs:
           VITE_NETWORK: polygon
           VITE_CTG_ONE_BASE_URL: ${{ env.CANONICAL_CTG_ONE_BASE_URL }}
           VITE_CTG_ONE_SUPABASE_URL: ${{ env.CANONICAL_CTG_ONE_SUPABASE_URL }}
-          VITE_CTG_ONE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_CTG_ONE_SUPABASE_PUBLISHABLE_KEY }}
+          VITE_CTG_ONE_SUPABASE_PUBLISHABLE_KEY: ${{ env.CANONICAL_CTG_ONE_SUPABASE_PUBLISHABLE_KEY }}
           VITE_CTG_WALLET_RECOVERY_URL: https://ctg-one-wallet.vercel.app/?ctg-recovery=1
           VITE_PRIVY_APP_ID: ${{ secrets.VITE_PRIVY_APP_ID }}
           VITE_PRIVY_JWT_AUTH_ENABLED: 'true'
