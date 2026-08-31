@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
 
 const [vercelText, packageText, lockText] = await Promise.all([
   readFile(new URL('../vercel.json', import.meta.url), 'utf8'),
@@ -20,7 +21,7 @@ assert.ok(!String(vercel.installCommand).includes('npm install'), 'Vercel must n
 assert.ok(!String(vercel.installCommand).includes('pnpm'), 'Vercel must not regress to the legacy pnpm install path.')
 assert.ok(!String(vercel.buildCommand).includes('pnpm'), 'Vercel must not regress to the legacy pnpm build path.')
 
-const ignoreBuildScript = new URL('./vercel-ignore-build.mjs', import.meta.url)
+const ignoreBuildScript = fileURLToPath(new URL('./vercel-ignore-build.mjs', import.meta.url))
 const runIgnoreBuild = (branch) => {
   const env = { ...process.env }
   if (branch === undefined) delete env.VERCEL_GIT_COMMIT_REF
