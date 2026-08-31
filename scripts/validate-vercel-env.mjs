@@ -51,6 +51,19 @@ if (recoveryUrl) {
   }
 }
 
+// Turnstile's site key is public and may be bundled into the client. Its secret
+// belongs only in Supabase Authentication > Attack Protection. Fail the build if
+// any VITE_* variable attempts to expose Turnstile secret material.
+const turnstileSiteKey = value('VITE_CTG_AUTH_TURNSTILE_SITE_KEY')
+for (const name of Object.keys(process.env)) {
+  if (name.startsWith('VITE_') && name.includes('TURNSTILE') && name.includes('SECRET') && value(name)) {
+    failures.push(`${name} must never expose a Cloudflare Turnstile secret to the browser bundle.`)
+  }
+}
+if (turnstileSiteKey && turnstileSiteKey.length < 10) {
+  failures.push('VITE_CTG_AUTH_TURNSTILE_SITE_KEY does not look like a valid public Turnstile site key.')
+}
+
 requireValue('VITE_PRIVY_APP_ID')
 
 const requiredTrueGates = [
@@ -76,4 +89,5 @@ if (failures.length > 0) {
   process.exit(1)
 }
 
-console.log(`CTG Wallet non-broadcast canary readiness preflight: PASS (${process.env.VERCEL_ENV ?? 'unknown'})`)
+const authAbuseProfile = turnstileSiteKey ? 'turnstile-client-ready' : 'turnstile-server-activation-pending'
+console.log(`CTG Wallet non-broadcast canary readiness preflight: PASS (${process.env.VERCEL_ENV ?? 'unknown'}; auth-abuse=${authAbuseProfile})`)
