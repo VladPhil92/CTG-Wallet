@@ -104,10 +104,11 @@ function classifyWalletRequest(url: URL, method: string): WalletObservedRequest 
   const match = url.pathname.match(
     /^\/api\/wallet\/intents\/([^/]+)\/(authorize|canary-client|submit|reconcile|evidence)$/,
   )
-  if (!match || !UUID_RE.test(match[1])) return null
+  const intentId = match?.[1]
+  const action = match?.[2]
+  if (!intentId || !action || !UUID_RE.test(intentId)) return null
 
-  const intentId = match[1]
-  switch (match[2]) {
+  switch (action) {
     case 'authorize':
       return {
         stage: url.searchParams.get('execution') === 'canary'
