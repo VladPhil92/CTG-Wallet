@@ -8,7 +8,7 @@ The candidate proves what Wallet source was built, which canonical CTG One origi
 
 ## Canonical origin
 
-The candidate is hard-pinned to `https://ctgone.com`.
+The candidate is hard-pinned to `https://ctgone.com` and the canonical CTG One Supabase project.
 
 The workflow accepts no alternative backend URL. A manually supplied HTTPS origin is not sufficient evidence of CTG One identity and is intentionally rejected by removing the origin input entirely.
 
@@ -22,12 +22,12 @@ The reviewed CTG One source baseline for this phase is:
 
 - repository: `VladPhil92/ctg_one_website`;
 - ref: `main`;
-- reviewed commit: `6acfa0762a53d27d05e476c3d2836ea8afec89c6`;
+- reviewed commit: `c42d436a25863019e653fefab4140733b3e0ff98`;
 - required migration: migration `0091` (`wallet_canary_execution_guardrails_v1`);
 - migration file: `supabase/migrations/20260831050000_0091_wallet_canary_execution_guardrails_v1.sql`;
 - reviewed migration blob: `53fe0e0709ade188bf8d1f124d8a784f2f4da178`.
 
-The source baseline documents the contract reviewed for compatibility. It is not a claim that a merge is deployed.
+This refreshed baseline includes the production identity-boundary hardening required by the controlled CTG One → Privy activation while retaining migration `0091` as the financial canary guardrail boundary. The source baseline documents the contract reviewed for compatibility. It is not a claim that a merge is deployed.
 
 ### 2. Public runtime compatibility evidence
 
@@ -62,13 +62,16 @@ The candidate workflow uses no user token and does not receive server-only canar
 
 The candidate build sets:
 
+- `VITE_PRIVY_JWT_AUTH_ENABLED=true` so Privy remains subordinate to canonical CTG One identity;
+- `VITE_CANONICAL_WALLET_IDENTITY_LINK_ENABLED=true` so only the trusted explicit identity link is usable;
 - `VITE_CANONICAL_WALLET_CANARY_BUILD=true` so the reviewed canary UX and provenance paths are present;
 - `VITE_CANONICAL_WALLET_BROADCAST_ENABLED=false` so the artifact cannot broadcast;
+- the canonical CTG One Supabase public configuration;
 - Polygon as the network;
 - the canonical CTG One origin;
 - the exact Wallet build commit.
 
-The candidate does not deploy, does not sign or broadcast, does not activate CTG One execution mode and does not configure a canary user, asset, maximum amount or approved destination.
+The workflow rejects missing client configuration and rejects any `sb_secret_` Supabase key before building. The candidate does not deploy, does not sign or broadcast, does not activate CTG One execution mode and does not configure a canary user, asset, maximum amount or approved destination.
 
 ## Candidate manifest V2
 
@@ -81,6 +84,7 @@ The candidate does not deploy, does not sign or broadcast, does not activate CTG
 - reviewed CTG One source baseline and migration blob;
 - public runtime deployment/schema evidence;
 - migration `0091` and expected count `91`;
+- `canonicalIdentityRequired=true`;
 - explicit requirement for authenticated execution preflight;
 - `broadcastBuildGate=false`;
 - `realMoneyCapable=false`;
