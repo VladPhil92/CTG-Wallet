@@ -86,7 +86,7 @@ const WALLET_SHELL_CSS = `
     flex-direction: column;
     overflow: hidden;
   }
-  @media (max-width: 639px) {
+  @media (max-width: 639px), (max-height: 520px) and (hover: none) and (pointer: coarse) {
     .ctg-wallet-stage {
       align-items: stretch;
     }
@@ -102,14 +102,14 @@ const WALLET_SHELL_CSS = `
       animation: none;
     }
     .ctg-wallet-island {
-      top: max(8px, env(safe-area-inset-top));
+      display: none;
     }
     .ctg-wallet-content {
-      padding-top: max(48px, calc(env(safe-area-inset-top) + 40px));
+      padding-top: env(safe-area-inset-top);
       padding-bottom: env(safe-area-inset-bottom);
     }
   }
-  @media (min-width: 640px) and (max-height: 899px) {
+  @media (min-width: 640px) and (max-height: 899px) and (hover: hover) and (pointer: fine) {
     .ctg-wallet-stage {
       padding: 16px 0;
     }
