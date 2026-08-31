@@ -23,7 +23,6 @@ import { NavBar, type TabId } from '@/components/ui/AssetIcon'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { InstallBanner } from '@/components/ui/InstallBanner'
 import { CanonicalWalletIdentityGate } from '@/components/CanonicalWalletIdentityGate'
-import { WelcomeView } from './screens/WelcomeScreen'
 
 const HomeScreen = React.lazy(() => import('./screens/HomeScreen'))
 const PortfolioScreen = React.lazy(() => import('./screens/PortfolioScreen'))
@@ -33,6 +32,9 @@ const ProfileScreen = React.lazy(() => import('./screens/ProfileScreen'))
 const SendScreen = React.lazy(() => import('./screens/SendScreen'))
 const ReceiveScreen = React.lazy(() => import('./screens/ReceiveScreen'))
 const WelcomeScreen = React.lazy(() => import('./screens/WelcomeScreen'))
+const PublicWelcomeView = React.lazy(() =>
+  import('./screens/WelcomeScreen').then(module => ({ default: module.WelcomeView })),
+)
 const NotificationsScreen = React.lazy(() => import('./screens/NotificationsScreen'))
 const HistoryScreen = React.lazy(() => import('./screens/HistoryScreen'))
 const EcosystemScreen = React.lazy(() => import('./screens/EcosystemScreen'))
@@ -399,7 +401,11 @@ export default function App() {
     return (
       <QueryClientProvider client={queryClient}>
         <style>{globalStyles}</style>
-        <PhoneShell><WelcomeView onGetStarted={() => {}} /></PhoneShell>
+        <PhoneShell>
+          <React.Suspense fallback={null}>
+            <PublicWelcomeView onGetStarted={() => {}} />
+          </React.Suspense>
+        </PhoneShell>
       </QueryClientProvider>
     )
   }
