@@ -2,9 +2,11 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8')
-const [config, evidence] = await Promise.all([
+const [config, evidence, canaryWorkflow, envExample] = await Promise.all([
   read('src/config/ctgOne.ts'),
   read('src/services/walletCanaryEvidence.ts'),
+  read('.github/workflows/wallet-canary.yml'),
+  read('.env.example'),
 ])
 
 for (const fragment of [
@@ -20,13 +22,21 @@ for (const fragment of [
   'fetchCanonicalWalletCanaryEvidence(',
   "method: 'GET'",
   'Authorization: `Bearer ${token}`',
+  "'X-CTG-Wallet-Build-Commit': buildCommit",
+  "import.meta.env.VITE_CTG_WALLET_BUILD_COMMIT",
+  'requireBuildCommit()',
   "cache: 'no-store'",
   "credentials: 'omit'",
   'bundleDigestSha256',
-  "intent.kind !== 'crypto_send'",
-  "intent.rail !== 'polygon'",
-  'intent.chainId !== 137',
+  'clientArtifact',
+  "repository: 'VladPhil92/CTG-Wallet'",
+  'reconciliation.observations.map(parseObservation)',
   "status === 'reconciled' || status === 'failed'",
+  "globalThis.crypto?.subtle",
+  "digest('SHA-256'",
+  'JSON.stringify(canonicalPayload(evidence))',
+  "WALLET_CANARY_EVIDENCE_DIGEST_MISMATCH",
+  "WALLET_CANARY_EVIDENCE_CLIENT_COMMIT_MISMATCH",
 ]) {
   assert.ok(evidence.includes(fragment), `Canary evidence client missing invariant: ${fragment}`)
 }
@@ -51,11 +61,25 @@ for (const forbidden of [
 
 assert.ok(
   evidence.includes('accessToken: string,\n  intentId: string,'),
-  'Evidence transport must accept only canonical session token + intent id (+ optional abort signal).',
+  'Evidence transport must accept only canonical session token + intent id (+ optional abort signal); build provenance is derived from the reviewed artifact.',
 )
 assert.ok(
   !evidence.includes('authorizedWalletAddress'),
   'Evidence client must not reintroduce the server-only stored signer address field.',
 )
+assert.ok(
+  canaryWorkflow.includes('VITE_CTG_WALLET_BUILD_COMMIT: ${{ github.sha }}'),
+  'Protected canary build must embed the exact GitHub commit into the client bundle.',
+)
+assert.ok(
+  canaryWorkflow.includes('"commit": "${GITHUB_SHA}"')
+    && canaryWorkflow.includes('"serverEvidenceCommitMatchRequired": true'),
+  'Canary manifest and runtime build provenance must refer to the same immutable Git SHA.',
+)
+assert.ok(
+  envExample.includes('VITE_CTG_WALLET_BUILD_COMMIT=')
+    && envExample.includes('WALLET_CANARY_CLIENT_COMMIT'),
+  'Environment documentation must distinguish public client provenance from server-side expected provenance.',
+)
 
-console.log('CTG-Wallet canary evidence read-only client invariants: PASS')
+console.log('CTG-Wallet canary evidence provenance, digest and read-only client invariants: PASS')
