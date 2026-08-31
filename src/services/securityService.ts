@@ -18,6 +18,13 @@ const PIN_MAX_FAILURES = 5
 const PIN_LOCKOUT_MS = 5 * 60 * 1000
 const PBKDF2_ITERATIONS = 210_000
 
+export interface PinSecurityState {
+  failedAttempts: number
+  attemptsRemaining: number
+  lockedUntil: number | null
+  lockRemainingMs: number
+}
+
 function bytesToHex(bytes: Uint8Array): string {
   return Array.from(bytes)
     .map(byte => byte.toString(16).padStart(2, '0'))
@@ -99,15 +106,32 @@ function recordPinFailure(): void {
   localStorage.setItem(PIN_FAILURES_KEY, String(failures))
 }
 
-export function getPinLockRemainingMs(): number {
+export function getPinSecurityState(): PinSecurityState {
   const lockedUntil = readCounter(PIN_LOCKED_UNTIL_KEY)
-  if (!lockedUntil) return 0
-  const remaining = lockedUntil - Date.now()
-  if (remaining <= 0) {
+  if (lockedUntil > 0) {
+    const remaining = lockedUntil - Date.now()
+    if (remaining > 0) {
+      return {
+        failedAttempts: PIN_MAX_FAILURES,
+        attemptsRemaining: 0,
+        lockedUntil,
+        lockRemainingMs: remaining,
+      }
+    }
     clearPinFailures()
-    return 0
   }
-  return remaining
+
+  const failedAttempts = Math.min(readCounter(PIN_FAILURES_KEY), PIN_MAX_FAILURES)
+  return {
+    failedAttempts,
+    attemptsRemaining: Math.max(0, PIN_MAX_FAILURES - failedAttempts),
+    lockedUntil: null,
+    lockRemainingMs: 0,
+  }
+}
+
+export function getPinLockRemainingMs(): number {
+  return getPinSecurityState().lockRemainingMs
 }
 
 export async function setPin(pin: string): Promise<void> {
@@ -247,8 +271,8 @@ export async function registerBiometric(userId: string, displayName: string): Pr
           displayName,
         },
         pubKeyCredParams: [
-          { type: 'public-key', alg: -7 },  // ES256
-          { type: 'public-key', alg: -257 }, // RS256
+          { type: 'public-key', alg: -7 },
+          { type: 'public-key', alg: -257 },
         ],
         authenticatorSelection: {
           authenticatorAttachment: 'platform',
