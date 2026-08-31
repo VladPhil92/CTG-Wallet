@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   deploy-production:
-    name: Deploy reviewed master to canonical Vercel production
+    name: Certify reviewed master on canonical Vercel production
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'master')
@@ -49,7 +49,25 @@ jobs:
           npm audit --omit=dev --audit-level=high
           npm run check
 
-      - name: Require Vercel production deployment credentials
+      # Vercel's Git integration normally publishes reviewed master automatically.
+      # After CI succeeds, certify that exact SHA first. This avoids creating a
+      # second identical production deployment and does not require CI credentials
+      # when the canonical Git deployment is already healthy.
+      - name: Certify existing Vercel Git production deployment
+        id: existing_production
+        continue-on-error: true
+        env:
+          EXPECTED_WALLET_SHA: ${{ env.DEPLOY_SHA }}
+          WALLET_RUNTIME_URL: https://ctg-one-wallet.vercel.app/wallet-runtime.json
+          PARITY_ATTEMPTS: '20'
+          PARITY_INTERVAL_MS: '15000'
+        run: node scripts/verify-production-runtime-manifest.mjs
+
+      # Credentials are a disaster-recovery fallback only. They are required when
+      # the automatic Vercel Git production deployment did not make the reviewed
+      # SHA live after the bounded certification window.
+      - name: Require Vercel fallback deployment credentials
+        if: steps.existing_production.outcome != 'success'
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
@@ -59,16 +77,19 @@ jobs:
           for name in VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID; do
             if [ -z "${!name:-}" ]; then
               echo "::error title=Missing production deployment credential::${name} is not configured in the GitHub Environment 'production'."
+              echo "::error title=Missing production fallback credential::${name} is not configured in the GitHub Environment 'production'."
               missing=1
             fi
           done
           if [ "$missing" -ne 0 ]; then
             echo "Configure the three named secrets under Settings > Environments > production > Environment secrets, then re-run this failed job."
+            echo "The canonical Vercel Git deployment did not become healthy in time. Configure the three named fallback secrets under Settings > Environments > production > Environment secrets, then re-run this job."
             exit 1
           fi
 
-      - name: Deploy exact reviewed SHA to Vercel production
+      - name: Fallback deploy exact reviewed SHA to Vercel production
         id: vercel
+        if: steps.existing_production.outcome != 'success'
         uses: amondnet/vercel-action@v42.3.0
         with:
           vercel-token: ${{ secrets.VERCEL_TOKEN }}
@@ -85,14 +106,15 @@ jobs:
             --build-env CTG_WALLET_BUILD_REF=master
             --build-env CTG_WALLET_BUILD_ENV=production
 
-      - name: Require deployment evidence
+      - name: Require fallback deployment evidence
+        if: steps.existing_production.outcome != 'success'
         env:
           DEPLOYMENT_URL: ${{ steps.vercel.outputs.preview-url }}
           DEPLOYMENT_ID: ${{ steps.vercel.outputs.deployment-id }}
         run: |
           test -n "$DEPLOYMENT_URL"
           test -n "$DEPLOYMENT_ID"
-          echo "Vercel deployment: $DEPLOYMENT_URL"
+          echo "Fallback Vercel deployment: $DEPLOYMENT_URL"
 
       - name: Certify canonical production alias and runtime SHA
         env:
@@ -101,3 +123,11 @@ jobs:
           PARITY_ATTEMPTS: '20'
           PARITY_INTERVAL_MS: '15000'
         run: node scripts/verify-production-runtime-manifest.mjs
+
+      - name: Certify CTG One production identity boundary
+        env:
+          CTG_ONE_IDENTITY_PROOF_URL: https://ctgone.com/api/wallet/identity/proof
+          WALLET_ORIGIN: https://ctg-one-wallet.vercel.app
+          IDENTITY_BOUNDARY_ATTEMPTS: '6'
+          IDENTITY_BOUNDARY_INTERVAL_MS: '10000'
+        run: node scripts/verify-production-identity-boundary.mjs

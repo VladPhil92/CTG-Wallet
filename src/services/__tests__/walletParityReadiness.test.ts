@@ -63,6 +63,13 @@ function overview(overrides: Partial<CanonicalWalletOverview> = {}): CanonicalWa
       investmentPositions: false,
       copTopUp: false,
     },
+    user: { id: '11111111-1111-4111-8111-111111111111', kycStatus: 'verified' },
+    balance: { accountId: 'wallet-account-1', currency: 'COP', availableBalanceCents: 0, authority: 'ctg_ledger_v2', journalPostingEnabled: false, updatedAt: '2026-08-31T18:00:00.000Z' },
+    identity: { provider: 'privy', status: 'verified', linkMode: 'legacy_preserve', linkedAt: '2026-08-31T18:00:00.000Z', verifiedAt: '2026-08-31T18:00:00.000Z' },
+    externalAccounts: [{ id: 'privy-evm-1', provider: 'privy', chainFamily: 'evm', accountKind: 'embedded', address: canonicalAddress, status: 'verified', isPrimary: true, legacyPreserved: true, verifiedAt: '2026-08-31T18:00:00.000Z' }],
+    blockchain: { network: 'polygon', chainId: 137, accountAddress: canonicalAddress, status: 'available', reason: null, positions: [], asOf: '2026-08-31T18:00:00.000Z' },
+    activity: [],
+    capabilities: { copBalanceRead: true, walletIdentityRead: true, activityRead: true, journalPosting: false, moneyMovement: false, blockchainBalances: true, investmentPositions: false, copTopUp: false },
     ...overrides,
   }
 }
@@ -78,6 +85,7 @@ function input(overrides: Partial<WalletParityReadinessInput> = {}): WalletParit
     privyAuthenticated: true,
     embeddedPrivyWalletAddresses: [canonicalAddress],
     identityLinkFeatureEnabled: false,
+    canonicalIdentityProofVerified: true,
     ...overrides,
   }
 }
@@ -86,6 +94,8 @@ describe('wallet parity readiness', () => {
   it('certifies read and identity parity without enabling legacy linking', () => {
     const result = buildWalletParityReadiness(input())
 
+  it('certifies read and identity parity only with a verified canonical principal-binding proof', () => {
+    const result = buildWalletParityReadiness(input())
     expect(result.readParityReady).toBe(true)
     expect(result.identityParityReady).toBe(true)
     expect(result.legacyLinkAttemptEligible).toBe(false)
@@ -98,6 +108,16 @@ describe('wallet parity readiness', () => {
       embeddedPrivyWalletAddresses: ['0x2222222222222222222222222222222222222222'],
     }))
 
+  it('fails closed when the canonical identity proof is absent or not verified', () => {
+    const omitted = buildWalletParityReadiness(input({ canonicalIdentityProofVerified: undefined }))
+    const rejected = buildWalletParityReadiness(input({ canonicalIdentityProofVerified: false }))
+    expect(omitted.readParityReady).toBe(true)
+    expect(omitted.identityParityReady).toBe(false)
+    expect(rejected.identityParityReady).toBe(false)
+  })
+
+  it('fails closed when the active embedded Privy wallet does not match CTG One', () => {
+    const result = buildWalletParityReadiness(input({ embeddedPrivyWalletAddresses: ['0x2222222222222222222222222222222222222222'] }))
     expect(result.readParityReady).toBe(true)
     expect(result.identityParityReady).toBe(false)
     expect(result.blockingCodes).toContain('embedded_wallet_parity')
@@ -111,6 +131,7 @@ describe('wallet parity readiness', () => {
       ],
     }))
 
+    const result = buildWalletParityReadiness(input({ embeddedPrivyWalletAddresses: [canonicalAddress, '0x2222222222222222222222222222222222222222'] }))
     expect(result.identityParityReady).toBe(false)
     expect(result.blockingCodes).toContain('embedded_wallet_parity')
   })
@@ -146,6 +167,9 @@ describe('wallet parity readiness', () => {
       embeddedPrivyWalletAddresses: [canonicalAddress],
     }))
 
+    const pendingOverview = overview({ identity: { provider: 'privy', status: 'pending', linkMode: 'legacy_preserve', linkedAt: null, verifiedAt: null }, externalAccounts: [] })
+    const disabled = buildWalletParityReadiness(input({ overview: pendingOverview, identityLinkFeatureEnabled: false, embeddedPrivyWalletAddresses: [canonicalAddress], canonicalIdentityProofVerified: false }))
+    const enabled = buildWalletParityReadiness(input({ overview: pendingOverview, identityLinkFeatureEnabled: true, embeddedPrivyWalletAddresses: [canonicalAddress], canonicalIdentityProofVerified: false }))
     expect(disabled.legacyLinkAttemptEligible).toBe(false)
     expect(enabled.legacyLinkAttemptEligible).toBe(true)
     expect(enabled.identityParityReady).toBe(false)
@@ -160,6 +184,21 @@ describe('wallet parity readiness', () => {
       embeddedPrivyWalletAddresses: [],
     }))
 
+  it('allows the first explicit legacy-preserve attempt when no canonical identity exists yet', () => {
+    const unlinkedOverview = overview({ identity: null, externalAccounts: [] })
+    const result = buildWalletParityReadiness(input({
+      overview: unlinkedOverview,
+      identityLinkFeatureEnabled: true,
+      embeddedPrivyWalletAddresses: [canonicalAddress],
+      canonicalIdentityProofVerified: false,
+    }))
+    expect(result.readParityReady).toBe(true)
+    expect(result.identityParityReady).toBe(false)
+    expect(result.legacyLinkAttemptEligible).toBe(true)
+  })
+
+  it('never treats a missing canonical session or read model as ready', () => {
+    const result = buildWalletParityReadiness(input({ canonicalAuthenticated: false, overviewState: 'idle', overview: null, privyAuthenticated: false, embeddedPrivyWalletAddresses: [], canonicalIdentityProofVerified: false }))
     expect(result.readParityReady).toBe(false)
     expect(result.identityParityReady).toBe(false)
     expect(result.legacyLinkAttemptEligible).toBe(false)

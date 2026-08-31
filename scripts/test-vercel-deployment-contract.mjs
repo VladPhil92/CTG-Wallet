@@ -4,10 +4,12 @@ import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 
 const [vercelText, packageText, lockText, productionWorkflowText] = await Promise.all([
+const [vercelText, packageText, lockText, productionWorkflowText, identityBoundaryText] = await Promise.all([
   readFile(new URL('../vercel.json', import.meta.url), 'utf8'),
   readFile(new URL('../package.json', import.meta.url), 'utf8'),
   readFile(new URL('../package-lock.json', import.meta.url), 'utf8'),
   readFile(new URL('../.github/workflows/deploy-production.yml', import.meta.url), 'utf8'),
+  readFile(new URL('./verify-production-identity-boundary.mjs', import.meta.url), 'utf8'),
 ])
 const vercel = JSON.parse(vercelText)
 const packageJson = JSON.parse(packageText)
@@ -30,10 +32,91 @@ const runIgnoreBuild = (branch) => {
   return spawnSync(process.execPath, [ignoreBuildScript], { env, encoding: 'utf8' })
 }
 
-assert.equal(runIgnoreBuild('master').status, 1, 'The production branch must always continue to a Vercel build.')
+assert.equal(runIgnoreBuild('master').status, 1, 'The production branch must continue to the canonical Vercel Git build.')
 assert.equal(runIgnoreBuild('feat/example').status, 0, 'Feature branches must skip redundant automatic Vercel preview builds.')
 assert.equal(runIgnoreBuild('dependabot/npm_and_yarn/example').status, 0, 'Dependency branches must skip redundant automatic Vercel preview builds.')
-assert.equal(runIgnoreBuild(undefined).status, 1, 'Manual or non-Git deployments must continue when no branch context is available.')
+assert.equal(runIgnoreBuild(undefined).status, 1, 'Manual or non-Git fallback deployments must continue when no branch context is available.')
+
+assert.match(
+  productionWorkflowText,
+  /^\s*environment:\s*production\s*$/m,
+  'The production certification job must use the production GitHub Environment.',
+)
+assert.doesNotMatch(
+  productionWorkflowText,
+  /^\s*environment:\s*staging\s*$/m,
+  'A production rollout must never reuse staging as a credential scope or GitHub Deployment environment.',
+)
+assert.ok(
+  productionWorkflowText.includes('id: existing_production'),
+  'Post-CI production governance must identify the existing canonical Vercel Git deployment certification step.',
+)
+assert.ok(
+  productionWorkflowText.includes('continue-on-error: true'),
+  'Existing Git deployment certification must be allowed to fall through to the explicit disaster-recovery deployment path.',
+)
+assert.ok(
+  productionWorkflowText.includes("if: steps.existing_production.outcome != 'success'"),
+  'Vercel credentials and explicit deployment must be conditional on the canonical Git deployment not becoming healthy.',
+)
+assert.ok(
+  productionWorkflowText.indexOf('Certify existing Vercel Git production deployment') <
+    productionWorkflowText.indexOf('Require Vercel fallback deployment credentials'),
+  'The workflow must certify the existing production SHA before reading fallback credentials.',
+)
+for (const credential of ['VERCEL_TOKEN', 'VERCEL_ORG_ID', 'VERCEL_PROJECT_ID']) {
+  assert.ok(
+    productionWorkflowText.includes(`secrets.${credential}`),
+    `Fallback production deployment must source ${credential} from GitHub Environment secrets.`,
+  )
+}
+assert.ok(
+  productionWorkflowText.includes('${name} is not configured'),
+  'Missing fallback credentials must fail with an actionable named-secret error only when fallback is required.',
+)
+assert.ok(
+  productionWorkflowText.includes("Settings > Environments > production > Environment secrets"),
+  'A required fallback credential failure must tell the operator exactly where to configure production secrets.',
+)
+assert.ok(
+  productionWorkflowText.includes('github-deployment-environment: production'),
+  'Fallback Vercel deployments must remain recorded as production deployments.',
+)
+assert.ok(
+  productionWorkflowText.includes('--prod --force'),
+  'Fallback Vercel deployment must remain a forced production deployment of the reviewed SHA.',
+)
+assert.ok(
+  (productionWorkflowText.match(/verify-production-runtime-manifest\.mjs/g) ?? []).length >= 2,
+  'Production governance must certify both the existing Git deployment and the final canonical alias.',
+)
+assert.ok(
+  productionWorkflowText.includes('node scripts/verify-production-identity-boundary.mjs'),
+  'Production governance must certify the CTG One identity boundary after the Wallet SHA is live.',
+)
+assert.ok(
+  productionWorkflowText.includes('CTG_ONE_IDENTITY_PROOF_URL: https://ctgone.com/api/wallet/identity/proof'),
+  'Identity-boundary certification must stay pinned to the canonical CTG One production endpoint.',
+)
+assert.ok(
+  productionWorkflowText.includes('WALLET_ORIGIN: https://ctg-one-wallet.vercel.app'),
+  'Identity-boundary certification must test the canonical production Wallet origin.',
+)
+for (const invariant of [
+  "assert.equal(response.status, 401",
+  "{ error: 'UNAUTHENTICATED' }",
+  "assert.equal(response.status, 204",
+  "assert.equal(response.status, 403",
+  "'access-control-allow-origin'",
+  "'cache-control'",
+  "'x-content-type-options'",
+  "'referrer-policy'",
+]) {
+  assert.ok(identityBoundaryText.includes(invariant), `Production identity boundary verifier is missing invariant: ${invariant}`)
+}
+for (const forbiddenCredential of ['SUPABASE_SERVICE_ROLE_KEY', 'PRIVY_APP_SECRET', 'VERCEL_TOKEN']) {
+  assert.ok(!identityBoundaryText.includes(forbiddenCredential), `Production identity boundary verifier must remain credential-free: ${forbiddenCredential}`)
+}
 
 assert.match(
   productionWorkflowText,
