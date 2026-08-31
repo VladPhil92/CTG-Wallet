@@ -95,6 +95,8 @@ jobs:
               reconciliation: 'ctg-wallet-chain-reconciliation-v1',
               evidence: 'ctg-wallet-canary-evidence-v1',
             },
+            requiredServerMigration: '0091',
+            serverCanaryGuardrailsRequired: true,
             canaryBuildGate: true,
             broadcastBuildGate: false,
             realMoneyCapable: false,
@@ -104,7 +106,7 @@ jobs:
           }
           fs.writeFileSync('dist/canary-candidate-manifest.json', `${JSON.stringify(manifest, null, 2)}\n`)
           NODE
-          node -e "const m=JSON.parse(require('fs').readFileSync('dist/canary-candidate-manifest.json','utf8')); if(m.broadcastBuildGate!==false||m.realMoneyCapable!==false||m.promotionRequired!==true) process.exit(1)"
+          node -e "const m=JSON.parse(require('fs').readFileSync('dist/canary-candidate-manifest.json','utf8')); if(m.requiredServerMigration!=='0091'||m.serverCanaryGuardrailsRequired!==true||m.broadcastBuildGate!==false||m.realMoneyCapable!==false||m.promotionRequired!==true) process.exit(1)"
 
       - name: Write immutable candidate digest inventory
         run: |
