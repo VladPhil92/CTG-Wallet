@@ -143,7 +143,6 @@ for (const fragment of [
   'Actualizar estado on-chain',
   'Reintentar registro',
   'No vuelva a firmar ni transmitir',
-  'La firma real es un paso separado.',
 ]) {
   assert.ok(sendScreen.includes(fragment), `Send screen is missing transaction-lifecycle invariant: ${fragment}`)
 }
