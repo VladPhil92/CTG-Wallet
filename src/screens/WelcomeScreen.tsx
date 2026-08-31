@@ -10,6 +10,7 @@ import { T, fs } from '@/components/ui/tokens'
 import { Button } from '@/components/ui/primitives'
 import { useAuth } from '@/services/authService'
 import { useCanonicalAuth } from '@/providers/CanonicalAuthProvider'
+import { AuthTurnstile, isAuthTurnstileConfigured } from '@/security/AuthTurnstile'
 
 interface Props {
   onComplete: () => void
@@ -81,16 +82,24 @@ function PasswordRecoveryForm({ initialEmail, onBack }: { initialEmail: string; 
   const [error, setError] = useState<string | null>(null)
   const [sent, setSent] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null)
+  const [captchaResetKey, setCaptchaResetKey] = useState(0)
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
     if (submitting || !email.trim()) return
+    if (isAuthTurnstileConfigured && !captchaToken) {
+      setError('Completa la verificación anti-abuso antes de solicitar recuperación.')
+      return
+    }
     setError(null)
     setSubmitting(true)
     try {
-      await requestPasswordReset(email)
+      await requestPasswordReset(email, captchaToken ?? undefined)
       setSent(true)
     } catch {
+      setCaptchaToken(null)
+      setCaptchaResetKey((current) => current + 1)
       setError('No fue posible procesar la solicitud en este momento. Inténtalo nuevamente más tarde.')
     } finally {
       setSubmitting(false)
@@ -123,8 +132,9 @@ function PasswordRecoveryForm({ initialEmail, onBack }: { initialEmail: string; 
       </p>
       <label style={{ color:T.w60, fontSize:12, marginBottom:7 }}>Correo electrónico</label>
       <input value={email} onChange={(event) => setEmail(event.target.value)} type="email" autoComplete="email" required disabled={submitting} style={{ ...inputStyle, marginBottom:14 }} />
+      <AuthTurnstile action="ctg_wallet_recovery" onTokenChange={setCaptchaToken} resetKey={captchaResetKey} />
       {error && <p role="alert" style={{ color:T.red, fontSize:12, lineHeight:1.5, margin:'0 0 14px' }}>{error}</p>}
-      <Button label={submitting ? 'Procesando...' : 'Enviar enlace seguro'} onClick={() => {}} disabled={submitting || !email.trim()} />
+      <Button label={submitting ? 'Procesando...' : 'Enviar enlace seguro'} onClick={() => {}} disabled={submitting || !email.trim() || (isAuthTurnstileConfigured && !captchaToken)} />
       <p style={{ color:T.w25, fontSize:11, lineHeight:1.5, textAlign:'center', marginTop:22 }}>
         Nunca te pediremos el PIN local, una frase semilla ni una clave privada para recuperar tu cuenta.
       </p>
@@ -139,15 +149,23 @@ function CanonicalLoginForm({ onBack }: { onBack: () => void }) {
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [recoverPassword, setRecoverPassword] = useState(false)
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null)
+  const [captchaResetKey, setCaptchaResetKey] = useState(0)
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
     if (submitting) return
+    if (isAuthTurnstileConfigured && !captchaToken) {
+      setError('Completa la verificación anti-abuso antes de iniciar sesión.')
+      return
+    }
     setError(null)
     setSubmitting(true)
     try {
-      await signInWithPassword(email, password)
+      await signInWithPassword(email, password, captchaToken ?? undefined)
     } catch {
+      setCaptchaToken(null)
+      setCaptchaResetKey((current) => current + 1)
       setError('No fue posible iniciar sesión. Verifica tu correo y contraseña de CTG One.')
     } finally {
       setSubmitting(false)
@@ -180,8 +198,9 @@ function CanonicalLoginForm({ onBack }: { onBack: () => void }) {
         ¿Olvidaste tu contraseña?
       </button>
 
+      <AuthTurnstile action="ctg_wallet_login" onTokenChange={setCaptchaToken} resetKey={captchaResetKey} />
       {error && <p role="alert" style={{ color:T.red, fontSize:12, lineHeight:1.5, margin:'0 0 14px' }}>{error}</p>}
-      <Button label={(submitting || isLoading) ? 'Validando...' : 'Entrar a CTG Wallet'} onClick={() => {}} disabled={submitting || isLoading} />
+      <Button label={(submitting || isLoading) ? 'Validando...' : 'Entrar a CTG Wallet'} onClick={() => {}} disabled={submitting || isLoading || (isAuthTurnstileConfigured && !captchaToken)} />
 
       <p style={{ color:T.w25, fontSize:11, lineHeight:1.5, textAlign:'center', marginTop:22 }}>
         La identidad se valida exclusivamente con CTG One. CTG Wallet no crea una contraseña paralela ni reutiliza esa contraseña como PIN local; Privy se utiliza únicamente para la wallet y la firma criptográfica.
