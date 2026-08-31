@@ -2,6 +2,7 @@ import {
   CTG_ONE_POLYGON_CHAIN_ID,
   getCanonicalWalletIdentityLinkUrl,
   getCanonicalWalletIntentAuthorizationUrl,
+  getCanonicalWalletIntentReconciliationUrl,
   getCanonicalWalletIntentSubmissionUrl,
   getCanonicalWalletIntentsUrl,
   getCanonicalWalletOverviewUrl,
@@ -42,6 +43,16 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+function nullableString(value: unknown): string | null | undefined {
+  if (value === null) return null
+  return typeof value === 'string' ? value : undefined
+}
+
+function nullableSafeInteger(value: unknown): number | null | undefined {
+  if (value === null) return null
+  return typeof value === 'number' && Number.isSafeInteger(value) ? value : undefined
+}
+
 export async function fetchCanonicalWalletOverview(
   accessToken: string,
   signal?: AbortSignal,
@@ -73,10 +84,6 @@ export type CanonicalWalletIdentityLinkMode = 'new' | 'legacy_preserve'
  * addresses are intentionally never accepted from this client boundary; the
  * CTG One server derives the embedded address from the verified Privy identity
  * token and re-checks trusted legacy migration evidence before persisting.
- *
- * A successful POST is not signing authority. Callers must refetch the canonical
- * Wallet V2 overview and wait for a verified primary Privy EVM account before
- * enabling blockchain signing.
  */
 export async function linkCanonicalWalletIdentity(
   accessToken: string,
@@ -116,7 +123,7 @@ export async function linkCanonicalWalletIdentity(
     throw new CanonicalWalletApiError('WALLET_IDENTITY_LINK_CONTRACT_VIOLATION', 502)
   }
 
-  if (typeof body !== 'object' || body === null || (body as { ok?: unknown }).ok !== true) {
+  if (!isRecord(body) || body.ok !== true) {
     throw new CanonicalWalletApiError('WALLET_IDENTITY_LINK_CONTRACT_VIOLATION', 502)
   }
 }
@@ -127,7 +134,14 @@ const TX_HASH_RE = /^0x[0-9a-fA-F]{64}$/
 const BASE_UNITS_RE = /^[1-9][0-9]*$/
 const SHA256_RE = /^[0-9a-f]{64}$/
 const WALLET_AUTHORIZATION_VERSION = 'ctg-wallet-authorization-v1' as const
-export const WALLET_SUBMISSION_VERSION = 'ctg-wallet-submission-v1' as const
+export const WALLET_CHAIN_SUBMISSION_VERSION = 'ctg-wallet-chain-submission-v1' as const
+export const WALLET_CHAIN_RECONCILIATION_VERSION = 'ctg-wallet-chain-reconciliation-v1' as const
+
+export type CanonicalWalletChainStatus =
+  | 'pending_external'
+  | 'confirmed_external'
+  | 'reconciled'
+  | 'failed'
 
 export interface CanonicalCryptoSendIntentRequest {
   idempotencyKey: string
@@ -151,13 +165,36 @@ export interface CanonicalWalletIntentAuthorizationResult {
   simulationDigestSha256: string
 }
 
-export interface CanonicalWalletIntentSubmissionResult {
-  version: typeof WALLET_SUBMISSION_VERSION
-  intent: CanonicalWalletIntent
+export interface CanonicalWalletChainSubmissionResult {
+  version: typeof WALLET_CHAIN_SUBMISSION_VERSION
   replayed: boolean
-  submittedAt: string
-  submittedWalletAddress: string
+  intentId: string
+  status: 'submitted'
   txHash: string
+  submittedAt: string
+}
+
+export interface CanonicalWalletChainReconciliationResult {
+  version: typeof WALLET_CHAIN_RECONCILIATION_VERSION
+  replayed: boolean
+  intentId: string
+  status: CanonicalWalletChainStatus
+  txHash: string
+  submittedAt: string
+  chainLastCheckedAt: string | null
+  chainObservedAt: string | null
+  chainConfirmedAt: string | null
+  chainBlockNumber: number | null
+  chainConfirmations: number | null
+  chainFailureCode: string | null
+  settledAt: string | null
+  observation: {
+    status: CanonicalWalletChainStatus
+    blockNumber: number | null
+    confirmations: number | null
+    failureCode: string | null
+    evidenceDigestSha256: string
+  }
 }
 
 function normalizeCryptoSendIntentRequest(
@@ -267,10 +304,9 @@ export async function createCanonicalCryptoSendIntent(
 }
 
 /**
- * Advances a browser-simulated durable intent to `authorized`. The request sends
- * only the contract version. CTG One independently derives the verified primary
- * Privy wallet and executes its own trusted Polygon simulation; browser evidence
- * is UX-only and is never accepted as authorization evidence.
+ * Browser simulation is a user-facing preflight only. CTG One independently
+ * derives the verified primary Privy wallet and performs trusted Polygon
+ * simulation before persisting server authorization evidence.
  */
 export async function authorizeCanonicalCryptoSendIntent(
   accessToken: string,
@@ -364,29 +400,25 @@ export async function authorizeCanonicalCryptoSendIntent(
 }
 
 /**
- * Registers the exact hash returned by the embedded Privy signer. A failed
- * registration must be retried with this same hash; this function never signs,
- * broadcasts or constructs a replacement transaction.
+ * Durably registers the exact hash returned by the embedded Privy signer.
+ * CTG One treats this as an unconfirmed external claim. A failed registration
+ * must be retried with the same hash; this client never broadcasts a replacement
+ * transaction as recovery behavior.
  */
 export async function registerCanonicalCryptoSendSubmission(
   accessToken: string,
   authorizedIntent: CanonicalWalletIntent,
   txHashInput: string,
-  expectedWalletAddress: string,
   signal?: AbortSignal,
-): Promise<CanonicalWalletIntentSubmissionResult> {
+): Promise<CanonicalWalletChainSubmissionResult> {
   const token = accessToken.trim()
   if (!token) throw new CanonicalWalletApiError('CANONICAL_SESSION_REQUIRED', 401)
   if (authorizedIntent.status !== 'authorized' || authorizedIntent.kind !== 'crypto_send') {
-    throw new CanonicalWalletApiError('WALLET_SUBMISSION_INTENT_NOT_AUTHORIZED', 409)
+    throw new CanonicalWalletApiError('WALLET_CHAIN_INTENT_NOT_AUTHORIZED', 409)
   }
 
   const txHash = txHashInput.trim().toLowerCase()
-  if (!TX_HASH_RE.test(txHash)) throw new CanonicalWalletApiError('WALLET_SUBMISSION_TX_HASH_INVALID', 400)
-  const walletAddress = expectedWalletAddress.trim().toLowerCase()
-  if (!EVM_ADDRESS_RE.test(walletAddress)) {
-    throw new CanonicalWalletApiError('WALLET_SUBMISSION_EXPECTED_WALLET_INVALID', 400)
-  }
+  if (!TX_HASH_RE.test(txHash)) throw new CanonicalWalletApiError('WALLET_CHAIN_TX_HASH_INVALID', 400)
 
   const response = await fetch(getCanonicalWalletIntentSubmissionUrl(authorizedIntent.id), {
     method: 'POST',
@@ -395,70 +427,176 @@ export async function registerCanonicalCryptoSendSubmission(
       Authorization: `Bearer ${token}`,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ version: WALLET_SUBMISSION_VERSION, txHash }),
+    body: JSON.stringify({ version: WALLET_CHAIN_SUBMISSION_VERSION, txHash }),
     cache: 'no-store',
     credentials: 'omit',
     signal,
   })
 
-  if (!response.ok) throw await readApiError(response, 'WALLET_SUBMISSION_FAILED')
+  if (!response.ok) throw await readApiError(response, 'WALLET_CHAIN_SUBMISSION_FAILED')
 
   let body: unknown
   try {
     body = await response.json()
   } catch {
-    throw new CanonicalWalletApiError('WALLET_SUBMISSION_CONTRACT_VIOLATION', 502)
+    throw new CanonicalWalletApiError('WALLET_CHAIN_SUBMISSION_CONTRACT_VIOLATION', 502)
   }
 
   if (
     !isRecord(body)
-    || body.version !== WALLET_SUBMISSION_VERSION
+    || body.version !== WALLET_CHAIN_SUBMISSION_VERSION
     || typeof body.replayed !== 'boolean'
+    || body.intentId !== authorizedIntent.id
+    || body.status !== 'submitted'
+    || typeof body.txHash !== 'string'
+    || body.txHash.toLowerCase() !== txHash
     || typeof body.submittedAt !== 'string'
     || Number.isNaN(Date.parse(body.submittedAt))
-    || typeof body.submittedWalletAddress !== 'string'
-    || typeof body.txHash !== 'string'
   ) {
-    throw new CanonicalWalletApiError('WALLET_SUBMISSION_CONTRACT_VIOLATION', 502)
-  }
-
-  let intent: CanonicalWalletIntent
-  try {
-    intent = parseCanonicalWalletIntent(body.intent)
-  } catch {
-    throw new CanonicalWalletApiError('WALLET_SUBMISSION_CONTRACT_VIOLATION', 502)
-  }
-
-  const submittedWalletAddress = body.submittedWalletAddress.toLowerCase()
-  const responseHash = body.txHash.toLowerCase()
-  if (
-    submittedWalletAddress !== walletAddress
-    || responseHash !== txHash
-    || intent.id !== authorizedIntent.id
-    || intent.canonicalUserId !== authorizedIntent.canonicalUserId
-    || intent.status !== 'submitted'
-    || intent.kind !== authorizedIntent.kind
-    || intent.rail !== authorizedIntent.rail
-    || intent.chainId !== authorizedIntent.chainId
-    || intent.assetSymbol !== authorizedIntent.assetSymbol
-    || intent.amountBaseUnits !== authorizedIntent.amountBaseUnits
-    || intent.amountCents !== authorizedIntent.amountCents
-    || intent.destinationAddress?.toLowerCase() !== authorizedIntent.destinationAddress?.toLowerCase()
-    || intent.idempotencyKey !== authorizedIntent.idempotencyKey
-    || intent.txHash?.toLowerCase() !== txHash
-    || intent.externalReference !== null
-    || intent.settledAt !== null
-  ) {
-    throw new CanonicalWalletApiError('WALLET_SUBMISSION_CONTRACT_VIOLATION', 502)
+    throw new CanonicalWalletApiError('WALLET_CHAIN_SUBMISSION_CONTRACT_VIOLATION', 502)
   }
 
   return {
-    version: WALLET_SUBMISSION_VERSION,
-    intent,
+    version: WALLET_CHAIN_SUBMISSION_VERSION,
     replayed: body.replayed,
+    intentId: authorizedIntent.id,
+    status: 'submitted',
+    txHash,
     submittedAt: body.submittedAt,
-    submittedWalletAddress,
-    txHash: responseHash,
+  }
+}
+
+const CHAIN_STATUSES = new Set<CanonicalWalletChainStatus>([
+  'pending_external',
+  'confirmed_external',
+  'reconciled',
+  'failed',
+])
+
+function parseChainStatus(value: unknown): CanonicalWalletChainStatus | null {
+  return typeof value === 'string' && CHAIN_STATUSES.has(value as CanonicalWalletChainStatus)
+    ? value as CanonicalWalletChainStatus
+    : null
+}
+
+/**
+ * Requests a fresh server-side Polygon observation for an already registered
+ * hash. The client supplies only the reconciliation contract version; tx hash,
+ * confirmation count, receipt state and evidence digest are all derived by CTG
+ * One from canonical intent state and trusted RPC reads.
+ */
+export async function reconcileCanonicalCryptoSendIntent(
+  accessToken: string,
+  intentIdInput: string,
+  expectedTxHashInput: string,
+  signal?: AbortSignal,
+): Promise<CanonicalWalletChainReconciliationResult> {
+  const token = accessToken.trim()
+  if (!token) throw new CanonicalWalletApiError('CANONICAL_SESSION_REQUIRED', 401)
+  const intentId = intentIdInput.trim()
+  const expectedTxHash = expectedTxHashInput.trim().toLowerCase()
+  if (!TX_HASH_RE.test(expectedTxHash)) throw new CanonicalWalletApiError('WALLET_CHAIN_TX_HASH_INVALID', 400)
+
+  const response = await fetch(getCanonicalWalletIntentReconciliationUrl(intentId), {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ version: WALLET_CHAIN_RECONCILIATION_VERSION }),
+    cache: 'no-store',
+    credentials: 'omit',
+    signal,
+  })
+
+  if (!response.ok) throw await readApiError(response, 'WALLET_CHAIN_RECONCILIATION_FAILED')
+
+  let body: unknown
+  try {
+    body = await response.json()
+  } catch {
+    throw new CanonicalWalletApiError('WALLET_CHAIN_RECONCILIATION_CONTRACT_VIOLATION', 502)
+  }
+
+  if (!isRecord(body) || !isRecord(body.observation)) {
+    throw new CanonicalWalletApiError('WALLET_CHAIN_RECONCILIATION_CONTRACT_VIOLATION', 502)
+  }
+
+  const status = parseChainStatus(body.status)
+  const observationStatus = parseChainStatus(body.observation.status)
+  const txHash = typeof body.txHash === 'string' ? body.txHash.toLowerCase() : ''
+  const evidenceDigest = typeof body.observation.evidenceDigestSha256 === 'string'
+    ? body.observation.evidenceDigestSha256.toLowerCase()
+    : ''
+  const chainLastCheckedAt = nullableString(body.chainLastCheckedAt)
+  const chainObservedAt = nullableString(body.chainObservedAt)
+  const chainConfirmedAt = nullableString(body.chainConfirmedAt)
+  const settledAt = nullableString(body.settledAt)
+  const chainFailureCode = nullableString(body.chainFailureCode)
+  const observationFailureCode = nullableString(body.observation.failureCode)
+  const chainBlockNumber = nullableSafeInteger(body.chainBlockNumber)
+  const chainConfirmations = nullableSafeInteger(body.chainConfirmations)
+  const observationBlockNumber = nullableSafeInteger(body.observation.blockNumber)
+  const observationConfirmations = nullableSafeInteger(body.observation.confirmations)
+
+  const dates = [body.submittedAt, chainLastCheckedAt, chainObservedAt, chainConfirmedAt, settledAt]
+  const invalidDate = dates.some(value => value !== null && (typeof value !== 'string' || Number.isNaN(Date.parse(value))))
+  const invalidNullable = [
+    chainLastCheckedAt,
+    chainObservedAt,
+    chainConfirmedAt,
+    settledAt,
+    chainFailureCode,
+    observationFailureCode,
+    chainBlockNumber,
+    chainConfirmations,
+    observationBlockNumber,
+    observationConfirmations,
+  ].some(value => value === undefined)
+
+  if (
+    body.version !== WALLET_CHAIN_RECONCILIATION_VERSION
+    || typeof body.replayed !== 'boolean'
+    || body.intentId !== intentId
+    || txHash !== expectedTxHash
+    || !status
+    || !observationStatus
+    || status !== observationStatus
+    || typeof body.submittedAt !== 'string'
+    || Number.isNaN(Date.parse(body.submittedAt))
+    || invalidDate
+    || invalidNullable
+    || !SHA256_RE.test(evidenceDigest)
+    || (chainBlockNumber !== null && chainBlockNumber !== undefined && chainBlockNumber <= 0)
+    || (chainConfirmations !== null && chainConfirmations !== undefined && chainConfirmations < 0)
+    || (observationBlockNumber !== null && observationBlockNumber !== undefined && observationBlockNumber <= 0)
+    || (observationConfirmations !== null && observationConfirmations !== undefined && observationConfirmations < 0)
+  ) {
+    throw new CanonicalWalletApiError('WALLET_CHAIN_RECONCILIATION_CONTRACT_VIOLATION', 502)
+  }
+
+  return {
+    version: WALLET_CHAIN_RECONCILIATION_VERSION,
+    replayed: body.replayed,
+    intentId,
+    status,
+    txHash,
+    submittedAt: body.submittedAt,
+    chainLastCheckedAt: chainLastCheckedAt as string | null,
+    chainObservedAt: chainObservedAt as string | null,
+    chainConfirmedAt: chainConfirmedAt as string | null,
+    chainBlockNumber: chainBlockNumber as number | null,
+    chainConfirmations: chainConfirmations as number | null,
+    chainFailureCode: chainFailureCode as string | null,
+    settledAt: settledAt as string | null,
+    observation: {
+      status: observationStatus,
+      blockNumber: observationBlockNumber as number | null,
+      confirmations: observationConfirmations as number | null,
+      failureCode: observationFailureCode as string | null,
+      evidenceDigestSha256: evidenceDigest,
+    },
   }
 }
 

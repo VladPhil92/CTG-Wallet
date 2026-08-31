@@ -7,13 +7,7 @@
 
 import { useCallback, useMemo } from 'react'
 import { usePrivy, useWallets } from '@privy-io/react-auth'
-import { useCanonicalWalletOverview } from '@/hooks/useCanonicalWalletOverview'
 import { useCanonicalAuth } from '@/providers/CanonicalAuthProvider'
-import {
-  assertCanonicalWalletAddress,
-  CanonicalIdentityError,
-  resolveVerifiedPrimaryPrivyEvmWallet,
-} from '@/services/canonicalIdentity'
 import type { WalletUser } from '@/types'
 
 export { usePrivy, useWallets }
@@ -87,50 +81,25 @@ export function useAuth(): AuthState {
   }
 }
 
+/**
+ * Legacy compatibility hook.
+ *
+ * Direct provider/signer access used to be exposed here. That would allow a
+ * caller to bypass the canonical durable-intent lifecycle and its same-hash
+ * registration/reconciliation controls. The compatibility surface therefore
+ * fails closed. The only reviewed runtime path that may obtain an EVM signer is
+ * `walletSendExecution.ts`, after CTG One authorization and a second explicit
+ * user confirmation.
+ */
 export function useWalletSigner() {
-  const { wallets } = useWallets()
-  const { isAuthenticated } = useCanonicalAuth()
-  const {
-    data: canonicalOverview,
-    isPending: canonicalOverviewPending,
-  } = useCanonicalWalletOverview()
+  const disabled = useCallback(async (): Promise<never> => {
+    throw new Error('LEGACY_WALLET_SIGNER_DISABLED_USE_CANONICAL_SEND')
+  }, [])
 
-  const getEthersProvider = useCallback(async () => {
-    if (!isAuthenticated) throw new Error('Canonical CTG One session required')
-
-    const embeddedWallet = wallets.find(wallet => wallet.walletClientType === 'privy')
-    if (!embeddedWallet) {
-      throw new CanonicalIdentityError(
-        'CANONICAL_WALLET_NOT_LINKED',
-        'No Privy embedded wallet is available for the canonical CTG identity.',
-      )
-    }
-
-    if (!canonicalOverview) {
-      throw new CanonicalIdentityError(
-        'CANONICAL_WALLET_UNAVAILABLE',
-        canonicalOverviewPending
-          ? 'Canonical wallet identity verification is still pending.'
-          : 'Canonical wallet identity verification is unavailable. Signing remains disabled.',
-      )
-    }
-
-    const canonicalWallet = resolveVerifiedPrimaryPrivyEvmWallet(
-      canonicalOverview.externalAccounts,
-    )
-    assertCanonicalWalletAddress(embeddedWallet.address, canonicalWallet.address)
-
-    const eip1193Provider = await embeddedWallet.getEthereumProvider()
-    const { BrowserProvider } = await import('ethers')
-    return new BrowserProvider(eip1193Provider as import('ethers').Eip1193Provider)
-  }, [canonicalOverview, canonicalOverviewPending, isAuthenticated, wallets])
-
-  const getSigner = useCallback(async () => {
-    const provider = await getEthersProvider()
-    return provider.getSigner()
-  }, [getEthersProvider])
-
-  return { getEthersProvider, getSigner }
+  return {
+    getEthersProvider: disabled,
+    getSigner: disabled,
+  }
 }
 
 export function useOnboardingStatus() {

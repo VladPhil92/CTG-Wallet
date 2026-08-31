@@ -68,7 +68,8 @@ for (const fragment of [
   'web, PWA, Android and iOS',
   'ctg_ledger_v2',
   'Saldo CTG',
-  'ctg-wallet-submission-v1',
+  'ctg-wallet-chain-submission-v1',
+  'ctg-wallet-chain-reconciliation-v1',
 ]) {
   assert.ok(readme.includes(fragment), `README is missing canonical wallet statement: ${fragment}`)
 }
@@ -97,6 +98,7 @@ assert.ok(canonicalConfig.includes('isSupportedCtgOneCopBalanceAuthority'), 'COP
 assert.ok(canonicalConfig.includes('CTG_ONE_POLYGON_CHAIN_ID = 137'), 'Polygon chain authority must remain centralized.')
 assert.ok(canonicalConfig.includes("CTG_ONE_WALLET_IDENTITY_LINK_PATH = '/api/wallet/identity/link'"), 'Trusted identity-link endpoint must be pinned to CTG One.')
 assert.ok(canonicalConfig.includes('getCanonicalWalletIntentSubmissionUrl'), 'Wallet submission endpoint must be derived from canonical CTG One config.')
+assert.ok(canonicalConfig.includes('getCanonicalWalletIntentReconciliationUrl'), 'Wallet reconciliation endpoint must be derived from canonical CTG One config.')
 assert.ok(canonicalOverview.includes('isSupportedCtgOneCopBalanceAuthority'), 'Overview parser must validate the centralized COP authority allow-list.')
 assert.ok(canonicalOverview.includes("balanceAuthority === 'ctg_ledger_v2'"), 'Overview parser must explicitly recognize ledger authority.')
 assert.ok(canonicalOverview.includes('journalPostingEnabled !== expectedJournalPosting'), 'Partial ledger cutovers must fail closed.')
@@ -116,6 +118,9 @@ for (const fragment of [
 for (const forbidden of ['walletAddress:', 'evmAddress:', 'expectedLegacyWalletAddress:']) {
   assert.ok(!canonicalApi.includes(forbidden), `Trusted identity-link client must not submit browser wallet provenance: ${forbidden}`)
 }
+assert.ok(canonicalApi.includes("WALLET_CHAIN_SUBMISSION_VERSION = 'ctg-wallet-chain-submission-v1'"), 'Client submission contract must match CTG One 0088.')
+assert.ok(canonicalApi.includes("WALLET_CHAIN_RECONCILIATION_VERSION = 'ctg-wallet-chain-reconciliation-v1'"), 'Client reconciliation contract must match CTG One 0088.')
+assert.ok(canonicalApi.includes('body: JSON.stringify({ version: WALLET_CHAIN_RECONCILIATION_VERSION })'), 'Reconciliation request must contain only the contract version.')
 
 assert.ok(identityLinkHook.includes("VITE_CANONICAL_WALLET_IDENTITY_LINK_ENABLED === 'true'"), 'Identity linking must require its dedicated rollout flag.')
 assert.ok(identityLinkHook.includes("VITE_PRIVY_JWT_AUTH_ENABLED === 'true'"), 'Identity linking must also require canonical Privy JWT auth.')
