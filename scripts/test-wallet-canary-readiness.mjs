@@ -36,17 +36,19 @@ assert.equal(pkg.engines?.node, '>=24.20.0 <25.0.0', 'Canary readiness must use 
 assert.ok(env.includes('VITE_CANONICAL_WALLET_BROADCAST_ENABLED=false'), 'Broadcast must remain disabled by default.')
 
 for (const fragment of [
+  "VITE_CANONICAL_WALLET_CANARY_BUILD === 'true'",
   "VITE_CANONICAL_WALLET_BROADCAST_ENABLED === 'true'",
-  'persistPendingWalletSubmissionRecovery(authorized, txHash)',
-  'await registerExistingHash(txHash)',
+  'revalidateCanonicalWalletExecution(',
+  'persistPendingWalletSubmissionRecovery(executionAuthorization, txHash)',
+  'await registerExistingHash(txHash, executionAuthorization)',
   'reconcileCanonicalCryptoSendIntent(',
   'No vuelva a firmar ni transmitir',
 ]) {
   assert.ok(sendScreen.includes(fragment), `Send lifecycle is missing canary invariant: ${fragment}`)
 }
 
-const persistIndex = sendScreen.indexOf('persistPendingWalletSubmissionRecovery(authorized, txHash)')
-const registerIndex = sendScreen.indexOf('await registerExistingHash(txHash)')
+const persistIndex = sendScreen.indexOf('persistPendingWalletSubmissionRecovery(executionAuthorization, txHash)')
+const registerIndex = sendScreen.indexOf('await registerExistingHash(txHash, executionAuthorization)')
 assert.ok(persistIndex >= 0 && registerIndex > persistIndex, 'Tx hash must be persisted before registration.')
 assert.ok(
   sendScreen.includes('if (!authorized || pendingRegistrationHash || submitted) return false'),
