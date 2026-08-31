@@ -188,7 +188,7 @@ jobs:
           test -s dist/canary-files.sha256
 
       - name: Upload canary artifact only
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: ctg-wallet-polygon-canary-${{ github.sha }}
           path: dist/
