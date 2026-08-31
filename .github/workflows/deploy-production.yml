@@ -122,6 +122,7 @@ jobs:
       - name: Certify CTG One production identity boundary
         env:
           CTG_ONE_IDENTITY_PROOF_URL: https://ctgone.com/api/wallet/identity/proof
+          CTG_ONE_IDENTITY_LINK_URL: https://ctgone.com/api/wallet/identity/link
           WALLET_ORIGIN: https://ctg-one-wallet.vercel.app
           IDENTITY_BOUNDARY_ATTEMPTS: '6'
           IDENTITY_BOUNDARY_INTERVAL_MS: '10000'
