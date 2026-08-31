@@ -3,21 +3,21 @@ import { T, br } from './tokens'
 import { Spinner } from './primitives'
 
 interface PinScreenProps {
-  title: string
+  title:     string
   subtitle?: string
   onConfirm: (pin: string) => Promise<boolean>
   onCancel?: () => void
   onForgotPin?: () => void
-  overlay?: boolean // render as absolute overlay vs full screen
+  overlay?:  boolean   // render as absolute overlay vs full screen
 }
 
 export const PinScreen: React.FC<PinScreenProps> = ({
   title, subtitle, onConfirm, onCancel, onForgotPin, overlay = true,
 }) => {
-  const [pin, setPin] = useState<string[]>([])
-  const [error, setError] = useState(false)
+  const [pin,     setPin]     = useState<string[]>([])
+  const [error,   setError]   = useState(false)
   const [loading, setLoading] = useState(false)
-  const [attempts, setAttempts] = useState(0)
+  const [attempts,setAttempts]= useState(0)
   const [lockedUntil, setLockedUntil] = useState<number | null>(null)
 
   const MAX_ATTEMPTS = 5
@@ -37,7 +37,7 @@ export const PinScreen: React.FC<PinScreenProps> = ({
 
   const press = useCallback(async (key: string) => {
     if (loading || lockedUntil !== null) return
-    if (key === 'del') { setPin(previous => previous.slice(0, -1)); return }
+    if (key === 'del') { setPin(p => p.slice(0, -1)); return }
 
     const next = [...pin, key]
     setPin(next)
@@ -58,11 +58,11 @@ export const PinScreen: React.FC<PinScreenProps> = ({
         if (failedAttempts >= MAX_ATTEMPTS) {
           setLockedUntil(Date.now() + LOCKOUT_MS)
         }
-        await new Promise(resolve => setTimeout(resolve, 600))
+        await new Promise(r => setTimeout(r, 600))
         setPin([])
         setError(false)
       }
-      // If valid, parent handles navigation.
+      // if valid, parent handles navigation
     }
   }, [pin, loading, attempts, lockedUntil, onConfirm])
 
@@ -74,6 +74,7 @@ export const PinScreen: React.FC<PinScreenProps> = ({
 
   return (
     <div style={wrapperStyle}>
+      {/* Icon */}
       <div style={{ width:56, height:56, borderRadius:'50%', background:T.goldD, border:`1px solid ${T.brdA}`, display:'flex', alignItems:'center', justifyContent:'center', marginBottom:18 }}>
         <svg width={26} height={26} viewBox="0 0 24 24" fill="none" stroke={T.gold} strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round">
           <rect x="3" y="11" width="18" height="11" rx="2"/>
@@ -90,12 +91,13 @@ export const PinScreen: React.FC<PinScreenProps> = ({
           : subtitle ?? 'Ingresa tu PIN de 4 dígitos'}
       </p>
 
+      {/* Dots */}
       <div className={error ? 'shake' : ''} style={{ display:'flex', gap:14, marginBottom:28 }}>
-        {[0,1,2,3].map(index => (
-          <div key={index} style={{
+        {[0,1,2,3].map(i => (
+          <div key={i} style={{
             width:13, height:13, borderRadius:'50%',
             border: `2px solid ${error ? T.red : T.gold}`,
-            background: pin.length > index ? (error ? T.red : T.gold) : 'transparent',
+            background: pin.length > i ? (error ? T.red : T.gold) : 'transparent',
             transition: 'all 0.15s',
           }}/>
         ))}
@@ -103,27 +105,28 @@ export const PinScreen: React.FC<PinScreenProps> = ({
 
       {loading && <Spinner size={20} style={{ marginBottom:12 } as React.CSSProperties}/>}
 
+      {/* Keypad */}
       {!locked && !loading && (
         <div style={{ display:'grid', gridTemplateColumns:'repeat(3,1fr)', gap:9, width:'100%' }}>
-          {[1,2,3,4,5,6,7,8,9,'',0,'del'].map((key, index) => (
+          {[1,2,3,4,5,6,7,8,9,'',0,'del'].map((k, i) => (
             <button
-              key={index}
-              onClick={() => key !== '' && press(String(key))}
+              key={i}
+              onClick={() => k !== '' && press(String(k))}
               style={{
                 height:54, borderRadius:br.md,
                 border: `1px solid ${T.brd}`,
-                fontSize: key === 'del' ? 16 : 20,
+                fontSize: k === 'del' ? 16 : 20,
                 fontWeight: 400,
-                cursor: key === '' ? 'default' : 'pointer',
-                background: key === '' ? 'transparent' : T.bg3,
+                cursor: k === '' ? 'default' : 'pointer',
+                background: k === '' ? 'transparent' : T.bg3,
                 color: error ? T.red : T.w,
-                visibility: key === '' ? 'hidden' : 'visible',
+                visibility: k === '' ? 'hidden' : 'visible',
                 display:'flex', alignItems:'center', justifyContent:'center',
                 fontFamily:'inherit',
                 transition: 'background 0.1s',
               }}
             >
-              {key === 'del' ? '⌫' : key}
+              {k === 'del' ? '⌫' : k}
             </button>
           ))}
         </div>
@@ -158,24 +161,26 @@ export const PinScreen: React.FC<PinScreenProps> = ({
   )
 }
 
+// ── TRANSACTION CONFIRM MODAL ──────────────────────────────
 interface ConfirmTxModalProps {
-  title: string
-  details: Array<{ label: string; value: string }>
-  notice?: string
+  title:    string
+  details:  Array<{ label: string; value: string }>
+  notice?:  string
   onConfirm: (pin: string) => Promise<boolean>
-  onCancel: () => void
+  onCancel:  () => void
 }
 
 export const ConfirmTxModal: React.FC<ConfirmTxModalProps> = ({
   title, details, notice, onConfirm, onCancel,
 }) => (
   <div style={{ position:'absolute', inset:0, background:'rgba(4,4,4,0.97)', backdropFilter:'blur(20px)', zIndex:200, display:'flex', flexDirection:'column', overflowY:'auto' }}>
+    {/* Summary */}
     <div style={{ padding:'28px 24px 18px', borderBottom:`1px solid ${T.brd}`, flexShrink:0 }}>
       <p style={{ fontSize:15, fontWeight:600, color:T.w, margin:'0 0 14px' }}>{title}</p>
-      {details.map((detail, index) => (
-        <div key={index} style={{ display:'flex', gap:16, justifyContent:'space-between', alignItems:'flex-start', padding:'7px 0', borderBottom:`1px solid ${T.w04}` }}>
-          <span style={{ fontSize:11, color:T.w40, flexShrink:0 }}>{detail.label}</span>
-          <span style={{ fontSize:11, color:T.w, textAlign:'right', maxWidth:'68%', overflowWrap:'anywhere', fontFamily:detail.label === 'Para' ? 'monospace' : 'inherit' }}>{detail.value}</span>
+      {details.map((d, i) => (
+        <div key={i} style={{ display:'flex', gap:16, justifyContent:'space-between', alignItems:'flex-start', padding:'7px 0', borderBottom:`1px solid ${T.w04}` }}>
+          <span style={{ fontSize:11, color:T.w40, flexShrink:0 }}>{d.label}</span>
+          <span style={{ fontSize:11, color:T.w, textAlign:'right', maxWidth:'68%', overflowWrap:'anywhere', fontFamily:d.label === 'Para' ? 'monospace' : 'inherit' }}>{d.value}</span>
         </div>
       ))}
       {notice && (
@@ -184,6 +189,12 @@ export const ConfirmTxModal: React.FC<ConfirmTxModalProps> = ({
         </p>
       )}
     </div>
-    <PinScreen title="Confirmar con PIN" onConfirm={onConfirm} onCancel={onCancel} overlay={false}/>
+    {/* PIN */}
+    <PinScreen
+      title="Confirmar con PIN"
+      onConfirm={onConfirm}
+      onCancel={onCancel}
+      overlay={false}
+    />
   </div>
 )
