@@ -40,7 +40,11 @@ requireFragments(proof, 'identity proof verifier', [
   "'privyUserId' in proof",
   "throw new CanonicalWalletIdentityProofError('WALLET_IDENTITY_PROOF_PRINCIPAL_DISCLOSURE'",
   "].join('\\0')",
-  'sha256(toUtf8Bytes(material)).slice(2)',
+  'const subtle = globalThis.crypto?.subtle',
+  "throw new CanonicalWalletIdentityProofError('WALLET_IDENTITY_PROOF_CRYPTO_UNAVAILABLE'",
+  'new TextEncoder().encode(material)',
+  "subtle.digest('SHA-256', bytes)",
+  "byte.toString(16).padStart(2, '0')",
   "'WALLET_IDENTITY_PROOF_CANONICAL_USER_MISMATCH'",
   "'WALLET_IDENTITY_PROOF_WALLET_MISMATCH'",
   "'WALLET_IDENTITY_PROOF_LINK_MODE_MISMATCH'",
@@ -52,6 +56,10 @@ for (const forbidden of ['localStorage', 'sessionStorage', '.setItem(', '.postMe
   if (proof.includes(forbidden)) {
     throw new Error(`identity proof verifier must not persist or export proof state: ${forbidden}`)
   }
+}
+
+if (proof.includes("from 'ethers'")) {
+  throw new Error('identity proof hashing must remain browser-native and independent from EVM BytesLike coercion')
 }
 
 requireFragments(hook, 'identity proof query', [
