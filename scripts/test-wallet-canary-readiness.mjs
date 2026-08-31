@@ -61,6 +61,8 @@ for (const forbidden of ['getEthereumProvider(', '.getSigner(', '.sendTransactio
 for (const fragment of [
   'revalidateCanonicalWalletExecution(',
   'assertCanonicalWalletCanaryReadyForExecution(token, signal)',
+  'bindCanonicalWalletCanaryClient(token, original.id, signal)',
+  'clientBinding.intentId !== original.id',
   'getCanonicalWalletIntentExecutionRevalidationUrl(original.id)',
   "body.replayed !== true",
   "original.status !== 'authorized'",
@@ -76,9 +78,11 @@ for (const forbidden of ['.getSigner(', '.sendTransaction(', 'eth_sendTransactio
 }
 
 const readinessIndex = revalidation.indexOf('await assertCanonicalWalletCanaryReadyForExecution(token, signal)')
+const bindingIndex = revalidation.indexOf('await bindCanonicalWalletCanaryClient(token, original.id, signal)')
 const authorizationFetchIndex = revalidation.indexOf('getCanonicalWalletIntentExecutionRevalidationUrl(original.id)')
-assert.ok(readinessIndex >= 0, 'Authenticated server canary execution preflight is required before execution revalidation.')
-assert.ok(authorizationFetchIndex > readinessIndex, 'Infrastructure/identity execution preflight must happen before the final authorization replay.')
+assert.ok(readinessIndex >= 0, 'Authenticated server canary execution preflight is required.')
+assert.ok(bindingIndex > readinessIndex, 'Reviewed client provenance must bind only after current preflight succeeds.')
+assert.ok(authorizationFetchIndex > bindingIndex, 'Durable client provenance must bind before the final authorization replay.')
 
 for (const fragment of [
   "VITE_CANONICAL_WALLET_CANARY_BUILD === 'true'",
@@ -91,6 +95,7 @@ for (const fragment of [
   'persistPendingWalletSubmissionRecovery(executionAuthorization, txHash)',
   'registerExistingHash(txHash, executionAuthorization)',
   'if (!authorized || pendingRegistrationHash || submitted) return false',
+  '<CanaryEvidenceActions intentId={intent.id} terminal={terminal} />',
 ]) {
   assert.ok(sendScreen.includes(fragment), `Send screen missing canary invariant: ${fragment}`)
 }
@@ -105,9 +110,9 @@ const broadcastProviderIndex = sendScreen.indexOf('const ethereumProvider = awai
 const broadcastIndex = sendScreen.indexOf('const txHash = await broadcastCanonicalWalletSend(', revalidateIndex)
 const persistIndex = sendScreen.indexOf('persistPendingWalletSubmissionRecovery(executionAuthorization, txHash)')
 const registerIndex = sendScreen.indexOf('await registerExistingHash(txHash, executionAuthorization)')
-assert.ok(revalidateIndex >= 0, 'Pre-broadcast server execution revalidation is required.')
-assert.ok(broadcastProviderIndex > revalidateIndex, 'Execution preflight + authorization replay must finish before Privy provider access in the broadcast path.')
-assert.ok(broadcastIndex > broadcastProviderIndex, 'Broadcast must happen only after server preflight/revalidation and provider acquisition.')
+assert.ok(revalidateIndex >= 0, 'Pre-broadcast server execution boundary is required.')
+assert.ok(broadcastProviderIndex > revalidateIndex, 'Preflight + durable provenance + authorization replay must finish before Privy provider access in the broadcast path.')
+assert.ok(broadcastIndex > broadcastProviderIndex, 'Broadcast must happen only after the server execution boundary and provider acquisition.')
 assert.ok(persistIndex > broadcastIndex, 'Returned tx hash must be persisted after broadcast.')
 assert.ok(registerIndex > persistIndex, 'Same hash must be persisted before CTG One registration.')
 
@@ -126,6 +131,11 @@ for (const fragment of [
   "VITE_CANONICAL_WALLET_BROADCAST_ENABLED: 'false'",
   "VITE_CANONICAL_WALLET_CANARY_BUILD: 'true'",
   "VITE_CANONICAL_WALLET_BROADCAST_ENABLED: 'true'",
+  'Verify commit provenance is embedded in built artifact',
+  '"durableClientBindingRequired": true',
+  '"terminalEvidenceBundleRequired": true',
+  '"automaticDeployment": false',
+  'canary-files.sha256',
   'Upload canary artifact only',
   'retention-days: 1',
 ]) {
@@ -138,11 +148,14 @@ for (const forbidden of ['vercel-action', 'firebase deploy', 'supabase db push']
 for (const fragment of [
   'non-bypassable for fresh authorization',
   'fresh signing authority cannot be created',
+  'durable client commit binding',
   'Last-moment kill-switch',
   'persist that exact hash first',
+  'terminal evidence bundle',
+  'restore `WALLET_CRYPTO_SEND_EXECUTION_MODE=disabled`',
   'Public rollout, COP withdrawal, P2P, swaps and multi-chain money movement are outside this phase.',
 ]) {
   assert.ok(readinessDoc.includes(fragment), `Canary readiness documentation missing invariant: ${fragment}`)
 }
 
-console.log('CTG One Wallet Polygon Canary Readiness invariants: PASS')
+console.log('CTG One Wallet Polygon Canary operator execution invariants: PASS')
