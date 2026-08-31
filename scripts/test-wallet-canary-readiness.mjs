@@ -135,6 +135,8 @@ for (const fragment of [
   "VITE_CANONICAL_WALLET_CANARY_BUILD: 'true'",
   "VITE_CANONICAL_WALLET_BROADCAST_ENABLED: 'true'",
   'Verify commit provenance is embedded in built artifact',
+  "requiredServerMigration: '0091'",
+  'serverCanaryGuardrailsRequired: true',
   'durableClientBindingRequired: true',
   'terminalEvidenceBundleRequired: true',
   'automaticDeployment: false',
@@ -144,8 +146,15 @@ for (const fragment of [
 ]) {
   assert.ok(canaryWorkflow.includes(fragment), `Canary workflow missing safety invariant: ${fragment}`)
 }
-for (const forbidden of ['vercel-action', 'firebase deploy', 'supabase db push']) {
-  assert.ok(!canaryWorkflow.includes(forbidden), `Canary workflow must build an artifact, not deploy automatically: ${forbidden}`)
+for (const forbidden of [
+  'vercel-action',
+  'firebase deploy',
+  'supabase db push',
+  'WALLET_CRYPTO_SEND_CANARY_ASSET_SYMBOL',
+  'WALLET_CRYPTO_SEND_CANARY_MAX_AMOUNT_BASE_UNITS',
+  'WALLET_CRYPTO_SEND_CANARY_DESTINATION_ADDRESS',
+]) {
+  assert.ok(!canaryWorkflow.includes(forbidden), `Canary workflow must not deploy or receive server-only guardrail values: ${forbidden}`)
 }
 
 for (const fragment of [
@@ -156,9 +165,16 @@ for (const fragment of [
   'persist that exact hash first',
   'terminal evidence bundle',
   'restore `WALLET_CRYPTO_SEND_EXECUTION_MODE=disabled`',
+  '0091_wallet_canary_execution_guardrails_v1',
+  'canaryGuardrailsConfigured=true',
+  'WALLET_CRYPTO_SEND_CANARY_ASSET_SYMBOL',
+  'WALLET_CRYPTO_SEND_CANARY_MAX_AMOUNT_BASE_UNITS',
+  'WALLET_CRYPTO_SEND_CANARY_DESTINATION_ADDRESS',
+  'All three values must be configured together.',
+  'single-flight',
   'Public rollout, COP withdrawal, P2P, swaps and multi-chain money movement are outside this phase.',
 ]) {
   assert.ok(readinessDoc.includes(fragment), `Canary readiness documentation missing invariant: ${fragment}`)
 }
 
-console.log('CTG One Wallet Polygon Canary server-guarded operator execution invariants: PASS')
+console.log('CTG One Wallet Polygon Canary migration-0091 guardrail execution invariants: PASS')
