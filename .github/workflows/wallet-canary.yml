@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       candidate_run_id:
-        description: 'Successful Build Polygon Canary Candidate workflow run ID for this exact master commit'
+        description: 'Successful Build Polygon Canary Candidate workflow run ID for this exact master commit and CTG One origin'
         required: true
         type: string
       confirmation:
@@ -12,7 +12,7 @@ on:
         required: true
         type: string
       ctg_one_base_url:
-        description: 'Canonical CTG One HTTPS origin'
+        description: 'Canonical CTG One HTTPS origin; must exactly match the reviewed candidate manifest'
         required: true
         default: 'https://ctgone.com'
         type: string
@@ -46,11 +46,12 @@ jobs:
             *) echo "Canary CTG One origin must use HTTPS" >&2; exit 1 ;;
           esac
 
-      - name: Validate successful non-broadcast candidate for this master commit
+      - name: Validate candidate run provenance and artifact
         env:
           GH_TOKEN: ${{ github.token }}
           CANDIDATE_RUN_ID: ${{ inputs.candidate_run_id }}
           EXPECTED_COMMIT: ${{ github.sha }}
+          EXPECTED_CTG_ONE_BASE_URL: ${{ inputs.ctg_one_base_url }}
         run: |
           set -euo pipefail
           case "$CANDIDATE_RUN_ID" in
@@ -73,6 +74,31 @@ jobs:
           printf '%s' "$artifacts_json" | jq -e --arg name "$expected_name" '
             any(.artifacts[]; .name == $name and .expired == false)
           ' >/dev/null
+
+          rm -rf candidate-artifact
+          gh run download "$CANDIDATE_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$expected_name" --dir candidate-artifact
+          test -f candidate-artifact/canary-candidate-manifest.json
+          test -f candidate-artifact/canary-candidate-files.sha256
+
+          jq -e --arg sha "$EXPECTED_COMMIT" --arg origin "$EXPECTED_CTG_ONE_BASE_URL" '
+            .kind == "ctg-wallet-polygon-canary-candidate-v1" and
+            .repository == env.GITHUB_REPOSITORY and
+            .commit == $sha and
+            .sourceRef == "refs/heads/master" and
+            .ctgOneBaseUrl == $origin and
+            .chainId == 137 and
+            .canaryBuildGate == true and
+            .broadcastBuildGate == false and
+            .realMoneyCapable == false and
+            .promotionRequired == true and
+            .automaticDeployment == false and
+            .artifactIntegrityFile == "canary-candidate-files.sha256"
+          ' candidate-artifact/canary-candidate-manifest.json >/dev/null
+
+          (
+            cd candidate-artifact
+            sha256sum --check canary-candidate-files.sha256 >/dev/null
+          )
 
       - name: Checkout code
         uses: actions/checkout@v6
@@ -135,6 +161,8 @@ jobs:
             },
             candidateArtifactRequired: true,
             candidateCommitMatchRequired: true,
+            candidateOriginMatchRequired: true,
+            candidateIntegrityVerificationRequired: true,
             candidateWorkflowPathRequired: true,
             masterSourceRequired: true,
             broadcastBuildGate: true,
@@ -147,7 +175,7 @@ jobs:
           }
           fs.writeFileSync('dist/canary-manifest.json', `${JSON.stringify(manifest, null, 2)}\n`)
           NODE
-          node -e "const m=JSON.parse(require('fs').readFileSync('dist/canary-manifest.json','utf8')); if(m.candidateArtifactRequired!==true||m.candidateCommitMatchRequired!==true||m.candidateWorkflowPathRequired!==true||m.masterSourceRequired!==true||m.broadcastBuildGate!==true) process.exit(1)"
+          node -e "const m=JSON.parse(require('fs').readFileSync('dist/canary-manifest.json','utf8')); if(m.candidateArtifactRequired!==true||m.candidateCommitMatchRequired!==true||m.candidateOriginMatchRequired!==true||m.candidateIntegrityVerificationRequired!==true||m.candidateWorkflowPathRequired!==true||m.masterSourceRequired!==true||m.broadcastBuildGate!==true) process.exit(1)"
 
       - name: Write immutable artifact digest inventory
         run: |
