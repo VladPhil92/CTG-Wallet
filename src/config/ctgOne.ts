@@ -7,6 +7,7 @@ export const CTG_ONE_WALLET_IDENTITY_LINK_PATH = '/api/wallet/identity/link' as 
 export const CTG_ONE_WALLET_INTENTS_PATH = '/api/wallet/intents' as const
 
 const DEFAULT_CTG_ONE_BASE_URL = 'https://ctgone.com'
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
 export function isSupportedCtgOneCopBalanceAuthority(value: unknown): value is CtgOneCopBalanceAuthority {
   return typeof value === 'string' && CTG_ONE_COP_BALANCE_AUTHORITIES.includes(value as CtgOneCopBalanceAuthority)
@@ -41,12 +42,18 @@ export function getCanonicalWalletIntentsUrl(): string {
   return `${getCtgOneBaseUrl()}${CTG_ONE_WALLET_INTENTS_PATH}`
 }
 
-export function getCanonicalWalletIntentAuthorizationUrl(intentId: string): string {
+function requireIntentId(intentId: string): string {
   const normalized = intentId.trim()
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(normalized)) {
-    throw new Error('Canonical wallet intent id must be a UUID')
-  }
-  return `${getCtgOneBaseUrl()}${CTG_ONE_WALLET_INTENTS_PATH}/${encodeURIComponent(normalized)}/authorize`
+  if (!UUID_RE.test(normalized)) throw new Error('Canonical wallet intent id must be a UUID')
+  return encodeURIComponent(normalized)
+}
+
+export function getCanonicalWalletIntentAuthorizationUrl(intentId: string): string {
+  return `${getCtgOneBaseUrl()}${CTG_ONE_WALLET_INTENTS_PATH}/${requireIntentId(intentId)}/authorize`
+}
+
+export function getCanonicalWalletIntentSubmissionUrl(intentId: string): string {
+  return `${getCtgOneBaseUrl()}${CTG_ONE_WALLET_INTENTS_PATH}/${requireIntentId(intentId)}/submit`
 }
 
 /**

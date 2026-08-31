@@ -2,6 +2,7 @@ import {
   CTG_ONE_POLYGON_CHAIN_ID,
   getCanonicalWalletIdentityLinkUrl,
   getCanonicalWalletIntentAuthorizationUrl,
+  getCanonicalWalletIntentSubmissionUrl,
   getCanonicalWalletIntentsUrl,
   getCanonicalWalletOverviewUrl,
   getCtgOneCopTopUpUrl,
@@ -86,12 +87,8 @@ export async function linkCanonicalWalletIdentity(
   const canonicalToken = accessToken.trim()
   const identityToken = privyIdentityToken.trim()
 
-  if (!canonicalToken) {
-    throw new CanonicalWalletApiError('CANONICAL_SESSION_REQUIRED', 401)
-  }
-  if (!identityToken) {
-    throw new CanonicalWalletApiError('PRIVY_IDENTITY_TOKEN_REQUIRED', 401)
-  }
+  if (!canonicalToken) throw new CanonicalWalletApiError('CANONICAL_SESSION_REQUIRED', 401)
+  if (!identityToken) throw new CanonicalWalletApiError('PRIVY_IDENTITY_TOKEN_REQUIRED', 401)
   if (linkMode !== 'new' && linkMode !== 'legacy_preserve') {
     throw new CanonicalWalletApiError('INVALID_WALLET_IDENTITY_LINK_MODE', 400)
   }
@@ -126,9 +123,11 @@ export async function linkCanonicalWalletIdentity(
 
 const SUPPORTED_CRYPTO_SEND_ASSETS = new Set(['POL', 'CTG', 'USDC', 'USDT'])
 const EVM_ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/
+const TX_HASH_RE = /^0x[0-9a-fA-F]{64}$/
 const BASE_UNITS_RE = /^[1-9][0-9]*$/
 const SHA256_RE = /^[0-9a-f]{64}$/
 const WALLET_AUTHORIZATION_VERSION = 'ctg-wallet-authorization-v1' as const
+export const WALLET_SUBMISSION_VERSION = 'ctg-wallet-submission-v1' as const
 
 export interface CanonicalCryptoSendIntentRequest {
   idempotencyKey: string
@@ -150,6 +149,15 @@ export interface CanonicalWalletIntentAuthorizationResult {
   authorizedAt: string
   authorizedWalletAddress: string
   simulationDigestSha256: string
+}
+
+export interface CanonicalWalletIntentSubmissionResult {
+  version: typeof WALLET_SUBMISSION_VERSION
+  intent: CanonicalWalletIntent
+  replayed: boolean
+  submittedAt: string
+  submittedWalletAddress: string
+  txHash: string
 }
 
 function normalizeCryptoSendIntentRequest(
@@ -187,11 +195,6 @@ function normalizeCryptoSendIntentRequest(
   }
 }
 
-/**
- * Records a durable crypto-send intent in CTG One without authorizing or
- * broadcasting it. This is the first lifecycle step only: created ≠ authorized
- * and a successful response must never be interpreted as money movement.
- */
 export async function createCanonicalCryptoSendIntent(
   accessToken: string,
   input: CanonicalCryptoSendIntentRequest,
@@ -264,15 +267,14 @@ export async function createCanonicalCryptoSendIntent(
 }
 
 /**
- * Advances an already simulated durable intent to `authorized` only. The server
- * independently derives the verified primary Privy wallet; the client validates
- * that returned address against the wallet used for the read-only simulation.
- * No signer is requested and no transaction is transmitted by this API method.
+ * Advances a browser-simulated durable intent to `authorized`. The request sends
+ * only the contract version. CTG One independently derives the verified primary
+ * Privy wallet and executes its own trusted Polygon simulation; browser evidence
+ * is UX-only and is never accepted as authorization evidence.
  */
 export async function authorizeCanonicalCryptoSendIntent(
   accessToken: string,
   createdIntent: CanonicalWalletIntent,
-  simulationDigestSha256: string,
   expectedWalletAddress: string,
   signal?: AbortSignal,
 ): Promise<CanonicalWalletIntentAuthorizationResult> {
@@ -280,11 +282,6 @@ export async function authorizeCanonicalCryptoSendIntent(
   if (!token) throw new CanonicalWalletApiError('CANONICAL_SESSION_REQUIRED', 401)
   if (createdIntent.status !== 'created' || createdIntent.kind !== 'crypto_send') {
     throw new CanonicalWalletApiError('WALLET_AUTH_INTENT_NOT_CREATED', 409)
-  }
-
-  const digest = simulationDigestSha256.trim().toLowerCase()
-  if (!SHA256_RE.test(digest)) {
-    throw new CanonicalWalletApiError('WALLET_AUTH_SIMULATION_DIGEST_INVALID', 400)
   }
 
   const walletAddress = expectedWalletAddress.trim().toLowerCase()
@@ -299,10 +296,7 @@ export async function authorizeCanonicalCryptoSendIntent(
       Authorization: `Bearer ${token}`,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({
-      version: WALLET_AUTHORIZATION_VERSION,
-      simulationDigestSha256: digest,
-    }),
+    body: JSON.stringify({ version: WALLET_AUTHORIZATION_VERSION }),
     cache: 'no-store',
     credentials: 'omit',
     signal,
@@ -340,7 +334,7 @@ export async function authorizeCanonicalCryptoSendIntent(
   const responseDigest = body.simulationDigestSha256.toLowerCase()
   if (
     authorizedWalletAddress !== walletAddress
-    || responseDigest !== digest
+    || !SHA256_RE.test(responseDigest)
     || intent.id !== createdIntent.id
     || intent.canonicalUserId !== createdIntent.canonicalUserId
     || intent.status !== 'authorized'
@@ -366,6 +360,105 @@ export async function authorizeCanonicalCryptoSendIntent(
     authorizedAt: body.authorizedAt,
     authorizedWalletAddress,
     simulationDigestSha256: responseDigest,
+  }
+}
+
+/**
+ * Registers the exact hash returned by the embedded Privy signer. A failed
+ * registration must be retried with this same hash; this function never signs,
+ * broadcasts or constructs a replacement transaction.
+ */
+export async function registerCanonicalCryptoSendSubmission(
+  accessToken: string,
+  authorizedIntent: CanonicalWalletIntent,
+  txHashInput: string,
+  expectedWalletAddress: string,
+  signal?: AbortSignal,
+): Promise<CanonicalWalletIntentSubmissionResult> {
+  const token = accessToken.trim()
+  if (!token) throw new CanonicalWalletApiError('CANONICAL_SESSION_REQUIRED', 401)
+  if (authorizedIntent.status !== 'authorized' || authorizedIntent.kind !== 'crypto_send') {
+    throw new CanonicalWalletApiError('WALLET_SUBMISSION_INTENT_NOT_AUTHORIZED', 409)
+  }
+
+  const txHash = txHashInput.trim().toLowerCase()
+  if (!TX_HASH_RE.test(txHash)) throw new CanonicalWalletApiError('WALLET_SUBMISSION_TX_HASH_INVALID', 400)
+  const walletAddress = expectedWalletAddress.trim().toLowerCase()
+  if (!EVM_ADDRESS_RE.test(walletAddress)) {
+    throw new CanonicalWalletApiError('WALLET_SUBMISSION_EXPECTED_WALLET_INVALID', 400)
+  }
+
+  const response = await fetch(getCanonicalWalletIntentSubmissionUrl(authorizedIntent.id), {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ version: WALLET_SUBMISSION_VERSION, txHash }),
+    cache: 'no-store',
+    credentials: 'omit',
+    signal,
+  })
+
+  if (!response.ok) throw await readApiError(response, 'WALLET_SUBMISSION_FAILED')
+
+  let body: unknown
+  try {
+    body = await response.json()
+  } catch {
+    throw new CanonicalWalletApiError('WALLET_SUBMISSION_CONTRACT_VIOLATION', 502)
+  }
+
+  if (
+    !isRecord(body)
+    || body.version !== WALLET_SUBMISSION_VERSION
+    || typeof body.replayed !== 'boolean'
+    || typeof body.submittedAt !== 'string'
+    || Number.isNaN(Date.parse(body.submittedAt))
+    || typeof body.submittedWalletAddress !== 'string'
+    || typeof body.txHash !== 'string'
+  ) {
+    throw new CanonicalWalletApiError('WALLET_SUBMISSION_CONTRACT_VIOLATION', 502)
+  }
+
+  let intent: CanonicalWalletIntent
+  try {
+    intent = parseCanonicalWalletIntent(body.intent)
+  } catch {
+    throw new CanonicalWalletApiError('WALLET_SUBMISSION_CONTRACT_VIOLATION', 502)
+  }
+
+  const submittedWalletAddress = body.submittedWalletAddress.toLowerCase()
+  const responseHash = body.txHash.toLowerCase()
+  if (
+    submittedWalletAddress !== walletAddress
+    || responseHash !== txHash
+    || intent.id !== authorizedIntent.id
+    || intent.canonicalUserId !== authorizedIntent.canonicalUserId
+    || intent.status !== 'submitted'
+    || intent.kind !== authorizedIntent.kind
+    || intent.rail !== authorizedIntent.rail
+    || intent.chainId !== authorizedIntent.chainId
+    || intent.assetSymbol !== authorizedIntent.assetSymbol
+    || intent.amountBaseUnits !== authorizedIntent.amountBaseUnits
+    || intent.amountCents !== authorizedIntent.amountCents
+    || intent.destinationAddress?.toLowerCase() !== authorizedIntent.destinationAddress?.toLowerCase()
+    || intent.idempotencyKey !== authorizedIntent.idempotencyKey
+    || intent.txHash?.toLowerCase() !== txHash
+    || intent.externalReference !== null
+    || intent.settledAt !== null
+  ) {
+    throw new CanonicalWalletApiError('WALLET_SUBMISSION_CONTRACT_VIOLATION', 502)
+  }
+
+  return {
+    version: WALLET_SUBMISSION_VERSION,
+    intent,
+    replayed: body.replayed,
+    submittedAt: body.submittedAt,
+    submittedWalletAddress,
+    txHash: responseHash,
   }
 }
 

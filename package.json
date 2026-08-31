@@ -1,11 +1,11 @@
 {
   "name": "ctg-wallet",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
   "description": "CTG One Wallet — canonical web, PWA and mobile client for the CTG One wallet platform",
   "engines": {
-    "node": ">=22.22.0 <23.0.0"
+    "node": ">=24.20.0 <25.0.0"
   },
   "scripts": {
     "dev": "vite",
