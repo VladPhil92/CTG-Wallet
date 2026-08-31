@@ -170,12 +170,12 @@ for (const forbidden of [
   assert.ok(!sendScreen.includes(forbidden), `Send screen must not fabricate or independently derive financial/chain authority: ${forbidden}`)
 }
 
-// The canonical signer boundary must be exclusive repository-wide. Legacy
-// compatibility APIs remain exported only to fail closed for old callers.
 for (const fragment of [
   'LEGACY_WALLET_SIGNER_DISABLED_USE_CANONICAL_SEND',
-  'getEthersProvider: disabled',
-  'getSigner: disabled',
+  'const getEthersProvider = useCallback',
+  'const getSigner = useCallback',
+  'Promise<BrowserProvider>',
+  'Promise<Signer>',
 ]) {
   assert.ok(authAdapter.includes(fragment), `Legacy auth signer boundary is not fail-closed: ${fragment}`)
 }
@@ -187,11 +187,14 @@ for (const forbidden of [
   assert.ok(!authAdapter.includes(forbidden), `Auth adapter must not expose live signing transport: ${forbidden}`)
 }
 
-assert.ok(
-  blockchainService.includes('LEGACY_SEND_DISABLED_USE_CANONICAL_INTENT'),
-  'Legacy sendToken compatibility export must fail closed.',
-)
+for (const fragment of [
+  'LEGACY_BROWSER_PROVIDER_DISABLED_USE_CANONICAL_SEND',
+  'LEGACY_SEND_DISABLED_USE_CANONICAL_INTENT',
+]) {
+  assert.ok(blockchainService.includes(fragment), `Legacy blockchain signing boundary must fail closed: ${fragment}`)
+}
 for (const forbidden of [
+  'new BrowserProvider(',
   'signer.sendTransaction(',
   'contract.transfer(',
   'contract.approve(',
