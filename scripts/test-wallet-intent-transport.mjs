@@ -18,6 +18,7 @@ for (const fragment of [
   'getCanonicalWalletIntentsUrl',
   'getCanonicalWalletIntentAuthorizationUrl',
   'getCanonicalWalletIntentSubmissionUrl',
+  'getCanonicalWalletIntentReconciliationUrl',
 ]) {
   assert.ok(config.includes(fragment), `Canonical wallet endpoint contract missing: ${fragment}`)
 }
@@ -40,15 +41,19 @@ for (const fragment of [
   'createCanonicalCryptoSendIntent(',
   'authorizeCanonicalCryptoSendIntent(',
   'registerCanonicalCryptoSendSubmission(',
+  'reconcileCanonicalCryptoSendIntent(',
   "WALLET_AUTHORIZATION_VERSION = 'ctg-wallet-authorization-v1'",
-  "WALLET_SUBMISSION_VERSION = 'ctg-wallet-submission-v1'",
+  "WALLET_CHAIN_SUBMISSION_VERSION = 'ctg-wallet-chain-submission-v1'",
+  "WALLET_CHAIN_RECONCILIATION_VERSION = 'ctg-wallet-chain-reconciliation-v1'",
   'getCanonicalWalletIntentSubmissionUrl(authorizedIntent.id)',
+  'getCanonicalWalletIntentReconciliationUrl(intentId)',
   'body: JSON.stringify({ version: WALLET_AUTHORIZATION_VERSION })',
-  'body: JSON.stringify({ version: WALLET_SUBMISSION_VERSION, txHash })',
-  "intent.status !== 'authorized'",
-  "intent.status !== 'submitted'",
-  'submittedWalletAddress !== walletAddress',
-  'responseHash !== txHash',
+  'body: JSON.stringify({ version: WALLET_CHAIN_SUBMISSION_VERSION, txHash })',
+  'body: JSON.stringify({ version: WALLET_CHAIN_RECONCILIATION_VERSION })',
+  "body.status !== 'submitted'",
+  'body.intentId !== authorizedIntent.id',
+  'txHash !== expectedTxHash',
+  '!SHA256_RE.test(evidenceDigest)',
 ]) {
   assert.ok(api.includes(fragment), `Canonical intent client is missing fail-closed invariant: ${fragment}`)
 }
@@ -63,8 +68,11 @@ for (const forbidden of [
   '.getSigner(',
   'wallet_journal_entries_v2',
   'wallet_journal_postings_v2',
+  'body: JSON.stringify({ version: WALLET_CHAIN_RECONCILIATION_VERSION, txHash',
+  'confirmations:',
+  'evidenceDigestSha256:',
 ]) {
-  assert.ok(!api.includes(forbidden), `Intent transport client must not cross signing/money boundary: ${forbidden}`)
+  assert.ok(!api.includes(forbidden), `Intent transport client must not cross trusted chain/money boundary: ${forbidden}`)
 }
 
 for (const fragment of [
@@ -117,6 +125,8 @@ for (const fragment of [
   'persistPendingWalletSubmissionRecovery(authorized, txHash)',
   'setPendingRegistrationHash(txHash)',
   'registerCanonicalCryptoSendSubmission(',
+  'reconcileCanonicalCryptoSendIntent(',
+  'Actualizar estado on-chain',
   'Reintentar registro',
   'No vuelva a firmar ni transmitir',
   'La firma real es un paso separado.',
@@ -128,7 +138,11 @@ const registerIndex = sendScreen.indexOf('await registerExistingHash(txHash)')
 assert.ok(persistIndex >= 0 && registerIndex > persistIndex, 'Tx hash must be persisted before server registration is attempted.')
 assert.ok(
   sendScreen.includes('if (!authorized || pendingRegistrationHash || submitted) return false'),
-  'A pending tx hash must prevent any second broadcast attempt.',
+  'A pending tx hash or submitted claim must prevent any second broadcast attempt.',
+)
+assert.ok(
+  sendScreen.includes('await reconcileHash(txHash, false)'),
+  'Successful hash registration should transition to trusted server reconciliation without rebroadcast.',
 )
 for (const forbidden of [
   'Math.random()',
@@ -136,8 +150,10 @@ for (const forbidden of [
   "status: 'confirmed'",
   'setBalances(',
   'addTransaction(',
+  'eth_getTransactionReceipt',
+  'eth_blockNumber',
 ]) {
-  assert.ok(!sendScreen.includes(forbidden), `Send screen must not fabricate financial state: ${forbidden}`)
+  assert.ok(!sendScreen.includes(forbidden), `Send screen must not fabricate or independently derive financial/chain authority: ${forbidden}`)
 }
 
-console.log('CTG One Wallet creation -> authorization -> broadcast -> same-hash submission invariants: PASS')
+console.log('CTG One Wallet creation -> authorization -> broadcast -> same-hash submission -> trusted reconciliation invariants: PASS')
