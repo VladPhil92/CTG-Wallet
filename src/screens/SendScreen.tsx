@@ -20,6 +20,7 @@ import {
   type CanonicalWalletIntentAuthorizationResult,
 } from '@/services/canonicalWalletApi'
 import { resolveVerifiedPrimaryPrivyEvmWallet } from '@/services/canonicalIdentity'
+import { assertCanonicalWalletCanaryReadyForProviderAccess } from '@/services/walletCanaryPreflight'
 import { verifyPin } from '@/services/securityService'
 import { revalidateCanonicalWalletExecution } from '@/services/walletExecutionRevalidation'
 import { broadcastCanonicalWalletSend } from '@/services/walletSendExecution'
@@ -148,6 +149,13 @@ export const SendScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
         destinationAddress: normalizedDestination,
       })
 
+      // A canary build may create/read the durable intent while the kill-switch
+      // is still disabled, but it cannot obtain the Privy provider until CTG One
+      // independently reports the authenticated user/infrastructure ready.
+      if (CANARY_BUILD) {
+        await assertCanonicalWalletCanaryReadyForProviderAccess(accessToken)
+      }
+
       const ethereumProvider = await embeddedWallet.getEthereumProvider()
       await simulateCanonicalWalletSend(
         ethereumProvider,
@@ -256,9 +264,9 @@ export const SendScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
       const accessToken = await canonical.getAccessToken()
       if (!accessToken) throw new Error('CANONICAL_SESSION_REQUIRED')
 
-      // Last server checkpoint before any signer is obtained. CTG One replays
-      // the durable authorization only if the current server-side canary mode
-      // and canonical-user allowlist still permit execution.
+      // Last server checkpoint before any signer is obtained. CTG One first
+      // verifies infrastructure/identity readiness, then replays the durable
+      // authorization only if current canary mode and allowlist still permit it.
       const executionAuthorization = await revalidateCanonicalWalletExecution(
         accessToken,
         authorized,
@@ -368,7 +376,7 @@ export const SendScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
           </>
         ) : BROADCAST_ENABLED ? (
           <>
-            <InfoBox color={T.amber}>CANARY: antes de obtener el signer, CTG One volverá a validar el kill-switch y la allowlist del usuario canónico. Solo después se solicitará una firma real a Privy.</InfoBox>
+            <InfoBox color={T.amber}>CANARY: antes de obtener el signer, CTG One volverá a validar infraestructura, identidad, kill-switch y allowlist del usuario canónico. Solo después se solicitará una firma real a Privy.</InfoBox>
             <Button label={broadcasting ? 'Transmitiendo canary…' : 'Firmar y transmitir canary'} disabled={broadcasting} onClick={() => setShowBroadcastPin(true)} style={{ marginTop:14 }}/>
           </>
         ) : (
@@ -425,7 +433,7 @@ export const SendScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
         <button onClick={() => setAmount(String(maxBal))} style={{ background:T.goldD, border:`1px solid ${T.brd}`, borderRadius:8, padding:'4px 10px', cursor:'pointer', fontSize:10, fontWeight:700, color:T.gold, marginBottom:14, fontFamily:'inherit' }}>MAX</button>
 
         {canPrepare && <div style={{ marginBottom:14 }}><Row label="Valor aproximado" value={`$${(numAmt*priceP).toFixed(2)} USD`}/><Row label="Siguiente paso" value="Preflight + autorización server-side"/></div>}
-        <InfoBox color={T.amber}>El PIN de preparación no mueve fondos. Primero se crea un intent durable, el cliente hace un preflight read-only y CTG One ejecuta su propia simulación trusted antes de autorizar. La firma real es un paso separado.</InfoBox>
+        <InfoBox color={T.amber}>El PIN de preparación no mueve fondos. Primero se crea un intent durable; en builds canary, CTG One debe aprobar el preflight antes incluso de entregar el provider Privy. Después el cliente simula y CTG One ejecuta su propia simulación trusted antes de autorizar.</InfoBox>
         <Button label={working ? 'Preparando…' : 'Simular y autorizar'} disabled={!canPrepare} onClick={() => setShowPin(true)} style={{ marginTop:14 }}/>
       </div>
     </div>
