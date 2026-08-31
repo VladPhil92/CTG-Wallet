@@ -73,12 +73,7 @@ function parseChecks(value: unknown): CanaryPreflightResponse['checks'] {
   }
 }
 
-/**
- * Executes CTG One's authenticated, read-only infrastructure/identity preflight
- * immediately before the final server execution revalidation. It never accepts
- * transaction authority from the client and never obtains a Privy provider.
- */
-export async function assertCanonicalWalletCanaryReadyForExecution(
+async function fetchCanonicalWalletCanaryPreflight(
   accessToken: string,
   signal?: AbortSignal,
 ): Promise<CanaryPreflightResponse> {
@@ -121,24 +116,22 @@ export async function assertCanonicalWalletCanaryReadyForExecution(
     throw new CanonicalWalletApiError('WALLET_CANARY_PREFLIGHT_CONTRACT_VIOLATION', 502)
   }
 
-  const checks = parseChecks(body.checks)
-  const parsed: CanaryPreflightResponse = {
+  return {
     version: WALLET_CANARY_PREFLIGHT_VERSION,
     status: body.status as CanaryPreflightStatus,
     readyForActivation: body.readyForActivation,
     readyForCanaryExecution: body.readyForCanaryExecution,
     executionMode: body.executionMode,
-    checks,
+    checks: parseChecks(body.checks),
     blockers: body.blockers as string[],
     nextAction: body.nextAction,
   }
+}
 
+function assertSharedCanaryPrerequisites(parsed: CanaryPreflightResponse) {
+  const checks = parsed.checks
   if (
-    parsed.status !== 'ready_for_canary_execution'
-    || parsed.readyForActivation
-    || !parsed.readyForCanaryExecution
-    || parsed.executionMode !== 'canary'
-    || !checks.schemaCompatible
+    !checks.schemaCompatible
     || !checks.canaryUserConfigured
     || !checks.verifiedPrimaryPrivyWallet
     || !checks.polygonRpcHealthy
@@ -147,6 +140,57 @@ export async function assertCanonicalWalletCanaryReadyForExecution(
     || checks.minConfirmations === null
     || checks.observedBlockNumber === null
     || parsed.blockers.length !== 0
+  ) {
+    throw new CanonicalWalletApiError('WALLET_CANARY_PREFLIGHT_NOT_READY', 409)
+  }
+}
+
+/**
+ * Canary builds must pass authenticated infrastructure/identity readiness before
+ * the first Privy EIP-1193 provider is obtained. In the staging step, either a
+ * fully prepared `disabled` server (`ready_for_activation`) or an active canary
+ * (`ready_for_canary_execution`) is acceptable; neither state grants signing by
+ * itself.
+ */
+export async function assertCanonicalWalletCanaryReadyForProviderAccess(
+  accessToken: string,
+  signal?: AbortSignal,
+): Promise<CanaryPreflightResponse> {
+  const parsed = await fetchCanonicalWalletCanaryPreflight(accessToken, signal)
+  assertSharedCanaryPrerequisites(parsed)
+
+  const activationReady = parsed.status === 'ready_for_activation'
+    && parsed.readyForActivation
+    && !parsed.readyForCanaryExecution
+    && parsed.executionMode === 'disabled'
+  const executionReady = parsed.status === 'ready_for_canary_execution'
+    && !parsed.readyForActivation
+    && parsed.readyForCanaryExecution
+    && parsed.executionMode === 'canary'
+
+  if (!activationReady && !executionReady) {
+    throw new CanonicalWalletApiError('WALLET_CANARY_PROVIDER_PREFLIGHT_NOT_READY', 409)
+  }
+
+  return parsed
+}
+
+/**
+ * Final execution preflight: immediately before authorization replay/signing,
+ * CTG One must report the same shared prerequisites plus active `canary` mode.
+ */
+export async function assertCanonicalWalletCanaryReadyForExecution(
+  accessToken: string,
+  signal?: AbortSignal,
+): Promise<CanaryPreflightResponse> {
+  const parsed = await fetchCanonicalWalletCanaryPreflight(accessToken, signal)
+  assertSharedCanaryPrerequisites(parsed)
+
+  if (
+    parsed.status !== 'ready_for_canary_execution'
+    || parsed.readyForActivation
+    || !parsed.readyForCanaryExecution
+    || parsed.executionMode !== 'canary'
   ) {
     throw new CanonicalWalletApiError('WALLET_CANARY_PREFLIGHT_NOT_READY', 409)
   }
