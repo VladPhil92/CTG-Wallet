@@ -27,7 +27,17 @@ That baseline includes:
 
 ## Certification rule
 
-A Git connection alone does not prove production is current. Production is certified only when Vercel deployment metadata identifies `master` and a commit equal to or descended from the target baseline, the deployment reaches `READY`, and the canonical production domain resolves to that deployment.
+A Git connection alone does not prove production is current. Production is certified only when all of the following are true:
+
+1. Vercel deployment metadata identifies `master` and a commit equal to or descended from the target baseline;
+2. the deployment reaches `READY` and the canonical production domain resolves to that deployment;
+3. the build-time CTG One origin is exactly `https://ctgone.com`;
+4. canonical Supabase public auth configuration is present (`VITE_CTG_ONE_SUPABASE_URL` plus a publishable/legacy anon public client key);
+5. `VITE_PRIVY_APP_ID` is present for the client custody/signing layer;
+6. the normal artifact explicitly pins `VITE_PRIVY_JWT_AUTH_ENABLED=false`, `VITE_CANONICAL_WALLET_IDENTITY_LINK_ENABLED=false`, `VITE_CANONICAL_WALLET_CANARY_BUILD=false` and `VITE_CANONICAL_WALLET_BROADCAST_ENABLED=false`;
+7. the Vercel environment preflight passes before the Vite build begins.
+
+The repository pins the non-secret canonical origin and closed rollout gates in `vercel.json`. Public auth identifiers remain Vercel project configuration and are validated for presence without exposing their values.
 
 ## Safety boundary
 
