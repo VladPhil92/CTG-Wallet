@@ -5,6 +5,7 @@ import * as Sentry from '@sentry/react'
 import './i18n' // i18next init — must run before App renders
 import App from './App'
 import { installWalletFetchObservability } from './services/walletObservability'
+import { isLegacyIdentityRefreshHoldActive } from './services/legacyIdentityContinuity'
 
 const configuredEnvironment = import.meta.env.VITE_SENTRY_ENVIRONMENT?.trim()
 const sentryEnvironment = configuredEnvironment || import.meta.env.MODE
@@ -51,10 +52,12 @@ function installSecurityCriticalServiceWorkerRefresh() {
   if (!('serviceWorker' in navigator)) return
 
   // The generated worker imports public/security-sw-refresh.js and performs the
-  // forced navigation on activation. Keeping the navigation in the worker is
-  // essential because a stale pre-fix page cannot be assumed to contain new
-  // controllerchange logic. The page only requests update checks.
+  // forced navigation on activation. Identity linking is a transactional browser
+  // ceremony, so update checks are deferred while its bounded reload hold is
+  // active; the replacement worker independently checks the same hold before it
+  // navigates an already-open client.
   const checkForUpdate = () => {
+    if (isLegacyIdentityRefreshHoldActive()) return
     void navigator.serviceWorker.ready
       .then((registration) => registration.update())
       .catch(() => undefined)
