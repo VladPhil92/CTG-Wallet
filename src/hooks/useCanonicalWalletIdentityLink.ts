@@ -156,7 +156,7 @@ function readEmbeddedPrivyEvmAddresses(user: unknown): string[] {
   return [...addresses]
 }
 
-function requireSingleHistoricalWallet(user: unknown): string {
+function _requireSingleHistoricalWallet(user: unknown): string {
   const addresses = readEmbeddedPrivyEvmAddresses(user)
   if (addresses.length === 0) {
     throw new CanonicalWalletApiError('LEGACY_EMBEDDED_WALLET_NOT_FOUND', 409)
