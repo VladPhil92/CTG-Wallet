@@ -20,6 +20,7 @@ import { CANONICAL_WALLET_QUERY_KEY } from './useCanonicalWalletOverview'
 const LEGACY_PRIVY_LOGIN_TIMEOUT_MS = 5 * 60 * 1000
 const IDENTITY_TOKEN_CONVERGENCE_TIMEOUT_MS = 30 * 1000
 const IDENTITY_TOKEN_REFRESH_INTERVAL_MS = 750
+const EVM_ADDRESS = /^0x[0-9a-fA-F]{40}$/
 
 type LegacyLoginCompletion = {
   privyUserId: string
@@ -57,6 +58,12 @@ function wait(ms: number) {
   return new Promise<void>((resolve) => setTimeout(resolve, ms))
 }
 
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : null
+}
+
 function decodeJwtPayload(token: string): Record<string, unknown> | null {
   try {
     const segments = token.trim().split('.')
@@ -67,9 +74,7 @@ function decodeJwtPayload(token: string): Record<string, unknown> | null {
     const binary = atob(padded)
     const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0))
     const payload = JSON.parse(new TextDecoder().decode(bytes)) as unknown
-    return payload && typeof payload === 'object' && !Array.isArray(payload)
-      ? payload as Record<string, unknown>
-      : null
+    return asRecord(payload)
   } catch {
     return null
   }
@@ -79,28 +84,68 @@ function readCustomAuthRelationshipState(
   user: unknown,
   canonicalUserId: string,
 ): CustomAuthRelationshipState {
-  if (!user || typeof user !== 'object' || Array.isArray(user) || !('linkedAccounts' in user)) {
-    return 'missing'
-  }
+  const record = asRecord(user)
+  if (!record || !Array.isArray(record.linkedAccounts)) return 'missing'
 
-  const linkedAccounts = user.linkedAccounts
-  if (!Array.isArray(linkedAccounts)) return 'missing'
-
-  const customAuthAccounts = linkedAccounts.filter(
-    (account): account is Record<string, unknown> =>
-      Boolean(account) &&
-      typeof account === 'object' &&
-      !Array.isArray(account) &&
-      account.type === 'custom_auth',
-  )
+  const customAuthAccounts = record.linkedAccounts
+    .map(asRecord)
+    .filter((account): account is Record<string, unknown> => account?.type === 'custom_auth')
 
   if (customAuthAccounts.length === 0) return 'missing'
   if (customAuthAccounts.length !== 1) return 'conflict'
 
-  const customUserId =
-    customAuthAccounts[0].customUserId ?? customAuthAccounts[0].custom_user_id
-
+  const customUserId = customAuthAccounts[0].customUserId ?? customAuthAccounts[0].custom_user_id
   return customUserId === canonicalUserId ? 'matched' : 'conflict'
+}
+
+/**
+ * Return the embedded Privy EVM addresses carried by a Privy user object.
+ *
+ * This is deliberately strict. A legacy merge may change the Privy principal id,
+ * but it is accepted only when the exact embedded wallet authenticated before the
+ * merge is still present afterwards. That preserves the asset-bearing address as
+ * the invariant instead of assuming Privy's account-merge operation keeps `user.id`.
+ */
+function readEmbeddedPrivyEvmAddresses(user: unknown): string[] {
+  const record = asRecord(user)
+  if (!record || !Array.isArray(record.linkedAccounts)) return []
+
+  const addresses = new Set<string>()
+  for (const rawAccount of record.linkedAccounts) {
+    const account = asRecord(rawAccount)
+    if (!account || account.type !== 'wallet') continue
+
+    const address = typeof account.address === 'string' ? account.address.trim().toLowerCase() : ''
+    if (!EVM_ADDRESS.test(address)) continue
+
+    const chainType = account.chainType ?? account.chain_type
+    if (typeof chainType === 'string' && !['ethereum', 'evm'].includes(chainType.toLowerCase())) continue
+
+    const walletClientType = account.walletClientType ?? account.wallet_client_type
+    if (typeof walletClientType === 'string' && walletClientType.toLowerCase() !== 'privy') continue
+
+    addresses.add(address)
+  }
+
+  return [...addresses]
+}
+
+function requireSingleHistoricalWallet(user: unknown): string {
+  const addresses = readEmbeddedPrivyEvmAddresses(user)
+  if (addresses.length === 0) {
+    throw new CanonicalWalletApiError('LEGACY_EMBEDDED_WALLET_NOT_FOUND', 409)
+  }
+  if (addresses.length !== 1) {
+    throw new CanonicalWalletApiError('LEGACY_EMBEDDED_WALLET_AMBIGUOUS', 409)
+  }
+  return addresses[0]
+}
+
+function assertHistoricalWalletPreserved(user: unknown, historicalWalletAddress: string) {
+  const addresses = readEmbeddedPrivyEvmAddresses(user)
+  if (!addresses.includes(historicalWalletAddress)) {
+    throw new CanonicalWalletApiError('LEGACY_WALLET_MISMATCH', 409)
+  }
 }
 
 /**
@@ -123,8 +168,8 @@ function identityTokenContainsCanonicalRelationship(
     if (!Array.isArray(linkedAccounts)) return false
 
     const customUserIds = linkedAccounts
-      .filter((account): account is Record<string, unknown> =>
-        Boolean(account) && typeof account === 'object' && !Array.isArray(account) && account.type === 'custom_auth')
+      .map(asRecord)
+      .filter((account): account is Record<string, unknown> => account?.type === 'custom_auth')
       .map((account) => account.custom_user_id ?? account.customUserId)
       .filter((value): value is string => typeof value === 'string')
 
@@ -134,16 +179,20 @@ function identityTokenContainsCanonicalRelationship(
   }
 }
 
+function readUserId(user: unknown): string | null {
+  const record = asRecord(user)
+  return record && typeof record.id === 'string' && record.id ? record.id : null
+}
+
 /**
  * Explicit trusted identity-link mutation for CTG One Wallet.
  *
  * New identities continue to require an already-derived Privy custom-auth
  * session. Legacy preservation is different: before a canonical identity exists
  * we deliberately authenticate the historical Privy account with signup disabled,
- * wait for Privy's real onComplete event, attach the CTG One JWT to that same
- * principal via useLinkJwtAccount, refresh Privy's signed identity token until
- * the new relationship is visible, and let CTG One derive/persist wallet evidence.
- * The browser never submits a wallet address or provider principal as authority.
+ * attach the CTG One JWT to that account, tolerate Privy's legitimate account-merge
+ * principal transition only when the historical embedded wallet is preserved, then
+ * refresh the signed identity token and let CTG One derive/persist wallet evidence.
  */
 export function useCanonicalWalletIdentityLink() {
   const canonical = useCanonicalAuth()
@@ -205,8 +254,6 @@ export function useCanonicalWalletIdentityLink() {
     })
 
     try {
-      // Privy's modal login method returns immediately. The authoritative client
-      // completion signal is useLogin.onComplete, which resolves `completion`.
       login({
         loginMethods: ['email', 'google', 'apple', 'wallet'],
         disableSignup: true,
@@ -223,6 +270,7 @@ export function useCanonicalWalletIdentityLink() {
   const getConvergedIdentityToken = async (
     canonicalUserId: string,
     expectedPrivyUserId: string,
+    historicalWalletAddress: string,
   ): Promise<string> => {
     const deadline = Date.now() + IDENTITY_TOKEN_CONVERGENCE_TIMEOUT_MS
     let refreshFailed = false
@@ -230,9 +278,12 @@ export function useCanonicalWalletIdentityLink() {
     while (Date.now() <= deadline) {
       try {
         const refreshedUser = await refreshUser()
-        if (refreshedUser.id !== expectedPrivyUserId) {
+        const refreshedUserId = readUserId(refreshedUser)
+        if (refreshedUserId !== expectedPrivyUserId) {
           throw new CanonicalWalletApiError('LEGACY_PROVIDER_IDENTITY_MISMATCH', 409)
         }
+
+        assertHistoricalWalletPreserved(refreshedUser, historicalWalletAddress)
 
         const relationship = readCustomAuthRelationshipState(refreshedUser, canonicalUserId)
         if (relationship === 'conflict') {
@@ -241,6 +292,7 @@ export function useCanonicalWalletIdentityLink() {
 
         const candidate = await getIdentityToken()
         if (
+          relationship === 'matched' &&
           candidate &&
           identityTokenContainsCanonicalRelationship(
             candidate,
@@ -284,9 +336,7 @@ export function useCanonicalWalletIdentityLink() {
       }
 
       if (linkMode === 'legacy_preserve') {
-        // Never let a stale/custom-auth session become historical provenance.
-        // The legacy account must be re-authenticated explicitly and signup is
-        // disabled so this ceremony cannot create a replacement Privy identity.
+        // Never let a stale custom-auth session become historical provenance.
         if (privyAuthenticated) await logout()
 
         setPhase('authenticating_privy')
@@ -296,54 +346,55 @@ export function useCanonicalWalletIdentityLink() {
           throw new CanonicalWalletApiError('LEGACY_PRIVY_IDENTITY_NOT_FOUND', 409)
         }
 
-        // Resume safely after a partially completed previous attempt. Privy can
-        // already contain the CTG One custom_auth account even when the canonical
-        // bootstrap never reached CTG One. In that case re-linking is both
-        // unnecessary and can surface a provider duplicate-account error.
         let historicalUser
         try {
           historicalUser = await refreshUser()
         } catch {
           throw new CanonicalWalletApiError('PRIVY_IDENTITY_REFRESH_FAILED', 409)
         }
-        if (historicalUser.id !== legacyLogin.privyUserId) {
+
+        const historicalUserId = readUserId(historicalUser)
+        if (historicalUserId !== legacyLogin.privyUserId) {
           await logout()
           throw new CanonicalWalletApiError('LEGACY_PROVIDER_IDENTITY_MISMATCH', 409)
         }
 
-        const existingRelationship = readCustomAuthRelationshipState(
-          historicalUser,
-          canonical.user.id,
-        )
+        const historicalWalletAddress = requireSingleHistoricalWallet(historicalUser)
+        const existingRelationship = readCustomAuthRelationshipState(historicalUser, canonical.user.id)
         if (existingRelationship === 'conflict') {
           await logout()
           throw new CanonicalWalletApiError('LEGACY_PROVIDER_IDENTITY_MISMATCH', 409)
         }
 
+        let convergedPrivyUserId = historicalUserId
+
         if (existingRelationship === 'missing') {
-          // Attach the canonical CTG One UUID only after Privy has positively
-          // completed the historical-account login ceremony. If the provider
-          // reports an error after committing the link, recover by refreshing
-          // the same Privy principal and accepting only the exact CTG One UUID.
           setPhase('linking_custom_auth')
           try {
             const { user: linkedUser } = await linkWithCustomJwt(accessToken)
-            if (linkedUser.id !== legacyLogin.privyUserId) {
-              await logout()
-              throw new CanonicalWalletApiError('LEGACY_PROVIDER_IDENTITY_MISMATCH', 409)
+            const linkedUserId = readUserId(linkedUser)
+            if (!linkedUserId) {
+              throw new CanonicalWalletApiError('PRIVY_CUSTOM_AUTH_LINK_FAILED', 409)
             }
 
-            const linkedRelationship = readCustomAuthRelationshipState(
-              linkedUser,
-              canonical.user.id,
-            )
+            // Privy may resolve a pre-existing custom-auth principal by merging
+            // accounts after the user presses "Verify account". A changed user id
+            // is not itself a conflict; the historical embedded wallet must remain.
+            assertHistoricalWalletPreserved(linkedUser, historicalWalletAddress)
+            const linkedRelationship = readCustomAuthRelationshipState(linkedUser, canonical.user.id)
             if (linkedRelationship === 'conflict') {
               await logout()
               throw new CanonicalWalletApiError('LEGACY_PROVIDER_IDENTITY_MISMATCH', 409)
             }
+
+            convergedPrivyUserId = linkedUserId
           } catch (error) {
             if (error instanceof CanonicalWalletApiError) throw error
 
+            // Privy can finish an account merge while the initiating SDK call
+            // rejects or is interrupted. Recover from provider state instead of
+            // forcing another OTP/merge cycle. Accept only the same legacy wallet
+            // plus the exact CTG One custom-auth relationship.
             let recoveredUser
             try {
               recoveredUser = await refreshUser()
@@ -351,11 +402,12 @@ export function useCanonicalWalletIdentityLink() {
               throw new CanonicalWalletApiError('PRIVY_CUSTOM_AUTH_LINK_FAILED', 409)
             }
 
-            if (recoveredUser.id !== legacyLogin.privyUserId) {
-              await logout()
-              throw new CanonicalWalletApiError('LEGACY_PROVIDER_IDENTITY_MISMATCH', 409)
+            const recoveredUserId = readUserId(recoveredUser)
+            if (!recoveredUserId) {
+              throw new CanonicalWalletApiError('PRIVY_CUSTOM_AUTH_LINK_FAILED', 409)
             }
 
+            assertHistoricalWalletPreserved(recoveredUser, historicalWalletAddress)
             const recoveredRelationship = readCustomAuthRelationshipState(
               recoveredUser,
               canonical.user.id,
@@ -367,17 +419,16 @@ export function useCanonicalWalletIdentityLink() {
             if (recoveredRelationship !== 'matched') {
               throw new CanonicalWalletApiError('PRIVY_CUSTOM_AUTH_LINK_FAILED', 409)
             }
+
+            convergedPrivyUserId = recoveredUserId
           }
         }
 
-        // Account linking issues a new identity token. Refresh and wait for the
-        // signed custom_auth relationship to become visible before calling CTG
-        // One, avoiding a race against a stale pre-link identity token. The wait
-        // is time-bounded but long enough for real provider propagation.
         setPhase('refreshing_privy_identity')
         const refreshedIdentityToken = await getConvergedIdentityToken(
           canonical.user.id,
-          legacyLogin.privyUserId,
+          convergedPrivyUserId,
+          historicalWalletAddress,
         )
 
         setPhase('persisting_canonical_identity')
@@ -403,9 +454,6 @@ export function useCanonicalWalletIdentityLink() {
     },
     retry: false,
     onSuccess: async () => {
-      // The mutation response itself never grants signing authority. Refresh the
-      // server read model; useWalletSigner still fails closed until that model
-      // reports exactly one verified primary Privy EVM account.
       setPhase('refreshing_canonical_read_model')
       await queryClient.invalidateQueries({ queryKey: CANONICAL_WALLET_QUERY_KEY })
       await queryClient.refetchQueries({ queryKey: CANONICAL_WALLET_QUERY_KEY })
@@ -421,9 +469,6 @@ export function useCanonicalWalletIdentityLink() {
     featureEnabled,
     phase,
     progressLabel: PHASE_LABELS[phase],
-    // Legacy claim can begin before a Privy session exists. The one-time login,
-    // JWT linkage and identity-token bootstrap all occur inside the explicit
-    // mutation after the user presses the existing confirmation button.
     canLink:
       featureEnabled &&
       canonical.isAuthenticated &&
