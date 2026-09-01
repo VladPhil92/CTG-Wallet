@@ -43,8 +43,10 @@ for (const fragment of [
 ]) {
   assert.ok(privySync.includes(fragment), `Canonical Privy auth sync missing invariant: ${fragment}`)
 }
+const syncGateIndex = privySync.indexOf('const enabled = featureEnabled && canonicalIdentityVerified')
+const syncInvocationIndex = privySync.indexOf('useSubscribeToJwtAuthWithFlag({')
 assert.ok(
-  privySync.indexOf('canonicalIdentityVerified') < privySync.indexOf('useSubscribeToJwtAuthWithFlag'),
+  syncGateIndex >= 0 && syncInvocationIndex > syncGateIndex,
   'Automatic custom-JWT sync must be gated by an already-verified canonical identity.',
 )
 
