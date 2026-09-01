@@ -64,6 +64,14 @@ describe('legacy identity continuity checkpoint', () => {
     expect(storage.getItem(LEGACY_IDENTITY_CHECKPOINT_KEY)).toBeNull()
   })
 
+  it('fails closed and removes malformed checkpoint state', async () => {
+    const storage = new MemoryStorage()
+    storage.setItem(LEGACY_IDENTITY_CHECKPOINT_KEY, '{not-json')
+
+    expect(await hasValidLegacyIdentityCheckpoint(USER_A, storage, Date.now())).toBe(false)
+    expect(storage.getItem(LEGACY_IDENTITY_CHECKPOINT_KEY)).toBeNull()
+  })
+
   it('can be explicitly cleared after canonical persistence or a hard conflict', async () => {
     const storage = new MemoryStorage()
     await armLegacyIdentityCheckpoint(USER_A, storage, Date.now())
