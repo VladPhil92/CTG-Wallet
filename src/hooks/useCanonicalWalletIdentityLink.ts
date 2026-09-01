@@ -156,7 +156,7 @@ function readEmbeddedPrivyEvmAddresses(user: unknown): string[] {
   return [...addresses]
 }
 
-function _requireSingleHistoricalWallet(user: unknown): string {
+function requireSingleHistoricalWallet(user: unknown): string {
   const addresses = readEmbeddedPrivyEvmAddresses(user)
   if (addresses.length === 0) {
     throw new CanonicalWalletApiError('LEGACY_EMBEDDED_WALLET_NOT_FOUND', 409)
@@ -319,7 +319,11 @@ export function useCanonicalWalletIdentityLink() {
           throw new CanonicalWalletApiError('LEGACY_EMBEDDED_WALLET_AMBIGUOUS', 409)
         }
         if (privyUserId && addresses.length === 1) {
-          return { user: currentUser, privyUserId, walletAddress: addresses[0] }
+          return {
+            user: currentUser,
+            privyUserId,
+            walletAddress: requireSingleHistoricalWallet(currentUser),
+          }
         }
       }
 
