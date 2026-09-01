@@ -31,6 +31,12 @@ for (const fragment of [
   "state === 'not_eligible'",
   'hasExactKeys(value, topKeys)',
   'hasExactKeys(value.checks, checkKeys)',
+  "value.code === 'IDENTITY_CONVERGENCE_CANARY_READY'",
+  "value.code === 'IDENTITY_CONVERGENCE_CANARY_RESUMABLE'",
+  "value.code === 'IDENTITY_CONVERGENCE_CANARY_CERTIFIED'",
+  'CONFLICT_CODES.has(value.code)',
+  'const noPersistedEvidence =',
+  'const resumableEvidence =',
 ]) {
   assert.ok(canaryApi.includes(fragment), `Canonical identity canary API missing invariant: ${fragment}`)
 }
@@ -53,6 +59,12 @@ for (const fragment of [
   'if (!canary.eligible)',
   "code: 'IDENTITY_CONVERGENCE_CANARY_ADMIN_ONLY'",
   "if (canary.state === 'conflict')",
+  'CANARY_READINESS_TTL_MS = 10_000',
+  'CANARY_REFRESH_LEAD_MS = 2_000',
+  'expiresAt: Date.now() + CANARY_READINESS_TTL_MS',
+  'setReadinessEpoch((value) => value + 1)',
+  "code: 'identity-canary-refreshing'",
+  'serverReadiness.expiresAt <= Date.now()',
   "ethereum: { createOnLogin: 'off' }",
 ]) {
   assert.ok(provider.includes(fragment), `Privy preflight missing canary invariant: ${fragment}`)
@@ -60,10 +72,17 @@ for (const fragment of [
 
 const readinessIndex = provider.indexOf('const readiness = await getCanonicalIdentityReadiness(accessToken, controller.signal)')
 const canaryIndex = provider.indexOf('const canary = await getCanonicalIdentityCanary(accessToken, controller.signal)')
-const readyIndex = provider.indexOf("setServerReadiness({ key: requestKey, status: 'ready' })", canaryIndex)
+const readyIndex = provider.indexOf("status: 'ready',", canaryIndex)
 assert.ok(
   readinessIndex >= 0 && canaryIndex > readinessIndex && readyIndex > canaryIndex,
   'CTG Wallet must certify server readiness, then canary eligibility, before allowing Privy children to proceed.',
+)
+
+const refreshIndex = provider.indexOf('setReadinessEpoch((value) => value + 1)')
+const expiryIndex = provider.indexOf('serverReadiness.expiresAt <= Date.now()')
+assert.ok(
+  refreshIndex > readyIndex && expiryIndex > refreshIndex,
+  'Canary eligibility must be refreshed before expiry and fail closed once stale.',
 )
 
 for (const fragment of [
@@ -73,4 +92,4 @@ for (const fragment of [
   assert.ok(legacyClaimApi.includes(fragment), `Signed Privy proof must remain confined to the post-OTP mutation boundary: ${fragment}`)
 }
 
-console.log('CTG Wallet first canonical identity convergence pre-OTP canary boundary: PASS')
+console.log('CTG Wallet exact, expiring first canonical identity convergence pre-OTP canary boundary: PASS')
