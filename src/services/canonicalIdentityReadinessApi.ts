@@ -62,9 +62,19 @@ function parseReadiness(value: unknown): CanonicalIdentityReadiness {
     throw new CanonicalWalletApiError('IDENTITY_READINESS_CONTRACT_VIOLATION', 502)
   }
 
+  const checksReady =
+    canonicalSession.ready &&
+    supabaseJwtBase.ready &&
+    privyVerifier.ready &&
+    storageBase.ready
+
+  if (value.ready !== checksReady) {
+    throw new CanonicalWalletApiError('IDENTITY_READINESS_CONTRACT_VIOLATION', 502)
+  }
+
   return {
     version: CANONICAL_IDENTITY_READINESS_VERSION,
-    ready: value.ready,
+    ready: checksReady,
     checks: {
       canonicalSession,
       supabaseJwt: {
@@ -129,8 +139,6 @@ export async function getCanonicalIdentityReadiness(
 export function firstCanonicalIdentityReadinessBlocker(
   readiness: CanonicalIdentityReadiness,
 ): string | null {
-  if (readiness.ready) return null
-
   for (const check of [
     readiness.checks.canonicalSession,
     readiness.checks.supabaseJwt,
@@ -140,5 +148,5 @@ export function firstCanonicalIdentityReadinessBlocker(
     if (!check.ready) return check.code
   }
 
-  return 'IDENTITY_READINESS_NOT_READY'
+  return readiness.ready ? null : 'IDENTITY_READINESS_NOT_READY'
 }
