@@ -57,11 +57,17 @@ for (const fragment of [
   "throw new CanonicalWalletApiError('PRIVY_SESSION_REQUIRED', 401)",
   "throw new CanonicalWalletApiError('PRIVY_IDENTITY_TOKEN_REQUIRED', 401)",
   'useLogin({',
+  'onComplete: ({ user, isNewUser }) =>',
+  'onError: () =>',
+  'pendingLegacyLoginRef',
+  'authenticateHistoricalPrivyIdentity()',
   "disableSignup: true",
   'useLinkJwtAccount()',
   'await linkWithCustomJwt(accessToken)',
   'await refreshUser()',
   'await getIdentityToken()',
+  'identityTokenContainsCanonicalRelationship(',
+  "throw new CanonicalWalletApiError('PRIVY_IDENTITY_RELATIONSHIP_PENDING', 409)",
   'bootstrapCanonicalLegacyWalletIdentity(',
   'linkCanonicalWalletIdentity(',
   'retry: false',
@@ -69,12 +75,29 @@ for (const fragment of [
   assert.ok(identityLink.includes(fragment), `Canonical identity-link boundary missing invariant: ${fragment}`)
 }
 assert.ok(
+  !identityLink.includes('await login('),
+  'Privy modal login returns immediately; legacy convergence must await useLogin.onComplete instead of awaiting login().',
+)
+assert.ok(
   identityLink.includes('if (privyAuthenticated) await logout()'),
   'Legacy claim must clear stale Privy sessions before historical-account authentication.',
 )
 assert.ok(
   identityLink.includes("if (linkMode === 'legacy_preserve')"),
   'Legacy preservation must remain an explicit mode, never an automatic fallback.',
+)
+
+const loginCompletionIndex = identityLink.indexOf('const legacyLogin = await authenticateHistoricalPrivyIdentity()')
+const customAuthLinkIndex = identityLink.indexOf('await linkWithCustomJwt(accessToken)')
+const identityRefreshIndex = identityLink.indexOf('const refreshedIdentityToken = await getConvergedIdentityToken(')
+const bootstrapIndex = identityLink.indexOf('await bootstrapCanonicalLegacyWalletIdentity(')
+assert.ok(
+  loginCompletionIndex >= 0 && customAuthLinkIndex > loginCompletionIndex,
+  'Canonical custom-auth linking must not start until the historical Privy login has completed.',
+)
+assert.ok(
+  identityRefreshIndex > customAuthLinkIndex && bootstrapIndex > identityRefreshIndex,
+  'CTG One legacy bootstrap must wait for the refreshed Privy identity token to expose the canonical custom-auth relationship.',
 )
 
 for (const fragment of [
@@ -146,4 +169,4 @@ for (const fragment of [
   assert.ok(runtimeVerifier.includes(fragment), `Production runtime certification missing readiness profile: ${fragment}`)
 }
 
-console.log('CTG Wallet canonical identity + legacy claim + non-broadcast canary boundary: PASS')
+console.log('CTG Wallet canonical identity + Privy completion sequencing + legacy claim + non-broadcast canary boundary: PASS')
