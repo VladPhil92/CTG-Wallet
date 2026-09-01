@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 
 const proofUrl = (process.env.CTG_ONE_IDENTITY_PROOF_URL ?? 'https://ctgone.com/api/wallet/identity/proof').trim()
 const linkUrl = (process.env.CTG_ONE_IDENTITY_LINK_URL ?? 'https://ctgone.com/api/wallet/identity/link').trim()
+const legacyBootstrapUrl = (process.env.CTG_ONE_IDENTITY_LEGACY_BOOTSTRAP_URL ?? 'https://ctgone.com/api/wallet/identity/legacy-bootstrap').trim()
 const canaryPreflightUrl = (process.env.CTG_ONE_CANARY_PREFLIGHT_URL ?? 'https://ctgone.com/api/wallet/canary/preflight').trim()
 const walletOrigin = (process.env.WALLET_ORIGIN ?? 'https://ctg-one-wallet.vercel.app').trim().replace(/\/$/, '')
 const attempts = Number.parseInt(process.env.IDENTITY_BOUNDARY_ATTEMPTS ?? '6', 10)
@@ -9,6 +10,7 @@ const intervalMs = Number.parseInt(process.env.IDENTITY_BOUNDARY_INTERVAL_MS ?? 
 
 if (!proofUrl.startsWith('https://')) throw new Error('Production identity proof URL must use HTTPS.')
 if (!linkUrl.startsWith('https://')) throw new Error('Production identity link URL must use HTTPS.')
+if (!legacyBootstrapUrl.startsWith('https://')) throw new Error('Production legacy bootstrap URL must use HTTPS.')
 if (!canaryPreflightUrl.startsWith('https://')) throw new Error('Production canary preflight URL must use HTTPS.')
 if (!walletOrigin.startsWith('https://')) throw new Error('Production wallet origin must use HTTPS.')
 if (!Number.isInteger(attempts) || attempts < 1 || attempts > 20) throw new Error('IDENTITY_BOUNDARY_ATTEMPTS must be between 1 and 20.')
@@ -85,6 +87,33 @@ async function assertUnauthenticatedLinkBoundary() {
   }
 }
 
+async function assertUnauthenticatedLegacyBootstrapBoundary() {
+  const response = await fetch(legacyBootstrapUrl, {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+      Origin: walletOrigin,
+    },
+    body: JSON.stringify({}),
+    cache: 'no-store',
+    redirect: 'error',
+  })
+
+  assert.equal(response.status, 401, `Unauthenticated legacy bootstrap POST must fail closed with 401, received ${response.status}.`)
+  assert.equal(response.headers.get('access-control-allow-origin'), walletOrigin, 'Canonical Wallet origin must be explicitly allowed on the legacy bootstrap boundary.')
+  assert.match(lower(response.headers.get('access-control-allow-methods')), /(^|,\s*)post(,|$)/, 'Legacy bootstrap CORS methods must include POST.')
+  assert.match(lower(response.headers.get('access-control-allow-methods')), /(^|,\s*)options(,|$)/, 'Legacy bootstrap CORS methods must include OPTIONS.')
+  assertSecurityHeaders(response, 'Legacy bootstrap')
+
+  const payload = await response.json()
+  assert.deepEqual(payload, { error: 'UNAUTHENTICATED' }, 'Unauthenticated legacy bootstrap requests must expose only the bounded UNAUTHENTICATED error.')
+  const serialized = JSON.stringify(payload)
+  for (const forbidden of ['sourceDigestSha256', 'legacyPreserved', 'provider_user_id', 'providerUserId', 'privyUserId', 'walletAddress']) {
+    assert.ok(!serialized.includes(forbidden), `Unauthenticated legacy bootstrap leaked forbidden identity material: ${forbidden}`)
+  }
+}
+
 async function assertUnauthenticatedCanaryPreflightBoundary() {
   const response = await fetch(canaryPreflightUrl, {
     method: 'POST',
@@ -140,7 +169,7 @@ async function assertAllowedPreflight(url, method, label, options = {}) {
     assert.match(lower(response.headers.get('access-control-allow-headers')), /content-type/, `${label} preflight must allow Content-Type.`)
   }
   if (options.privyIdentityToken === true) {
-    assert.match(lower(response.headers.get('access-control-allow-headers')), /privy-id-token/, 'Identity-link preflight must allow Privy-ID-Token.')
+    assert.match(lower(response.headers.get('access-control-allow-headers')), /privy-id-token/, `${label} preflight must allow Privy-ID-Token.`)
   }
   assert.match(lower(response.headers.get('cache-control')), /no-store/, `${label} CORS preflight must not be cached by the application boundary.`)
   assert.equal(lower(response.headers.get('x-content-type-options')), 'nosniff', `${label} allowed preflight must set X-Content-Type-Options: nosniff.`)
@@ -168,14 +197,17 @@ for (let attempt = 1; attempt <= attempts; attempt += 1) {
   try {
     await assertUnauthenticatedGetBoundary()
     await assertUnauthenticatedLinkBoundary()
+    await assertUnauthenticatedLegacyBootstrapBoundary()
     await assertUnauthenticatedCanaryPreflightBoundary()
     await assertAllowedPreflight(proofUrl, 'GET', 'Identity proof')
     await assertAllowedPreflight(linkUrl, 'POST', 'Identity link', { privyIdentityToken: true })
+    await assertAllowedPreflight(legacyBootstrapUrl, 'POST', 'Legacy bootstrap', { privyIdentityToken: true })
     await assertAllowedPreflight(canaryPreflightUrl, 'POST', 'Canary preflight')
     await assertDeniedPreflight(proofUrl, 'GET', 'Identity proof')
     await assertDeniedPreflight(linkUrl, 'POST', 'Identity link')
+    await assertDeniedPreflight(legacyBootstrapUrl, 'POST', 'Legacy bootstrap')
     await assertDeniedPreflight(canaryPreflightUrl, 'POST', 'Canary preflight')
-    console.log(`CTG One production identity/canary boundaries: PASS (${proofUrl}; ${linkUrl}; ${canaryPreflightUrl}; origin ${walletOrigin})`)
+    console.log(`CTG One production identity/canary boundaries: PASS (${proofUrl}; ${linkUrl}; ${legacyBootstrapUrl}; ${canaryPreflightUrl}; origin ${walletOrigin})`)
     process.exit(0)
   } catch (error) {
     lastError = error
