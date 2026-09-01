@@ -123,6 +123,8 @@ jobs:
         env:
           CTG_ONE_IDENTITY_PROOF_URL: https://ctgone.com/api/wallet/identity/proof
           CTG_ONE_IDENTITY_LINK_URL: https://ctgone.com/api/wallet/identity/link
+          CTG_ONE_IDENTITY_LEGACY_BOOTSTRAP_URL: https://ctgone.com/api/wallet/identity/legacy-bootstrap
+          CTG_ONE_CANARY_PREFLIGHT_URL: https://ctgone.com/api/wallet/canary/preflight
           WALLET_ORIGIN: https://ctg-one-wallet.vercel.app
           IDENTITY_BOUNDARY_ATTEMPTS: '6'
           IDENTITY_BOUNDARY_INTERVAL_MS: '10000'
