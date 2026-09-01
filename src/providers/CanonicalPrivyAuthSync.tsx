@@ -1,25 +1,30 @@
 import { useSubscribeToJwtAuthWithFlag } from '@privy-io/react-auth'
+import { useCanonicalWalletOverview } from '@/hooks/useCanonicalWalletOverview'
 import { useCanonicalAuth } from './CanonicalAuthProvider'
 
 /**
- * Privy is subordinated to CTG One identity. When JWT-based auth is enabled in
- * the Privy application, the canonical Supabase access token is exchanged by
- * Privy and the resulting Privy user/wallet remains a signing/custody layer.
+ * Privy is subordinated to CTG One identity. Once CTG One has a verified
+ * canonical wallet identity, the Supabase access token becomes the ongoing
+ * authentication source for the same Privy principal/wallet.
  *
- * The feature flag keeps rollout fail-closed until the Privy dashboard has been
- * configured to trust the CTG One Supabase issuer/audience. Direct Privy login
- * is intentionally not used by the application anymore.
+ * While identity is still unlinked, automatic custom-JWT synchronization is
+ * intentionally disabled. That prevents a canonical JWT from creating or
+ * selecting a different Privy principal before an existing historical wallet
+ * has completed the explicit legacy-claim ceremony.
  */
 export function CanonicalPrivyAuthSync() {
   const { isAuthenticated, isLoading, getAccessToken } = useCanonicalAuth()
-  const enabled = import.meta.env.VITE_PRIVY_JWT_AUTH_ENABLED === 'true'
+  const overview = useCanonicalWalletOverview()
+  const featureEnabled = import.meta.env.VITE_PRIVY_JWT_AUTH_ENABLED === 'true'
+  const canonicalIdentityVerified = overview.data?.identity?.status === 'verified'
+  const enabled = featureEnabled && canonicalIdentityVerified
 
   useSubscribeToJwtAuthWithFlag({
     enabled,
-    isAuthenticated,
-    isLoading,
+    isAuthenticated: enabled && isAuthenticated,
+    isLoading: isLoading || overview.isPending,
     getExternalJwt: async () => {
-      if (!isAuthenticated) return undefined
+      if (!enabled || !isAuthenticated) return undefined
       return getAccessToken()
     },
   })
