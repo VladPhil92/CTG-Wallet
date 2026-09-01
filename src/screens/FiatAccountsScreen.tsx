@@ -5,7 +5,7 @@ import { T, fs } from '@/components/ui/tokens'
 import { ASSETS } from '@/constants'
 import { fmtCrypto } from '@/utils'
 import { useCanonicalWalletOverview } from '@/hooks/useCanonicalWalletOverview'
-import { getCanonicalCopTopUpHandoffUrl } from '@/services/canonicalWalletApi'
+import { buildCopTopUpReadiness } from '@/services/copTopUpReadiness'
 
 interface Props {
   onBack: () => void
@@ -64,7 +64,8 @@ export default function FiatAccountsScreen({ onBack, onNavigate }: Props) {
   const copBalance = overview?.balance.currency === 'COP'
     ? overview.balance.availableBalanceCents
     : null
-  const topUpUrl = overview ? getCanonicalCopTopUpHandoffUrl(overview) : null
+  const topUpReadiness = buildCopTopUpReadiness(overview ?? null)
+  const topUpUrl = topUpReadiness.handoffUrl
   const stablecoins = (['USDC', 'USDT'] as const)
     .map((sym) => ({
       sym,
@@ -85,6 +86,8 @@ export default function FiatAccountsScreen({ onBack, onNavigate }: Props) {
       : overview?.user.kycStatus === 'rejected'
         ? 'KYC requiere corrección'
         : 'KYC pendiente'
+
+  const firstTopUpBlocker = topUpReadiness.checks.find(check => check.status === 'blocked')
 
   return (
     <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
@@ -122,6 +125,7 @@ export default function FiatAccountsScreen({ onBack, onNavigate }: Props) {
               <button
                 onClick={openTopUp}
                 disabled={!topUpUrl}
+                aria-describedby="cop-topup-readiness-detail"
                 style={{
                   border: `1px solid ${topUpUrl ? T.gold : T.brd}`,
                   borderRadius: 10,
@@ -135,6 +139,28 @@ export default function FiatAccountsScreen({ onBack, onNavigate }: Props) {
               >
                 {topUpUrl ? 'Recargar COP' : 'Recarga no habilitada'}
               </button>
+            </div>
+
+            <div
+              id="cop-topup-readiness-detail"
+              data-cop-topup-readiness={topUpReadiness.version}
+              data-cop-topup-ready={topUpReadiness.ready ? 'true' : 'false'}
+              style={{
+                marginTop: 12,
+                paddingTop: 12,
+                borderTop: `1px solid ${T.w08}`,
+                display: 'grid',
+                gap: 4,
+              }}
+            >
+              <span style={{ fontSize: fs.xs, color: topUpReadiness.ready ? T.green : T.w40, fontWeight: 700 }}>
+                {topUpReadiness.ready ? 'Piloto de recarga listo' : 'Piloto de recarga protegido'}
+              </span>
+              <span style={{ fontSize: fs.xs, color: T.w40, lineHeight: 1.5 }}>
+                {topUpReadiness.ready
+                  ? `Handoff seguro a CTG One Web · ${topUpReadiness.rails.join(' + ')}`
+                  : firstTopUpBlocker?.detail ?? 'Esperando validación canónica.'}
+              </span>
             </div>
           </div>
 
