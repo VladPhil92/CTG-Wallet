@@ -10,6 +10,7 @@ import {
   useLinkJwtAccount,
 } from '@privy-io/react-auth'
 import { useEffect, useState, type ReactNode } from 'react'
+import { getCanonicalIdentityCanary } from '@/services/canonicalIdentityCanaryApi'
 import {
   firstCanonicalIdentityReadinessBlocker,
   getCanonicalIdentityReadiness,
@@ -76,6 +77,38 @@ function issueForJwtReadiness(code: string): ReadinessIssue {
 }
 
 function issueForServerReadiness(code: string): ReadinessIssue {
+  if (code === 'IDENTITY_CONVERGENCE_CANARY_ADMIN_ONLY') {
+    return {
+      code,
+      title: 'Convergencia limitada al primer canary administrativo',
+      detail: 'La persistencia real de identidad está abierta únicamente para la cuenta administrativa de prueba mientras se certifica la primera relación CTG One ↔ Privy ↔ wallet histórica. Esta cuenta no iniciará OTP ni podrá crear o reemplazar una wallet durante el canary.',
+    }
+  }
+
+  if (
+    code === 'IDENTITY_CONVERGENCE_CANARY_AMBIGUOUS'
+    || code === 'IDENTITY_CONVERGENCE_CANARY_EVIDENCE_CONFLICT'
+    || code === 'IDENTITY_CONVERGENCE_CANARY_PARTIAL'
+    || code === 'IDENTITY_CONVERGENCE_CANARY_INCONSISTENT'
+  ) {
+    return {
+      code,
+      title: 'Canary de identidad requiere revisión',
+      detail: 'CTG One encontró evidencia parcial, ambigua o inconsistente en la relación canónica. El flujo queda cerrado y no intentará reparar, sustituir ni volver a vincular la wallet automáticamente.',
+    }
+  }
+
+  if (
+    code === 'IDENTITY_CONVERGENCE_CANARY_UNAVAILABLE'
+    || code === 'IDENTITY_CONVERGENCE_CANARY_CONTRACT_VIOLATION'
+  ) {
+    return {
+      code,
+      title: 'Certificación del canary no disponible',
+      detail: 'CTG Wallet no pudo certificar el contrato de la primera convergencia real. La autenticación Privy se mantiene cerrada hasta recuperar evidencia server-side válida.',
+    }
+  }
+
   if (code === 'SUPABASE_ASYMMETRIC_JWKS_REQUIRED') {
     return {
       code,
@@ -217,22 +250,38 @@ function PrivyCustomAuthReadinessBoundary({ children }: PrivyProviderProps) {
 
     const controller = new AbortController()
 
-    getCanonicalIdentityReadiness(accessToken, controller.signal)
-      .then((readiness) => {
-        const blocker = firstCanonicalIdentityReadinessBlocker(readiness)
-        if (blocker) {
-          setServerReadiness({ key: requestKey, status: 'blocked', code: blocker })
-          return
-        }
-        setServerReadiness({ key: requestKey, status: 'ready' })
-      })
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return
-        const code = error instanceof CanonicalWalletApiError
-          ? error.code
-          : 'IDENTITY_READINESS_UNAVAILABLE'
-        setServerReadiness({ key: requestKey, status: 'error', code })
-      })
+    async function certifyServerBoundary() {
+      const readiness = await getCanonicalIdentityReadiness(accessToken, controller.signal)
+      const blocker = firstCanonicalIdentityReadinessBlocker(readiness)
+      if (blocker) {
+        setServerReadiness({ key: requestKey, status: 'blocked', code: blocker })
+        return
+      }
+
+      const canary = await getCanonicalIdentityCanary(accessToken, controller.signal)
+      if (!canary.eligible) {
+        setServerReadiness({
+          key: requestKey,
+          status: 'blocked',
+          code: 'IDENTITY_CONVERGENCE_CANARY_ADMIN_ONLY',
+        })
+        return
+      }
+      if (canary.state === 'conflict') {
+        setServerReadiness({ key: requestKey, status: 'blocked', code: canary.code })
+        return
+      }
+
+      setServerReadiness({ key: requestKey, status: 'ready' })
+    }
+
+    void certifyServerBoundary().catch((error: unknown) => {
+      if (controller.signal.aborted) return
+      const code = error instanceof CanonicalWalletApiError
+        ? error.code
+        : 'IDENTITY_READINESS_UNAVAILABLE'
+      setServerReadiness({ key: requestKey, status: 'error', code })
+    })
 
     return () => controller.abort()
   }, [
@@ -271,8 +320,8 @@ function PrivyCustomAuthReadinessBoundary({ children }: PrivyProviderProps) {
       <ReadinessBlock
         issue={{
           code: 'identity-readiness-checking',
-          title: 'Certificando infraestructura de identidad',
-          detail: 'CTG Wallet está comprobando con CTG One el JWKS de Supabase, el verificador Privy y el almacenamiento canónico antes de permitir otra autenticación. Este chequeo no modifica ninguna cuenta.',
+          title: 'Certificando infraestructura e identidad canary',
+          detail: 'CTG Wallet está comprobando con CTG One el JWKS de Supabase, el verificador Privy, el almacenamiento canónico y la elegibilidad del primer canary antes de permitir otra autenticación. Este chequeo no modifica ninguna cuenta.',
         }}
       />
     )
