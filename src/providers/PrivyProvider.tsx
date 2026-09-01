@@ -245,7 +245,7 @@ function PrivyCustomAuthReadinessBoundary({ children }: PrivyProviderProps) {
 
     if (!shouldCheck) return
 
-    const accessToken = canonical.accessToken?.trim()
+    const accessToken = canonical.accessToken?.trim() ?? ''
     if (!accessToken) return
 
     const controller = new AbortController()
