@@ -49,6 +49,28 @@ describe('canonical identity convergence canary', () => {
     })
   })
 
+  it('accepts the only resumable pre-OTP shape: pending legacy evidence without persisted identity', async () => {
+    const resumable = {
+      ...readyPayload,
+      code: 'IDENTITY_CONVERGENCE_CANARY_RESUMABLE',
+      checks: {
+        adminCanary: true,
+        identityLink: false,
+        externalAccount: false,
+        legacyEvidence: true,
+        auditEvidence: false,
+      },
+    }
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(
+      new Response(JSON.stringify(resumable), { status: 200 }),
+    ))
+
+    const canary = await getCanonicalIdentityCanary('canonical-token')
+    expect(canary.state).toBe('ready_to_converge')
+    expect(canary.code).toBe('IDENTITY_CONVERGENCE_CANARY_RESUMABLE')
+    expect(canary.checks.legacyEvidence).toBe(true)
+  })
+
   it('accepts a fully certified convergence without identity authority material', async () => {
     const certified = {
       ...readyPayload,
@@ -116,6 +138,37 @@ describe('canonical identity convergence canary', () => {
       new Response(JSON.stringify({
         ...readyPayload,
         certified: true,
+      }), { status: 200 }),
+    ))
+
+    await expect(getCanonicalIdentityCanary('canonical-token')).rejects.toMatchObject({
+      code: 'IDENTITY_CONVERGENCE_CANARY_CONTRACT_VIOLATION',
+      status: 502,
+    })
+  })
+
+  it('fails closed when a nominally ready canary carries any persisted identity evidence', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({
+        ...readyPayload,
+        checks: {
+          ...readyPayload.checks,
+          identityLink: true,
+        },
+      }), { status: 200 }),
+    ))
+
+    await expect(getCanonicalIdentityCanary('canonical-token')).rejects.toMatchObject({
+      code: 'IDENTITY_CONVERGENCE_CANARY_CONTRACT_VIOLATION',
+      status: 502,
+    })
+  })
+
+  it('fails closed when a ready shape uses the wrong state code', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({
+        ...readyPayload,
+        code: 'IDENTITY_CONVERGENCE_CANARY_PARTIAL',
       }), { status: 200 }),
     ))
 
