@@ -63,8 +63,8 @@ for (const fragment of [
   'CANARY_REFRESH_LEAD_MS = 2_000',
   'expiresAt: Date.now() + CANARY_READINESS_TTL_MS',
   'setReadinessEpoch((value) => value + 1)',
-  "code: 'identity-canary-refreshing'",
-  'serverReadiness.expiresAt <= Date.now()',
+  "current?.status === 'ready' && current.expiresAt <= Date.now()",
+  '? null',
   "ethereum: { createOnLogin: 'off' }",
 ]) {
   assert.ok(provider.includes(fragment), `Privy preflight missing canary invariant: ${fragment}`)
@@ -79,10 +79,17 @@ assert.ok(
 )
 
 const refreshIndex = provider.indexOf('setReadinessEpoch((value) => value + 1)')
-const expiryIndex = provider.indexOf('serverReadiness.expiresAt <= Date.now()')
+const expiryIndex = provider.indexOf("current?.status === 'ready' && current.expiresAt <= Date.now()")
 assert.ok(
   refreshIndex > readyIndex && expiryIndex > refreshIndex,
   'Canary eligibility must be refreshed before expiry and fail closed once stale.',
+)
+
+const renderBoundaryIndex = provider.indexOf("if (serverReadiness.status === 'blocked' || serverReadiness.status === 'error')")
+const returnChildrenIndex = provider.indexOf('return children', renderBoundaryIndex)
+assert.ok(
+  renderBoundaryIndex > expiryIndex && returnChildrenIndex > renderBoundaryIndex,
+  'Privy children may render only after the effect-owned readiness and expiry boundary.',
 )
 
 for (const fragment of [
