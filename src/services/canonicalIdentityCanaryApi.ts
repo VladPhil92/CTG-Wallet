@@ -26,6 +26,13 @@ export type CanonicalIdentityCanary = {
   }
 }
 
+const CONFLICT_CODES = new Set([
+  'IDENTITY_CONVERGENCE_CANARY_AMBIGUOUS',
+  'IDENTITY_CONVERGENCE_CANARY_EVIDENCE_CONFLICT',
+  'IDENTITY_CONVERGENCE_CANARY_PARTIAL',
+  'IDENTITY_CONVERGENCE_CANARY_INCONSISTENT',
+])
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value)
 }
@@ -35,15 +42,15 @@ function hasExactKeys(value: Record<string, unknown>, expected: readonly string[
   return keys.length === expected.length && expected.every((key, index) => keys[index] === key)
 }
 
+function contractViolation(): never {
+  throw new CanonicalWalletApiError('IDENTITY_CONVERGENCE_CANARY_CONTRACT_VIOLATION', 502)
+}
+
 function parseCanary(value: unknown): CanonicalIdentityCanary {
-  if (!isRecord(value)) {
-    throw new CanonicalWalletApiError('IDENTITY_CONVERGENCE_CANARY_CONTRACT_VIOLATION', 502)
-  }
+  if (!isRecord(value)) contractViolation()
 
   const topKeys = ['canConverge', 'certified', 'checks', 'code', 'eligible', 'state', 'version'].sort()
-  if (!hasExactKeys(value, topKeys)) {
-    throw new CanonicalWalletApiError('IDENTITY_CONVERGENCE_CANARY_CONTRACT_VIOLATION', 502)
-  }
+  if (!hasExactKeys(value, topKeys)) contractViolation()
 
   if (
     value.version !== CANONICAL_IDENTITY_CANARY_VERSION
@@ -54,13 +61,11 @@ function parseCanary(value: unknown): CanonicalIdentityCanary {
     || !['not_eligible', 'ready_to_converge', 'converged', 'conflict'].includes(String(value.state))
     || !isRecord(value.checks)
   ) {
-    throw new CanonicalWalletApiError('IDENTITY_CONVERGENCE_CANARY_CONTRACT_VIOLATION', 502)
+    contractViolation()
   }
 
   const checkKeys = ['adminCanary', 'auditEvidence', 'externalAccount', 'identityLink', 'legacyEvidence'].sort()
-  if (!hasExactKeys(value.checks, checkKeys)) {
-    throw new CanonicalWalletApiError('IDENTITY_CONVERGENCE_CANARY_CONTRACT_VIOLATION', 502)
-  }
+  if (!hasExactKeys(value.checks, checkKeys)) contractViolation()
 
   const checks = value.checks
   if (
@@ -70,35 +75,57 @@ function parseCanary(value: unknown): CanonicalIdentityCanary {
     || typeof checks.legacyEvidence !== 'boolean'
     || typeof checks.auditEvidence !== 'boolean'
   ) {
-    throw new CanonicalWalletApiError('IDENTITY_CONVERGENCE_CANARY_CONTRACT_VIOLATION', 502)
+    contractViolation()
   }
 
   const state = value.state as CanonicalIdentityCanaryState
+  const noPersistedEvidence =
+    checks.identityLink === false
+    && checks.externalAccount === false
+    && checks.legacyEvidence === false
+    && checks.auditEvidence === false
+  const resumableEvidence =
+    checks.identityLink === false
+    && checks.externalAccount === false
+    && checks.legacyEvidence === true
+    && checks.auditEvidence === false
+
   const semanticsValid =
     (state === 'not_eligible'
+      && value.code === 'IDENTITY_CONVERGENCE_CANARY_ADMIN_ONLY'
       && value.eligible === false
       && value.canConverge === false
       && value.certified === false
-      && checks.adminCanary === false)
+      && checks.adminCanary === false
+      && noPersistedEvidence)
     || (state === 'ready_to_converge'
+      && value.code === 'IDENTITY_CONVERGENCE_CANARY_READY'
       && value.eligible === true
       && value.canConverge === true
       && value.certified === false
-      && checks.adminCanary === true)
+      && checks.adminCanary === true
+      && noPersistedEvidence)
+    || (state === 'ready_to_converge'
+      && value.code === 'IDENTITY_CONVERGENCE_CANARY_RESUMABLE'
+      && value.eligible === true
+      && value.canConverge === true
+      && value.certified === false
+      && checks.adminCanary === true
+      && resumableEvidence)
     || (state === 'converged'
+      && value.code === 'IDENTITY_CONVERGENCE_CANARY_CERTIFIED'
       && value.eligible === true
       && value.canConverge === false
       && value.certified === true
       && Object.values(checks).every(Boolean))
     || (state === 'conflict'
+      && CONFLICT_CODES.has(value.code)
       && value.eligible === true
       && value.canConverge === false
       && value.certified === false
       && checks.adminCanary === true)
 
-  if (!semanticsValid) {
-    throw new CanonicalWalletApiError('IDENTITY_CONVERGENCE_CANARY_CONTRACT_VIOLATION', 502)
-  }
+  if (!semanticsValid) contractViolation()
 
   return {
     version: CANONICAL_IDENTITY_CANARY_VERSION,
