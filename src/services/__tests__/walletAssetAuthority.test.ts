@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { ASSETS } from '@/constants'
 import type { CanonicalWalletOverview } from '@/services/canonicalWalletOverview'
 import {
   assessCanonicalWalletAssetAuthority,
@@ -7,7 +8,7 @@ import {
 
 const canonicalAddress = '0x1111111111111111111111111111111111111111'
 const otherAddress = '0x2222222222222222222222222222222222222222'
-const tokenAddress = '0x3333333333333333333333333333333333333333'
+const tokenAddress = ASSETS.USDC.contractAddress.toLowerCase()
 
 function overview(overrides: Partial<CanonicalWalletOverview> = {}): CanonicalWalletOverview {
   return {
@@ -128,6 +129,22 @@ describe('funded wallet asset authority', () => {
     }))
     expect(assessment.state).toBe('blocked')
     expect(assessment.code).toBe('ASSET_AUTHORITY_POSITION_ACCOUNT_MISMATCH')
+  })
+
+  it('blocks a controlled token symbol when it points to an unreviewed Polygon contract', () => {
+    const base = overview()
+    const assessment = assessCanonicalWalletAssetAuthority(overview({
+      blockchain: {
+        ...base.blockchain!,
+        positions: base.blockchain!.positions.map(position =>
+          position.symbol === 'USDC'
+            ? { ...position, assetAddress: '0x3333333333333333333333333333333333333333' }
+            : position,
+        ),
+      },
+    }))
+    expect(assessment.state).toBe('blocked')
+    expect(assessment.code).toBe('ASSET_AUTHORITY_SUPPORTED_ASSET_REGISTRY_MISMATCH')
   })
 
   it('keeps execution read-only when Polygon data is degraded without inventing another balance authority', () => {

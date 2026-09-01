@@ -1,10 +1,22 @@
+import { ASSETS } from '@/constants'
 import {
   CanonicalIdentityError,
   resolveVerifiedPrimaryPrivyEvmWallet,
 } from '@/services/canonicalIdentity'
-import type { CanonicalWalletOverview } from '@/services/canonicalWalletOverview'
+import type {
+  CanonicalBlockchainPosition,
+  CanonicalWalletOverview,
+} from '@/services/canonicalWalletOverview'
+import type { AssetSymbol } from '@/types'
 
 const RAW_BALANCE_RE = /^[0-9]+$/
+const CONTROLLED_SEND_ASSETS = new Set<AssetSymbol>(['POL', 'CTG', 'USDC', 'USDT'])
+const CONTROLLED_ERC20_BY_ADDRESS = new Map<string, AssetSymbol>(
+  (['CTG', 'USDC', 'USDT'] as const).map(symbol => [
+    ASSETS[symbol].contractAddress.trim().toLowerCase(),
+    symbol,
+  ]),
+)
 
 export type WalletAssetAuthorityState = 'ready' | 'read_only' | 'blocked'
 
@@ -20,6 +32,7 @@ export type WalletAssetAuthorityCode =
   | 'ASSET_AUTHORITY_POSITION_ACCOUNT_MISMATCH'
   | 'ASSET_AUTHORITY_POSITION_SHAPE_INVALID'
   | 'ASSET_AUTHORITY_POSITION_DUPLICATED'
+  | 'ASSET_AUTHORITY_SUPPORTED_ASSET_REGISTRY_MISMATCH'
   | 'ASSET_AUTHORITY_PORTFOLIO_NOT_AVAILABLE'
 
 export interface WalletAssetAuthorityAssessment {
@@ -50,6 +63,28 @@ function result(
   }
 }
 
+function controlledRegistryMatches(position: CanonicalBlockchainPosition): boolean {
+  if (position.assetKind === 'native') {
+    return position.assetAddress === null
+      && position.symbol === 'POL'
+      && position.decimals === ASSETS.POL.decimals
+  }
+
+  const address = position.assetAddress?.trim().toLowerCase() ?? ''
+  const symbol = position.symbol as AssetSymbol
+  const controlledBySymbol = CONTROLLED_SEND_ASSETS.has(symbol)
+  const controlledByAddress = CONTROLLED_ERC20_BY_ADDRESS.get(address)
+
+  if (!controlledBySymbol && !controlledByAddress) return true
+  if (!controlledByAddress || controlledByAddress !== symbol) return false
+
+  const registry = ASSETS[symbol]
+  return position.assetKind === 'erc20'
+    && registry.chainId === 'polygon'
+    && registry.contractAddress.trim().toLowerCase() === address
+    && registry.decimals === position.decimals
+}
+
 /**
  * Certifies that CTG One's blockchain portfolio belongs to the exact verified
  * primary Privy EVM wallet before any money-movement capability may become
@@ -61,6 +96,11 @@ function result(
  * available, but execution stays closed. Deterministic account/position
  * mismatches are blocked because they could otherwise expose or operate on
  * assets belonging to a different wallet.
+ *
+ * Controlled send assets add a second invariant: POL must be the canonical
+ * native Polygon position, while CTG/USDC/USDT must match the exact reviewed
+ * contract address and decimals from the client registry. A token symbol alone
+ * is never accepted as execution authority for a funded wallet.
  */
 export function assessCanonicalWalletAssetAuthority(
   overview: CanonicalWalletOverview | null | undefined,
@@ -141,6 +181,16 @@ export function assessCanonicalWalletAssetAuthority(
       return result(
         'blocked',
         'ASSET_AUTHORITY_POSITION_SHAPE_INVALID',
+        canonicalWalletAddress,
+        portfolio.positions.length,
+        nonZeroPositionCount,
+      )
+    }
+
+    if (!controlledRegistryMatches(position)) {
+      return result(
+        'blocked',
+        'ASSET_AUTHORITY_SUPPORTED_ASSET_REGISTRY_MISMATCH',
         canonicalWalletAddress,
         portfolio.positions.length,
         nonZeroPositionCount,
