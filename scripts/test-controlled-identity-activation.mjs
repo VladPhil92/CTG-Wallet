@@ -166,13 +166,32 @@ assert.ok(
 for (const fragment of [
   "wallet.walletClientType === 'privy'",
   "'CANONICAL_WALLET_AMBIGUOUS'",
+  "'LEGACY_EMBEDDED_WALLET_NOT_FOUND'",
+  "'LEGACY_EMBEDDED_WALLET_AMBIGUOUS'",
+  "'PRIVY_CUSTOM_AUTH_LINK_FAILED'",
+  "'PRIVY_IDENTITY_REFRESH_FAILED'",
+  "'PRIVY_IDENTITY_RELATIONSHIP_PENDING'",
   'assertCanonicalWalletAddress(embeddedPrivyWallets[0].address, canonicalWallet.address)',
   'const identityProof = useCanonicalWalletIdentityProof({',
   'if (identityProof.isPending)',
   'if (identityProof.error || !identityProof.data)',
+  'data-wallet-identity-convergence="v1"',
+  'data-wallet-identity-phase={phase}',
+  'identityLink.progressLabel',
+  'Reanudar sin reiniciar el OTP',
+  'const resumeIdentityLink = async () =>',
+  "identityLink.mutate('legacy_preserve')",
 ]) {
-  assert.ok(identityGate.includes(fragment), `Canonical identity gate missing fail-closed invariant: ${fragment}`)
+  assert.ok(identityGate.includes(fragment), `Canonical identity gate missing fail-closed/recovery invariant: ${fragment}`)
 }
+
+const recoveryUiIndex = identityGate.indexOf('const resumeIdentityLink = async () =>')
+const recoveryOverviewIndex = identityGate.indexOf('await overview.refetch()', recoveryUiIndex)
+const recoveryMutationIndex = identityGate.indexOf("identityLink.mutate('legacy_preserve')", recoveryUiIndex)
+assert.ok(
+  recoveryUiIndex >= 0 && recoveryOverviewIndex > recoveryUiIndex && recoveryMutationIndex > recoveryOverviewIndex,
+  'Identity recovery must first re-read canonical server state and then resume the legacy flow instead of requiring a second manual click.',
+)
 
 for (const fragment of [
   'const sendControlled = Boolean(',
@@ -201,4 +220,4 @@ for (const fragment of [
   assert.ok(runtimeVerifier.includes(fragment), `Production runtime certification missing readiness profile: ${fragment}`)
 }
 
-console.log('CTG Wallet canonical identity + bounded resumable Privy convergence + legacy claim + non-broadcast canary boundary: PASS')
+console.log('CTG Wallet canonical identity + bounded resumable Privy convergence + operational recovery UX + legacy claim + non-broadcast canary boundary: PASS')
