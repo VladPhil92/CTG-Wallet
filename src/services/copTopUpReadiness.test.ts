@@ -90,12 +90,13 @@ describe('buildCopTopUpReadiness', () => {
   })
 
   it('fails closed when more than one primary embedded Privy wallet exists', () => {
+    const primary = overview.externalAccounts[0]!
     const readiness = buildCopTopUpReadiness({
       ...overview,
       externalAccounts: [
         ...overview.externalAccounts,
         {
-          ...overview.externalAccounts[0],
+          ...primary,
           id: 'wallet-account-2',
           address: '0x2222222222222222222222222222222222222222',
         },
@@ -107,10 +108,11 @@ describe('buildCopTopUpReadiness', () => {
   })
 
   it('does not let the PWA become a money-movement authority', () => {
-    const readiness = buildCopTopUpReadiness({
+    const unsafeOverview = {
       ...overview,
       capabilities: { ...overview.capabilities, moneyMovement: true },
-    })
+    } as unknown as CanonicalWalletOverview
+    const readiness = buildCopTopUpReadiness(unsafeOverview)
 
     expect(readiness.ready).toBe(false)
     expect(readiness.handoffUrl).toBeNull()
