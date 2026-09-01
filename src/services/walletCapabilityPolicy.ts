@@ -1,4 +1,5 @@
 import type { CanonicalWalletOverview } from '@/services/canonicalWalletOverview'
+import { assessCanonicalWalletAssetAuthority } from '@/services/walletAssetAuthority'
 
 export type WalletCapabilityId =
   | 'cop_top_up'
@@ -53,6 +54,11 @@ function hasVerifiedPrimaryEvmAccount(overview: CanonicalWalletOverview | undefi
  * capability. Read-only surfaces may explain future functionality, but they
  * must not mutate canonical balances, fabricate financial evidence, or imply
  * that an unreviewed rail is production-ready.
+ *
+ * A funded wallet adds one more non-negotiable invariant: executable crypto
+ * operations require the canonical blockchain portfolio to belong to the exact
+ * verified primary Privy wallet. Degraded chain reads remain readable, but they
+ * can never be promoted into an execution authority by a client flag.
  */
 export function resolveWalletCapabilityPolicy(
   overview: CanonicalWalletOverview | undefined,
@@ -61,6 +67,7 @@ export function resolveWalletCapabilityPolicy(
   const canaryBuild = options.canaryBuild === true
   const broadcastEnabled = options.broadcastEnabled === true
   const verifiedPrimaryEvm = hasVerifiedPrimaryEvmAccount(overview)
+  const assetAuthority = assessCanonicalWalletAssetAuthority(overview)
 
   const copTopUpEnabled = Boolean(
     overview?.capabilities.copTopUp
@@ -76,7 +83,8 @@ export function resolveWalletCapabilityPolicy(
   const sendControlled = Boolean(
     canaryBuild
     && overview
-    && verifiedPrimaryEvm,
+    && verifiedPrimaryEvm
+    && assetAuthority.executable,
   )
 
   return {
@@ -99,9 +107,9 @@ export function resolveWalletCapabilityPolicy(
       availability: sendControlled ? 'controlled' : 'unavailable',
       reason: sendControlled
         ? broadcastEnabled
-          ? 'Canary controlado habilitado; cada envío sigue sujeto a informed signing, preflight, autorización y guardrails server-side.'
-          : 'Canary de preparación habilitado; el broadcast continúa bloqueado por el kill-switch del cliente.'
-        : 'El envío crypto público no está habilitado. El cliente no puede ampliar los guardrails server-side de CTG One.',
+          ? 'Canary controlado habilitado; cada envío sigue sujeto a informed signing, preflight, autorización, autoridad de activos y guardrails server-side.'
+          : 'Canary de preparación habilitado; la wallet y su portafolio canónico coinciden, pero el broadcast continúa bloqueado por el kill-switch del cliente.'
+        : `El envío crypto permanece cerrado hasta certificar la autoridad de activos de la wallet (${assetAuthority.code}).`,
     },
     swapCrypto: {
       id: 'swap_crypto',
