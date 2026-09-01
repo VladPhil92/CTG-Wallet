@@ -367,18 +367,6 @@ function PrivyCustomAuthReadinessBoundary({ children }: PrivyProviderProps) {
     return <ReadinessBlock issue={issueForServerReadiness(serverReadiness.code)} />
   }
 
-  if (serverReadiness.expiresAt <= Date.now()) {
-    return (
-      <ReadinessBlock
-        issue={{
-          code: 'identity-canary-refreshing',
-          title: 'Renovando elegibilidad del canary',
-          detail: 'La evidencia canary expiró y CTG Wallet está volviendo a validarla antes de permitir otra ceremonia Privy. Ninguna identidad ni wallet se modifica durante esta renovación.',
-        }}
-      />
-    )
-  }
-
   return children
 }
 
