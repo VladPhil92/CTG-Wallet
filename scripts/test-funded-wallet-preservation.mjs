@@ -56,7 +56,7 @@ for (const fragment of [
 for (const fragment of [
   'assessCanonicalWalletAssetAuthority(overview)',
   'assetAuthority.executable',
-  'ASSET_AUTHORITY_',
+  'assetAuthority.code',
 ]) {
   assert.ok(capabilityPolicy.includes(fragment), `Wallet capability policy missing funded-wallet gate: ${fragment}`)
 }
