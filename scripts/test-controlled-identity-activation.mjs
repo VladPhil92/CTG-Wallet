@@ -7,6 +7,7 @@ const [
   vercelText,
   privySync,
   identityLink,
+  identityContinuity,
   legacyClaimApi,
   ctgOneConfig,
   identityGate,
@@ -17,6 +18,7 @@ const [
   read('vercel.json'),
   read('src/providers/CanonicalPrivyAuthSync.tsx'),
   read('src/hooks/useCanonicalWalletIdentityLink.ts'),
+  read('src/services/legacyIdentityContinuity.ts'),
   read('src/services/canonicalLegacyWalletClaimApi.ts'),
   read('src/config/ctgOne.ts'),
   read('src/components/CanonicalWalletIdentityGate.tsx'),
@@ -60,7 +62,7 @@ for (const fragment of [
   'onComplete: ({ user, isNewUser }) =>',
   'onError: () =>',
   'pendingLegacyLoginRef',
-  'authenticateHistoricalPrivyIdentity()',
+  'authenticateHistoricalPrivyIdentity(canonical.user.id)',
   "disableSignup: true",
   'useLinkJwtAccount()',
   'linkWithCustomJwt(accessToken)',
@@ -70,6 +72,12 @@ for (const fragment of [
   'resumeAuthenticatedLegacySession(',
   'const resumed = await resumeAuthenticatedLegacySession(',
   'if (resumed) return',
+  'armLegacyIdentityCheckpoint(canonicalUserId)',
+  'hasValidLegacyIdentityCheckpoint(canonical.user.id)',
+  'clearLegacyIdentityCheckpoint()',
+  'const continuityValid = await hasValidLegacyIdentityCheckpoint(',
+  'resolveHistoricalProviderSnapshot(',
+  'historicalWalletPreservationState(',
   'await refreshUser()',
   'await getIdentityToken()',
   'identityTokenContainsCanonicalRelationship(',
@@ -93,29 +101,58 @@ assert.ok(
   'Legacy preservation must remain an explicit mode, never an automatic fallback.',
 )
 
+for (const fragment of [
+  "LEGACY_IDENTITY_CHECKPOINT_KEY = 'ctg.wallet.legacy-link-checkpoint.v1'",
+  'LEGACY_IDENTITY_CHECKPOINT_TTL_MS = 10 * 60 * 1000',
+  "globalThis.crypto.subtle.digest('SHA-256', bytes)",
+  ".slice(0, 16)",
+  'canonicalFingerprint',
+  'armLegacyIdentityCheckpoint(',
+  'hasValidLegacyIdentityCheckpoint(',
+  'clearLegacyIdentityCheckpoint(',
+]) {
+  assert.ok(identityContinuity.includes(fragment), `Legacy identity continuity missing invariant: ${fragment}`)
+}
+for (const forbidden of [
+  'walletAddress',
+  'providerUserId',
+  'privyUserId',
+  'accessToken',
+  'identityToken',
+  'email',
+]) {
+  assert.ok(!identityContinuity.includes(`${forbidden}:`), `Continuity checkpoint must not persist sensitive authority field: ${forbidden}`)
+}
+
 const resumeAttemptIndex = identityLink.indexOf('const resumed = await resumeAuthenticatedLegacySession(')
-const staleSessionLogoutIndex = identityLink.indexOf('await logout()', resumeAttemptIndex)
+const continuityCheckIndex = identityLink.indexOf('const continuityValid = await hasValidLegacyIdentityCheckpoint(', resumeAttemptIndex)
+const staleSessionLogoutIndex = identityLink.indexOf('await logout()', continuityCheckIndex)
 assert.ok(
-  resumeAttemptIndex >= 0 && staleSessionLogoutIndex > resumeAttemptIndex,
-  'A previously merged canonical Privy session must be inspected and resumed before stale-session logout can force another OTP.',
+  resumeAttemptIndex >= 0 && continuityCheckIndex > resumeAttemptIndex && staleSessionLogoutIndex > continuityCheckIndex,
+  'A post-OTP Privy session must inspect the remount checkpoint before any stale-session logout can force another OTP.',
 )
 
-const loginCompletionIndex = identityLink.indexOf('const legacyLogin = await authenticateHistoricalPrivyIdentity()')
+const loginCompletionIndex = identityLink.indexOf('legacyLogin = await authenticateHistoricalPrivyIdentity(canonical.user.id)')
 const customAuthLinkIndex = identityLink.indexOf('linkWithCustomJwt(accessToken)', loginCompletionIndex)
 const recoveryInvocationIndex = identityLink.indexOf('convergedPrivyUserId = await recoverCustomAuthRelationship(', customAuthLinkIndex)
 const identityRefreshIndex = identityLink.indexOf('const refreshedIdentityToken = await getConvergedIdentityToken(', customAuthLinkIndex)
 const bootstrapIndex = identityLink.indexOf('await bootstrapCanonicalLegacyWalletIdentity(', identityRefreshIndex)
+const checkpointClearIndex = identityLink.indexOf('clearLegacyIdentityCheckpoint()', bootstrapIndex)
 assert.ok(
   loginCompletionIndex >= 0 && customAuthLinkIndex > loginCompletionIndex,
-  'Canonical custom-auth linking must not start until the historical Privy login has completed.',
+  'Canonical custom-auth linking must not start until the historical Privy login has completed or a verified remount checkpoint has been recovered.',
 )
 assert.ok(
   recoveryInvocationIndex > customAuthLinkIndex,
-  'A rejected or hung Privy custom-auth link must recover from provider state instead of restarting the OTP ceremony.',
+  'A rejected, hung or eventually-consistent Privy custom-auth link must recover from provider state instead of restarting OTP.',
 )
 assert.ok(
   identityRefreshIndex > customAuthLinkIndex && bootstrapIndex > identityRefreshIndex,
   'CTG One legacy bootstrap must wait for the refreshed Privy identity token to expose the canonical custom-auth relationship.',
+)
+assert.ok(
+  checkpointClearIndex > bootstrapIndex,
+  'Successful canonical persistence must clear the short-lived OTP continuity checkpoint.',
 )
 
 const existingRelationshipIndex = identityLink.indexOf('const existingRelationship = readCustomAuthRelationshipState(', loginCompletionIndex)
@@ -125,11 +162,12 @@ assert.ok(
 )
 
 const recoveryFunctionIndex = identityLink.indexOf('const recoverCustomAuthRelationship = async (')
-const recoveryMatchedIndex = identityLink.indexOf("if (relationship === 'matched') return recoveredUserId", recoveryFunctionIndex)
-const recoveryWalletInvariantIndex = identityLink.indexOf('assertHistoricalWalletPreserved(recoveredUser, historicalWalletAddress)', recoveryFunctionIndex)
+const recoveryPreservationIndex = identityLink.indexOf('const preservation = historicalWalletPreservationState(recoveredUser, historicalWalletAddress)', recoveryFunctionIndex)
+const recoveryMismatchIndex = identityLink.indexOf("preservation === 'mismatch'", recoveryPreservationIndex)
+const recoveryMatchedIndex = identityLink.indexOf("preservation === 'preserved' && relationship === 'matched'", recoveryPreservationIndex)
 assert.ok(
-  recoveryFunctionIndex >= 0 && recoveryWalletInvariantIndex > recoveryFunctionIndex && recoveryMatchedIndex > recoveryWalletInvariantIndex,
-  'Provider-side recovery may succeed only after proving the historical wallet and exact canonical custom-auth relationship.',
+  recoveryFunctionIndex >= 0 && recoveryPreservationIndex > recoveryFunctionIndex && recoveryMismatchIndex > recoveryPreservationIndex && recoveryMatchedIndex > recoveryMismatchIndex,
+  'Provider-side recovery must retry transient wallet absence but fail closed on a real historical-wallet mismatch before accepting custom-auth convergence.',
 )
 
 for (const fragment of [
@@ -220,4 +258,4 @@ for (const fragment of [
   assert.ok(runtimeVerifier.includes(fragment), `Production runtime certification missing readiness profile: ${fragment}`)
 }
 
-console.log('CTG Wallet canonical identity + bounded resumable Privy convergence + operational recovery UX + legacy claim + non-broadcast canary boundary: PASS')
+console.log('CTG Wallet canonical identity + remount-safe OTP continuity + bounded Privy convergence + operational recovery UX + legacy claim + non-broadcast canary boundary: PASS')
