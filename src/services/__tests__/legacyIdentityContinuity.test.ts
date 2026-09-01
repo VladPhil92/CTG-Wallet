@@ -3,8 +3,10 @@ import {
   armLegacyIdentityCheckpoint,
   clearLegacyIdentityCheckpoint,
   hasValidLegacyIdentityCheckpoint,
+  isLegacyIdentityRefreshHoldActive,
   LEGACY_IDENTITY_CHECKPOINT_KEY,
   LEGACY_IDENTITY_CHECKPOINT_TTL_MS,
+  LEGACY_IDENTITY_REFRESH_HOLD_QUERY_PARAM,
 } from '../legacyIdentityContinuity'
 
 class MemoryStorage {
@@ -78,5 +80,34 @@ describe('legacy identity continuity checkpoint', () => {
 
     clearLegacyIdentityCheckpoint(storage)
     expect(storage.getItem(LEGACY_IDENTITY_CHECKPOINT_KEY)).toBeNull()
+  })
+
+  it('accepts only a bounded unexpired PWA refresh hold', () => {
+    const now = 1_788_267_000_000
+    const validUntil = now + 60_000
+    const expiredUntil = now - 1
+    const forgedUntil = now + LEGACY_IDENTITY_CHECKPOINT_TTL_MS + 60_000
+
+    expect(
+      isLegacyIdentityRefreshHoldActive(
+        `https://wallet.ctgone.com/?${LEGACY_IDENTITY_REFRESH_HOLD_QUERY_PARAM}=${validUntil}`,
+        now,
+      ),
+    ).toBe(true)
+    expect(
+      isLegacyIdentityRefreshHoldActive(
+        `https://wallet.ctgone.com/?${LEGACY_IDENTITY_REFRESH_HOLD_QUERY_PARAM}=${expiredUntil}`,
+        now,
+      ),
+    ).toBe(false)
+    expect(
+      isLegacyIdentityRefreshHoldActive(
+        `https://wallet.ctgone.com/?${LEGACY_IDENTITY_REFRESH_HOLD_QUERY_PARAM}=${forgedUntil}`,
+        now,
+      ),
+    ).toBe(false)
+    expect(
+      isLegacyIdentityRefreshHoldActive('https://wallet.ctgone.com/', now),
+    ).toBe(false)
   })
 })
