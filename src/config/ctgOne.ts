@@ -4,6 +4,7 @@ export type CtgOneCopBalanceAuthority = typeof CTG_ONE_COP_BALANCE_AUTHORITIES[n
 export const CTG_ONE_POLYGON_CHAIN_ID = 137 as const
 export const CTG_ONE_COP_TOP_UP_PATH = '/dashboard/depositos' as const
 export const CTG_ONE_WALLET_IDENTITY_LINK_PATH = '/api/wallet/identity/link' as const
+export const CTG_ONE_WALLET_LEGACY_BOOTSTRAP_PATH = '/api/wallet/identity/legacy-bootstrap' as const
 export const CTG_ONE_WALLET_INTENTS_PATH = '/api/wallet/intents' as const
 export const CTG_ONE_WALLET_CANARY_PREFLIGHT_PATH = '/api/wallet/canary/preflight' as const
 
@@ -37,6 +38,10 @@ export function getCanonicalWalletOverviewUrl(): string {
 
 export function getCanonicalWalletIdentityLinkUrl(): string {
   return `${getCtgOneBaseUrl()}${CTG_ONE_WALLET_IDENTITY_LINK_PATH}`
+}
+
+export function getCanonicalWalletLegacyBootstrapUrl(): string {
+  return `${getCtgOneBaseUrl()}${CTG_ONE_WALLET_LEGACY_BOOTSTRAP_PATH}`
 }
 
 export function getCanonicalWalletIntentsUrl(): string {
