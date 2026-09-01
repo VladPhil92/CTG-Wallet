@@ -30,8 +30,18 @@ type ReadinessIssue = {
 }
 
 type ServerReadinessState =
-  | { status: 'idle' | 'loading' | 'ready' }
-  | { status: 'blocked' | 'error'; code: string }
+  | { key: string; status: 'ready' }
+  | { key: string; status: 'blocked' | 'error'; code: string }
+
+function readinessRequestKey(token: string | null | undefined, canonicalUserId: string | null | undefined): string {
+  const source = `${canonicalUserId ?? ''}\u0000${token ?? ''}`
+  let hash = 0x811c9dc5
+  for (let index = 0; index < source.length; index += 1) {
+    hash ^= source.charCodeAt(index)
+    hash = Math.imul(hash, 0x01000193)
+  }
+  return `${canonicalUserId ?? 'anonymous'}:${(hash >>> 0).toString(16).padStart(8, '0')}`
+}
 
 function issueForJwtReadiness(code: string): ReadinessIssue {
   if (code === 'jwt-alg-unsupported') {
@@ -94,6 +104,7 @@ function issueForServerReadiness(code: string): ReadinessIssue {
     code === 'IDENTITY_STORAGE_UNAVAILABLE' ||
     code === 'IDENTITY_STORAGE_AMBIGUOUS' ||
     code === 'IDENTITY_STORAGE_PARTIAL' ||
+    code === 'IDENTITY_STORAGE_INCONSISTENT' ||
     code === 'IDENTITY_LINK_REVOKED' ||
     code === 'LEGACY_EVIDENCE_REJECTED'
   ) {
@@ -188,7 +199,8 @@ function PrivyCustomAuthReadinessBoundary({ children }: PrivyProviderProps) {
     canonicalUserId: canonical.user?.id,
     supabaseUrl: import.meta.env.VITE_CTG_ONE_SUPABASE_URL,
   })
-  const [serverReadiness, setServerReadiness] = useState<ServerReadinessState>({ status: 'idle' })
+  const requestKey = readinessRequestKey(canonical.accessToken, canonical.user?.id)
+  const [serverReadiness, setServerReadiness] = useState<ServerReadinessState | null>(null)
 
   useEffect(() => {
     const shouldCheck =
@@ -198,35 +210,28 @@ function PrivyCustomAuthReadinessBoundary({ children }: PrivyProviderProps) {
       jwtReadiness.ready &&
       state.status !== 'not-enabled'
 
-    if (!shouldCheck) {
-      setServerReadiness({ status: 'idle' })
-      return
-    }
+    if (!shouldCheck) return
 
     const accessToken = canonical.accessToken?.trim()
-    if (!accessToken) {
-      setServerReadiness({ status: 'blocked', code: 'CANONICAL_SESSION_REQUIRED' })
-      return
-    }
+    if (!accessToken) return
 
     const controller = new AbortController()
-    setServerReadiness({ status: 'loading' })
 
     getCanonicalIdentityReadiness(accessToken, controller.signal)
       .then((readiness) => {
         const blocker = firstCanonicalIdentityReadinessBlocker(readiness)
         if (blocker) {
-          setServerReadiness({ status: 'blocked', code: blocker })
+          setServerReadiness({ key: requestKey, status: 'blocked', code: blocker })
           return
         }
-        setServerReadiness({ status: 'ready' })
+        setServerReadiness({ key: requestKey, status: 'ready' })
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return
         const code = error instanceof CanonicalWalletApiError
           ? error.code
           : 'IDENTITY_READINESS_UNAVAILABLE'
-        setServerReadiness({ status: 'error', code })
+        setServerReadiness({ key: requestKey, status: 'error', code })
       })
 
     return () => controller.abort()
@@ -237,6 +242,7 @@ function PrivyCustomAuthReadinessBoundary({ children }: PrivyProviderProps) {
     customJwtExpected,
     jwtReadiness.code,
     jwtReadiness.ready,
+    requestKey,
     state.status,
   ])
 
@@ -260,7 +266,7 @@ function PrivyCustomAuthReadinessBoundary({ children }: PrivyProviderProps) {
     return <ReadinessBlock issue={issueForJwtReadiness(jwtReadiness.code)} />
   }
 
-  if (serverReadiness.status === 'idle' || serverReadiness.status === 'loading') {
+  if (!serverReadiness || serverReadiness.key !== requestKey) {
     return (
       <ReadinessBlock
         issue={{
