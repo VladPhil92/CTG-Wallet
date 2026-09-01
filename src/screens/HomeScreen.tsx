@@ -2,13 +2,14 @@ import type { ReactNode } from 'react'
 import { AssetIcon } from '@/components/ui/AssetIcon'
 import { T } from '@/components/ui/tokens'
 import { ASSETS } from '@/constants'
-import { getCtgOneBaseUrl, getCtgOneCopTopUpUrl } from '@/config/ctgOne'
+import { getCtgOneBaseUrl } from '@/config/ctgOne'
 import { useCanonicalWalletOverview } from '@/hooks/useCanonicalWalletOverview'
 import {
   CanonicalIdentityError,
   resolveVerifiedPrimaryPrivyEvmWallet,
 } from '@/services/canonicalIdentity'
 import type { CanonicalWalletActivityItem } from '@/services/canonicalWalletOverview'
+import { buildCopTopUpReadiness } from '@/services/copTopUpReadiness'
 import type { AssetSymbol } from '@/types'
 import { shortenAddress } from '@/utils'
 
@@ -128,6 +129,7 @@ export default function HomeScreen({ onNavigate }: Props) {
   const overview = useCanonicalWalletOverview()
   const data = overview.data
   const baseUrl = getCtgOneBaseUrl()
+  const topUpReadiness = buildCopTopUpReadiness(data ?? null)
 
   let canonicalAddress: string | null = null
   let identityProblem: string | null = null
@@ -290,11 +292,12 @@ export default function HomeScreen({ onNavigate }: Props) {
       <section style={{ marginTop: 14, display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
         <button
           type="button"
-          disabled={!data.copTopUp}
+          disabled={!topUpReadiness.ready}
           onClick={() => {
-            if (data.copTopUp) window.location.assign(getCtgOneCopTopUpUrl(data.copTopUp.path))
+            if (topUpReadiness.handoffUrl) window.location.assign(topUpReadiness.handoffUrl)
           }}
-          style={{ minHeight: 64, borderRadius: 14, border: `1px solid ${T.brd}`, background: T.bg2, color: data.copTopUp ? T.w60 : T.w25, cursor: data.copTopUp ? 'pointer' : 'not-allowed', fontSize: 10, padding: 8 }}
+          title={topUpReadiness.ready ? 'Abrir recarga COP en CTG One' : topUpReadiness.checks.find(check => check.status === 'blocked')?.detail}
+          style={{ minHeight: 64, borderRadius: 14, border: `1px solid ${T.brd}`, background: T.bg2, color: topUpReadiness.ready ? T.w60 : T.w25, cursor: topUpReadiness.ready ? 'pointer' : 'not-allowed', fontSize: 10, padding: 8 }}
         >
           Añadir fondos
         </button>
