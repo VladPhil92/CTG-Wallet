@@ -1,7 +1,7 @@
 import { Button, InfoBox, ScreenHeader } from '@/components/ui/primitives'
 import { T, fs } from '@/components/ui/tokens'
-import { getCtgOneCopTopUpUrl } from '@/config/ctgOne'
 import { useCanonicalWalletOverview } from '@/hooks/useCanonicalWalletOverview'
+import { buildCopTopUpReadiness } from '@/services/copTopUpReadiness'
 import { resolveWalletCapabilityPolicy } from '@/services/walletCapabilityPolicy'
 
 interface Props { onBack: () => void }
@@ -11,17 +11,19 @@ interface Props { onBack: () => void }
  *
  * Third-party crypto purchase is not currently an authoritative CTG One
  * capability. The only funding action exposed here is the CTG One COP top-up
- * handoff returned by the authenticated overview contract.
+ * handoff returned by the authenticated overview contract after the same
+ * controlled readiness checks used by every other funding entry point.
  */
 export default function BuyScreen({ onBack }: Props) {
   const overview = useCanonicalWalletOverview()
   const policy = resolveWalletCapabilityPolicy(overview.data)
-  const topUp = overview.data?.copTopUp
-  const canTopUp = policy.copTopUp.availability === 'enabled' && Boolean(topUp)
+  const topUpReadiness = buildCopTopUpReadiness(overview.data ?? null)
+  const canTopUp = policy.copTopUp.availability === 'enabled' && topUpReadiness.ready
+  const firstBlocker = topUpReadiness.checks.find(check => check.status === 'blocked')
 
   const openTopUp = () => {
-    if (!topUp || !canTopUp) return
-    window.location.assign(getCtgOneCopTopUpUrl(topUp.path))
+    if (!canTopUp || !topUpReadiness.handoffUrl) return
+    window.location.assign(topUpReadiness.handoffUrl)
   }
 
   return (
@@ -40,13 +42,13 @@ export default function BuyScreen({ onBack }: Props) {
             Recargar Saldo CTG
           </p>
           <p style={{ margin:'8px 0 0', fontSize:fs.sm, color:T.w40, lineHeight:1.6 }}>
-            {policy.copTopUp.reason}
+            {canTopUp ? policy.copTopUp.reason : firstBlocker?.detail ?? policy.copTopUp.reason}
           </p>
 
-          {topUp && (
+          {topUpReadiness.rails.length > 0 && (
             <div style={{ marginTop:14, borderTop:`1px solid ${T.brd}`, paddingTop:14 }}>
               <p style={{ margin:0, fontSize:fs.xs, color:T.w40 }}>
-                Rieles publicados: {topUp.rails.map(rail => rail === 'bre_b_qr' ? 'Bre-B / QR' : 'Transferencia bancaria').join(' · ')}
+                Rieles publicados: {topUpReadiness.rails.map(rail => rail === 'bre_b_qr' ? 'Bre-B / QR' : 'Transferencia bancaria').join(' · ')}
               </p>
             </div>
           )}
