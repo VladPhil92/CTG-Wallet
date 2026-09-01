@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useCanonicalAuth } from '@/providers/CanonicalAuthProvider'
 import { fetchCanonicalWalletOverview } from '@/services/canonicalWalletApi'
+import { assertCanonicalWalletAssetOwnership } from '@/services/walletAssetAuthority'
 import { hasPin } from '@/services/securityService'
 import { useWalletStore } from '@/store/walletStore'
 
@@ -25,6 +26,12 @@ type CanonicalWalletOverviewOptions = {
  * financial data. No caller can opt into overview fetching before a PIN exists
  * and the wallet store reports the device as unlocked. Callers may only narrow
  * this condition further through options.enabled; they cannot override it.
+ *
+ * Funded-wallet preservation is enforced at this shared query boundary. A
+ * transient/degraded blockchain read remains visible as read-only data, but a
+ * deterministic disagreement between the verified primary Privy wallet and
+ * the blockchain portfolio is rejected before any financial screen receives
+ * the overview.
  */
 export function useCanonicalWalletOverview(options: CanonicalWalletOverviewOptions = {}) {
   const { isAuthenticated, user, getAccessToken } = useCanonicalAuth()
@@ -37,7 +44,9 @@ export function useCanonicalWalletOverview(options: CanonicalWalletOverviewOptio
     queryFn: async ({ signal }) => {
       const token = await getAccessToken()
       if (!token) throw new Error('Canonical CTG One session required')
-      return fetchCanonicalWalletOverview(token, signal)
+      const overview = await fetchCanonicalWalletOverview(token, signal)
+      assertCanonicalWalletAssetOwnership(overview)
+      return overview
     },
     enabled:
       isAuthenticated &&
