@@ -80,6 +80,12 @@ function result(
   }
 }
 
+function mapAssetAuthorityCode(code: string): WalletSendExecutionReadinessCode {
+  return code === 'ASSET_AUTHORITY_SUPPORTED_ASSET_REGISTRY_MISMATCH'
+    ? 'SEND_EXECUTION_ASSET_REGISTRY_MISMATCH'
+    : 'SEND_EXECUTION_ASSET_AUTHORITY_NOT_READY'
+}
+
 function requireSupportedAsset(value: string | null): AssetSymbol {
   const symbol = (value ?? '').trim().toUpperCase() as AssetSymbol
   if (!SUPPORTED_SEND_ASSETS.has(symbol)) {
@@ -107,7 +113,7 @@ export function resolveCanonicalSendAssetBalance(
 
   const authority = assessCanonicalWalletAssetAuthority(overview)
   if (!authority.executable || !overview.blockchain) {
-    throw new WalletSendExecutionReadinessError('SEND_EXECUTION_ASSET_AUTHORITY_NOT_READY')
+    throw new WalletSendExecutionReadinessError(mapAssetAuthorityCode(authority.code))
   }
 
   const registry = ASSETS[assetSymbol]
@@ -183,7 +189,7 @@ export function assessCanonicalWalletSendExecutionReadiness(
   if (!assetAuthority.executable) {
     return result(
       assetAuthority.state === 'blocked' ? 'blocked' : 'read_only',
-      'SEND_EXECUTION_ASSET_AUTHORITY_NOT_READY',
+      mapAssetAuthorityCode(assetAuthority.code),
       assetAuthority.canonicalWalletAddress,
     )
   }
