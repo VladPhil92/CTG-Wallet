@@ -9,7 +9,12 @@ import {
   PrivyProvider as PrivyProviderBase,
   useLinkJwtAccount,
 } from '@privy-io/react-auth'
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
+import {
+  firstCanonicalIdentityReadinessBlocker,
+  getCanonicalIdentityReadiness,
+} from '@/services/canonicalIdentityReadinessApi'
+import { CanonicalWalletApiError } from '@/services/canonicalWalletApi'
 import { inspectCanonicalSupabaseJwtForPrivy } from '@/services/privyCustomAuthReadiness'
 import { useCanonicalAuth } from './CanonicalAuthProvider'
 import { polygonAmoy, polygonMainnet } from './chains'
@@ -22,6 +27,20 @@ type ReadinessIssue = {
   code: string
   title: string
   detail: string
+}
+
+type ServerReadinessState =
+  | { key: string; status: 'ready' }
+  | { key: string; status: 'blocked' | 'error'; code: string }
+
+function readinessRequestKey(token: string | null | undefined, canonicalUserId: string | null | undefined): string {
+  const source = `${canonicalUserId ?? ''}\u0000${token ?? ''}`
+  let hash = 0x811c9dc5
+  for (let index = 0; index < source.length; index += 1) {
+    hash ^= source.charCodeAt(index)
+    hash = Math.imul(hash, 0x01000193)
+  }
+  return `${canonicalUserId ?? 'anonymous'}:${(hash >>> 0).toString(16).padStart(8, '0')}`
 }
 
 function issueForJwtReadiness(code: string): ReadinessIssue {
@@ -53,6 +72,69 @@ function issueForJwtReadiness(code: string): ReadinessIssue {
     code,
     title: 'JWT CTG One no verificable',
     detail: 'La sesión canónica no tiene el formato JWT esperado. CTG Wallet bloqueó la vinculación antes de abrir otra ceremonia OTP.',
+  }
+}
+
+function issueForServerReadiness(code: string): ReadinessIssue {
+  if (code === 'SUPABASE_ASYMMETRIC_JWKS_REQUIRED') {
+    return {
+      code,
+      title: 'Supabase todavía no publica una signing key compatible',
+      detail: 'CTG One no encontró una clave pública RS256 o ES256 en el JWKS de Supabase. La vinculación con Privy permanecerá cerrada hasta migrar Auth a una signing key asimétrica; no se solicitará otro OTP mientras este bloqueo exista.',
+    }
+  }
+
+  if (code === 'SUPABASE_JWKS_UNAVAILABLE' || code === 'SUPABASE_JWKS_INVALID' || code === 'SUPABASE_URL_MISSING') {
+    return {
+      code,
+      title: 'Descubrimiento JWT de Supabase no disponible',
+      detail: 'CTG One no pudo certificar el JWKS que Privy necesita para verificar la identidad externa. La wallet falla de forma segura antes de iniciar una nueva ceremonia de autenticación.',
+    }
+  }
+
+  if (code.startsWith('PRIVY_')) {
+    return {
+      code,
+      title: 'Verificador Privy del servidor no está listo',
+      detail: 'CTG One no pudo validar su configuración de verificación de Identity Tokens de Privy. La relación de identidad no se persistirá hasta recuperar una configuración criptográfica válida en producción.',
+    }
+  }
+
+  if (
+    code === 'IDENTITY_STORAGE_UNAVAILABLE' ||
+    code === 'IDENTITY_STORAGE_AMBIGUOUS' ||
+    code === 'IDENTITY_STORAGE_PARTIAL' ||
+    code === 'IDENTITY_STORAGE_INCONSISTENT' ||
+    code === 'IDENTITY_LINK_REVOKED' ||
+    code === 'LEGACY_EVIDENCE_REJECTED'
+  ) {
+    return {
+      code,
+      title: 'Estado canónico de identidad requiere revisión',
+      detail: 'CTG One detectó que el almacenamiento de identidad no está en un estado seguro para continuar. La app no intentará reparar, reemplazar ni volver a vincular una wallet automáticamente.',
+    }
+  }
+
+  if (code === 'UNAUTHENTICATED' || code === 'CANONICAL_SESSION_REQUIRED') {
+    return {
+      code,
+      title: 'Sesión CTG One no disponible para el handshake',
+      detail: 'La sesión canónica debe volver a validarse antes de comprobar la infraestructura de identidad. No se abrirá Privy mientras el servidor no reconozca al mismo usuario CTG One.',
+    }
+  }
+
+  if (code === 'IDENTITY_READINESS_CONTRACT_VIOLATION') {
+    return {
+      code,
+      title: 'Contrato de readiness incompatible',
+      detail: 'CTG Wallet recibió una respuesta de readiness que no cumple el contrato esperado. El flujo queda bloqueado para evitar operar con versiones de servidor y cliente incompatibles.',
+    }
+  }
+
+  return {
+    code,
+    title: 'Convergencia de identidad todavía no está lista',
+    detail: 'CTG One no certificó todos los prerrequisitos necesarios para vincular la wallet histórica. El flujo se detuvo antes de solicitar otro OTP.',
   }
 }
 
@@ -112,6 +194,57 @@ function PrivyCustomAuthReadinessBoundary({ children }: PrivyProviderProps) {
   const canonical = useCanonicalAuth()
   const { state } = useLinkJwtAccount()
   const customJwtExpected = import.meta.env.VITE_PRIVY_JWT_AUTH_ENABLED === 'true'
+  const jwtReadiness = inspectCanonicalSupabaseJwtForPrivy({
+    token: canonical.accessToken,
+    canonicalUserId: canonical.user?.id,
+    supabaseUrl: import.meta.env.VITE_CTG_ONE_SUPABASE_URL,
+  })
+  const requestKey = readinessRequestKey(canonical.accessToken, canonical.user?.id)
+  const [serverReadiness, setServerReadiness] = useState<ServerReadinessState | null>(null)
+
+  useEffect(() => {
+    const shouldCheck =
+      customJwtExpected &&
+      !canonical.isLoading &&
+      canonical.isAuthenticated &&
+      jwtReadiness.ready &&
+      state.status !== 'not-enabled'
+
+    if (!shouldCheck) return
+
+    const accessToken = canonical.accessToken?.trim()
+    if (!accessToken) return
+
+    const controller = new AbortController()
+
+    getCanonicalIdentityReadiness(accessToken, controller.signal)
+      .then((readiness) => {
+        const blocker = firstCanonicalIdentityReadinessBlocker(readiness)
+        if (blocker) {
+          setServerReadiness({ key: requestKey, status: 'blocked', code: blocker })
+          return
+        }
+        setServerReadiness({ key: requestKey, status: 'ready' })
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return
+        const code = error instanceof CanonicalWalletApiError
+          ? error.code
+          : 'IDENTITY_READINESS_UNAVAILABLE'
+        setServerReadiness({ key: requestKey, status: 'error', code })
+      })
+
+    return () => controller.abort()
+  }, [
+    canonical.accessToken,
+    canonical.isAuthenticated,
+    canonical.isLoading,
+    customJwtExpected,
+    jwtReadiness.code,
+    jwtReadiness.ready,
+    requestKey,
+    state.status,
+  ])
 
   if (!customJwtExpected || canonical.isLoading || !canonical.isAuthenticated) {
     return children
@@ -129,14 +262,24 @@ function PrivyCustomAuthReadinessBoundary({ children }: PrivyProviderProps) {
     )
   }
 
-  const jwtReadiness = inspectCanonicalSupabaseJwtForPrivy({
-    token: canonical.accessToken,
-    canonicalUserId: canonical.user?.id,
-    supabaseUrl: import.meta.env.VITE_CTG_ONE_SUPABASE_URL,
-  })
-
   if (!jwtReadiness.ready) {
     return <ReadinessBlock issue={issueForJwtReadiness(jwtReadiness.code)} />
+  }
+
+  if (!serverReadiness || serverReadiness.key !== requestKey) {
+    return (
+      <ReadinessBlock
+        issue={{
+          code: 'identity-readiness-checking',
+          title: 'Certificando infraestructura de identidad',
+          detail: 'CTG Wallet está comprobando con CTG One el JWKS de Supabase, el verificador Privy y el almacenamiento canónico antes de permitir otra autenticación. Este chequeo no modifica ninguna cuenta.',
+        }}
+      />
+    )
+  }
+
+  if (serverReadiness.status === 'blocked' || serverReadiness.status === 'error') {
+    return <ReadinessBlock issue={issueForServerReadiness(serverReadiness.code)} />
   }
 
   return children
