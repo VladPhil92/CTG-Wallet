@@ -2,9 +2,11 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8')
-const [readiness, fiatScreen, overview, config] = await Promise.all([
+const [readiness, fiatScreen, homeScreen, buyScreen, overview, config] = await Promise.all([
   read('src/services/copTopUpReadiness.ts'),
   read('src/screens/FiatAccountsScreen.tsx'),
+  read('src/screens/HomeScreen.tsx'),
+  read('src/screens/BuyScreen.tsx'),
   read('src/services/canonicalWalletOverview.ts'),
   read('src/config/ctgOne.ts'),
 ])
@@ -34,13 +36,36 @@ for (const fragment of [
   assert.ok(fiatScreen.includes(fragment), `Fiat surface missing controlled top-up invariant: ${fragment}`)
 }
 
-for (const forbidden of [
-  "fetch('/api/wallet/deposits'",
-  'submit_wallet_topup_claim_server',
-  "from('transactions')",
-  'getCanonicalCopTopUpHandoffUrl',
+for (const fragment of [
+  'buildCopTopUpReadiness(data ?? null)',
+  'disabled={!topUpReadiness.ready}',
+  'if (topUpReadiness.handoffUrl) window.location.assign(topUpReadiness.handoffUrl)',
 ]) {
-  assert.ok(!fiatScreen.includes(forbidden), `CTG Wallet must not bypass readiness or become money-authoritative: ${forbidden}`)
+  assert.ok(homeScreen.includes(fragment), `Home funding entry missing controlled top-up invariant: ${fragment}`)
+}
+
+for (const fragment of [
+  'buildCopTopUpReadiness(overview.data ?? null)',
+  "policy.copTopUp.availability === 'enabled' && topUpReadiness.ready",
+  'if (!canTopUp || !topUpReadiness.handoffUrl) return',
+  'window.location.assign(topUpReadiness.handoffUrl)',
+]) {
+  assert.ok(buyScreen.includes(fragment), `Buy funding entry missing controlled top-up invariant: ${fragment}`)
+}
+
+for (const [label, surface] of [
+  ['FiatAccountsScreen', fiatScreen],
+  ['HomeScreen', homeScreen],
+  ['BuyScreen', buyScreen],
+]) {
+  for (const forbidden of [
+    "fetch('/api/wallet/deposits'",
+    'submit_wallet_topup_claim_server',
+    "from('transactions')",
+    'getCtgOneCopTopUpUrl',
+  ]) {
+    assert.ok(!surface.includes(forbidden), `${label} must not bypass readiness or become money-authoritative: ${forbidden}`)
+  }
 }
 
 assert.ok(
