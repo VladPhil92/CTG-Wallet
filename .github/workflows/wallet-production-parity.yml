@@ -16,9 +16,9 @@ concurrency:
 
 jobs:
   production-parity:
-    name: Verify master SHA is live on canonical Vercel origin
+    name: Verify Wallet SHA and CTG One authorization boundaries
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 10
     steps:
       - name: Checkout expected Wallet revision
         uses: actions/checkout@v7
@@ -35,3 +35,14 @@ jobs:
           PARITY_ATTEMPTS: '20'
           PARITY_INTERVAL_MS: '15000'
         run: node scripts/verify-production-runtime-manifest.mjs
+
+      - name: Verify CTG One production authorization boundaries
+        env:
+          CTG_ONE_IDENTITY_PROOF_URL: https://ctgone.com/api/wallet/identity/proof
+          CTG_ONE_IDENTITY_LINK_URL: https://ctgone.com/api/wallet/identity/link
+          CTG_ONE_IDENTITY_LEGACY_BOOTSTRAP_URL: https://ctgone.com/api/wallet/identity/legacy-bootstrap
+          CTG_ONE_CANARY_PREFLIGHT_URL: https://ctgone.com/api/wallet/canary/preflight
+          WALLET_ORIGIN: https://ctg-one-wallet.vercel.app
+          IDENTITY_BOUNDARY_ATTEMPTS: '3'
+          IDENTITY_BOUNDARY_INTERVAL_MS: '5000'
+        run: node scripts/verify-production-identity-boundary.mjs
