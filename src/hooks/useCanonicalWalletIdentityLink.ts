@@ -18,7 +18,8 @@ import {
 import { CANONICAL_WALLET_QUERY_KEY } from './useCanonicalWalletOverview'
 
 const LEGACY_PRIVY_LOGIN_TIMEOUT_MS = 5 * 60 * 1000
-const IDENTITY_TOKEN_CONVERGENCE_ATTEMPTS = 5
+const IDENTITY_TOKEN_CONVERGENCE_TIMEOUT_MS = 30 * 1000
+const IDENTITY_TOKEN_REFRESH_INTERVAL_MS = 750
 
 type LegacyLoginCompletion = {
   privyUserId: string
@@ -30,6 +31,8 @@ type PendingLegacyLogin = {
   reject: (error: Error) => void
   timeoutId: ReturnType<typeof setTimeout>
 }
+
+type CustomAuthRelationshipState = 'missing' | 'matched' | 'conflict'
 
 export type CanonicalWalletIdentityLinkPhase =
   | 'idle'
@@ -70,6 +73,34 @@ function decodeJwtPayload(token: string): Record<string, unknown> | null {
   } catch {
     return null
   }
+}
+
+function readCustomAuthRelationshipState(
+  user: unknown,
+  canonicalUserId: string,
+): CustomAuthRelationshipState {
+  if (!user || typeof user !== 'object' || Array.isArray(user) || !('linkedAccounts' in user)) {
+    return 'missing'
+  }
+
+  const linkedAccounts = user.linkedAccounts
+  if (!Array.isArray(linkedAccounts)) return 'missing'
+
+  const customAuthAccounts = linkedAccounts.filter(
+    (account): account is Record<string, unknown> =>
+      Boolean(account) &&
+      typeof account === 'object' &&
+      !Array.isArray(account) &&
+      account.type === 'custom_auth',
+  )
+
+  if (customAuthAccounts.length === 0) return 'missing'
+  if (customAuthAccounts.length !== 1) return 'conflict'
+
+  const customUserId =
+    customAuthAccounts[0].customUserId ?? customAuthAccounts[0].custom_user_id
+
+  return customUserId === canonicalUserId ? 'matched' : 'conflict'
 }
 
 /**
@@ -193,30 +224,46 @@ export function useCanonicalWalletIdentityLink() {
     canonicalUserId: string,
     expectedPrivyUserId: string,
   ): Promise<string> => {
-    for (let attempt = 0; attempt < IDENTITY_TOKEN_CONVERGENCE_ATTEMPTS; attempt += 1) {
-      const refreshedUser = await refreshUser()
-      if (refreshedUser.id !== expectedPrivyUserId) {
-        throw new CanonicalWalletApiError('LEGACY_PROVIDER_IDENTITY_MISMATCH', 409)
+    const deadline = Date.now() + IDENTITY_TOKEN_CONVERGENCE_TIMEOUT_MS
+    let refreshFailed = false
+
+    while (Date.now() <= deadline) {
+      try {
+        const refreshedUser = await refreshUser()
+        if (refreshedUser.id !== expectedPrivyUserId) {
+          throw new CanonicalWalletApiError('LEGACY_PROVIDER_IDENTITY_MISMATCH', 409)
+        }
+
+        const relationship = readCustomAuthRelationshipState(refreshedUser, canonicalUserId)
+        if (relationship === 'conflict') {
+          throw new CanonicalWalletApiError('LEGACY_PROVIDER_IDENTITY_MISMATCH', 409)
+        }
+
+        const candidate = await getIdentityToken()
+        if (
+          candidate &&
+          identityTokenContainsCanonicalRelationship(
+            candidate,
+            canonicalUserId,
+            expectedPrivyUserId,
+          )
+        ) {
+          return candidate
+        }
+      } catch (error) {
+        if (error instanceof CanonicalWalletApiError) throw error
+        refreshFailed = true
       }
 
-      const candidate = await getIdentityToken()
-      if (
-        candidate &&
-        identityTokenContainsCanonicalRelationship(
-          candidate,
-          canonicalUserId,
-          expectedPrivyUserId,
-        )
-      ) {
-        return candidate
-      }
-
-      if (attempt < IDENTITY_TOKEN_CONVERGENCE_ATTEMPTS - 1) {
-        await wait(250 * (attempt + 1))
-      }
+      const remaining = deadline - Date.now()
+      if (remaining <= 0) break
+      await wait(Math.min(IDENTITY_TOKEN_REFRESH_INTERVAL_MS, remaining))
     }
 
-    throw new CanonicalWalletApiError('PRIVY_IDENTITY_RELATIONSHIP_PENDING', 409)
+    throw new CanonicalWalletApiError(
+      refreshFailed ? 'PRIVY_IDENTITY_REFRESH_FAILED' : 'PRIVY_IDENTITY_RELATIONSHIP_PENDING',
+      409,
+    )
   }
 
   const mutation = useMutation({
@@ -249,18 +296,84 @@ export function useCanonicalWalletIdentityLink() {
           throw new CanonicalWalletApiError('LEGACY_PRIVY_IDENTITY_NOT_FOUND', 409)
         }
 
-        // Attach the canonical CTG One UUID only after Privy has positively
-        // completed the historical-account login ceremony.
-        setPhase('linking_custom_auth')
-        const { user: linkedUser } = await linkWithCustomJwt(accessToken)
-        if (linkedUser.id !== legacyLogin.privyUserId) {
+        // Resume safely after a partially completed previous attempt. Privy can
+        // already contain the CTG One custom_auth account even when the canonical
+        // bootstrap never reached CTG One. In that case re-linking is both
+        // unnecessary and can surface a provider duplicate-account error.
+        let historicalUser
+        try {
+          historicalUser = await refreshUser()
+        } catch {
+          throw new CanonicalWalletApiError('PRIVY_IDENTITY_REFRESH_FAILED', 409)
+        }
+        if (historicalUser.id !== legacyLogin.privyUserId) {
           await logout()
           throw new CanonicalWalletApiError('LEGACY_PROVIDER_IDENTITY_MISMATCH', 409)
         }
 
+        const existingRelationship = readCustomAuthRelationshipState(
+          historicalUser,
+          canonical.user.id,
+        )
+        if (existingRelationship === 'conflict') {
+          await logout()
+          throw new CanonicalWalletApiError('LEGACY_PROVIDER_IDENTITY_MISMATCH', 409)
+        }
+
+        if (existingRelationship === 'missing') {
+          // Attach the canonical CTG One UUID only after Privy has positively
+          // completed the historical-account login ceremony. If the provider
+          // reports an error after committing the link, recover by refreshing
+          // the same Privy principal and accepting only the exact CTG One UUID.
+          setPhase('linking_custom_auth')
+          try {
+            const { user: linkedUser } = await linkWithCustomJwt(accessToken)
+            if (linkedUser.id !== legacyLogin.privyUserId) {
+              await logout()
+              throw new CanonicalWalletApiError('LEGACY_PROVIDER_IDENTITY_MISMATCH', 409)
+            }
+
+            const linkedRelationship = readCustomAuthRelationshipState(
+              linkedUser,
+              canonical.user.id,
+            )
+            if (linkedRelationship === 'conflict') {
+              await logout()
+              throw new CanonicalWalletApiError('LEGACY_PROVIDER_IDENTITY_MISMATCH', 409)
+            }
+          } catch (error) {
+            if (error instanceof CanonicalWalletApiError) throw error
+
+            let recoveredUser
+            try {
+              recoveredUser = await refreshUser()
+            } catch {
+              throw new CanonicalWalletApiError('PRIVY_CUSTOM_AUTH_LINK_FAILED', 409)
+            }
+
+            if (recoveredUser.id !== legacyLogin.privyUserId) {
+              await logout()
+              throw new CanonicalWalletApiError('LEGACY_PROVIDER_IDENTITY_MISMATCH', 409)
+            }
+
+            const recoveredRelationship = readCustomAuthRelationshipState(
+              recoveredUser,
+              canonical.user.id,
+            )
+            if (recoveredRelationship === 'conflict') {
+              await logout()
+              throw new CanonicalWalletApiError('LEGACY_PROVIDER_IDENTITY_MISMATCH', 409)
+            }
+            if (recoveredRelationship !== 'matched') {
+              throw new CanonicalWalletApiError('PRIVY_CUSTOM_AUTH_LINK_FAILED', 409)
+            }
+          }
+        }
+
         // Account linking issues a new identity token. Refresh and wait for the
         // signed custom_auth relationship to become visible before calling CTG
-        // One, avoiding a race against a stale pre-link identity token.
+        // One, avoiding a race against a stale pre-link identity token. The wait
+        // is time-bounded but long enough for real provider propagation.
         setPhase('refreshing_privy_identity')
         const refreshedIdentityToken = await getConvergedIdentityToken(
           canonical.user.id,

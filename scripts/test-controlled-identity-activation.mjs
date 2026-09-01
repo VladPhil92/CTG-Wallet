@@ -67,7 +67,12 @@ for (const fragment of [
   'await refreshUser()',
   'await getIdentityToken()',
   'identityTokenContainsCanonicalRelationship(',
-  "throw new CanonicalWalletApiError('PRIVY_IDENTITY_RELATIONSHIP_PENDING', 409)",
+  'IDENTITY_TOKEN_CONVERGENCE_TIMEOUT_MS = 30 * 1000',
+  'readCustomAuthRelationshipState(',
+  "existingRelationship === 'missing'",
+  "recoveredRelationship !== 'matched'",
+  "'PRIVY_CUSTOM_AUTH_LINK_FAILED'",
+  "'PRIVY_IDENTITY_RELATIONSHIP_PENDING'",
   'bootstrapCanonicalLegacyWalletIdentity(',
   'linkCanonicalWalletIdentity(',
   'retry: false',
@@ -98,6 +103,16 @@ assert.ok(
 assert.ok(
   identityRefreshIndex > customAuthLinkIndex && bootstrapIndex > identityRefreshIndex,
   'CTG One legacy bootstrap must wait for the refreshed Privy identity token to expose the canonical custom-auth relationship.',
+)
+
+const existingRelationshipIndex = identityLink.indexOf('const existingRelationship = readCustomAuthRelationshipState(')
+assert.ok(
+  existingRelationshipIndex > loginCompletionIndex && customAuthLinkIndex > existingRelationshipIndex,
+  'A resumed legacy claim must inspect the historical Privy principal before attempting custom-auth linking again.',
+)
+assert.ok(
+  identityLink.indexOf("recoveredRelationship !== 'matched'") > customAuthLinkIndex,
+  'A provider-side partial success may resume only after refresh proves the exact canonical custom-auth UUID.',
 )
 
 for (const fragment of [
@@ -169,4 +184,4 @@ for (const fragment of [
   assert.ok(runtimeVerifier.includes(fragment), `Production runtime certification missing readiness profile: ${fragment}`)
 }
 
-console.log('CTG Wallet canonical identity + Privy completion sequencing + legacy claim + non-broadcast canary boundary: PASS')
+console.log('CTG Wallet canonical identity + resumable Privy convergence + legacy claim + non-broadcast canary boundary: PASS')
