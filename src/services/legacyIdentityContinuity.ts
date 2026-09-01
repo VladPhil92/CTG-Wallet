@@ -101,7 +101,7 @@ export async function hasValidLegacyIdentityCheckpoint(
 ): Promise<boolean> {
   if (!storage) return false
 
-  let checkpoint: LegacyIdentityCheckpoint | null = null
+  let checkpoint: LegacyIdentityCheckpoint | null
   try {
     checkpoint = parseCheckpoint(storage.getItem(LEGACY_IDENTITY_CHECKPOINT_KEY))
   } catch {
