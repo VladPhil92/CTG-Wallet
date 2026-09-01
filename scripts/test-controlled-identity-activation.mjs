@@ -7,6 +7,8 @@ const [
   vercelText,
   privySync,
   identityLink,
+  legacyClaimApi,
+  ctgOneConfig,
   identityGate,
   privyProvider,
   capabilityPolicy,
@@ -15,6 +17,8 @@ const [
   read('vercel.json'),
   read('src/providers/CanonicalPrivyAuthSync.tsx'),
   read('src/hooks/useCanonicalWalletIdentityLink.ts'),
+  read('src/services/canonicalLegacyWalletClaimApi.ts'),
+  read('src/config/ctgOne.ts'),
   read('src/components/CanonicalWalletIdentityGate.tsx'),
   read('src/providers/PrivyProvider.tsx'),
   read('src/services/walletCapabilityPolicy.ts'),
@@ -31,12 +35,18 @@ assert.equal(env.VITE_CANONICAL_WALLET_BROADCAST_ENABLED, 'false', 'Production r
 
 for (const fragment of [
   'useSubscribeToJwtAuthWithFlag',
-  "const enabled = import.meta.env.VITE_PRIVY_JWT_AUTH_ENABLED === 'true'",
+  "const featureEnabled = import.meta.env.VITE_PRIVY_JWT_AUTH_ENABLED === 'true'",
+  "const canonicalIdentityVerified = overview.data?.identity?.status === 'verified'",
+  'const enabled = featureEnabled && canonicalIdentityVerified',
   'getAccessToken',
-  'if (!isAuthenticated) return undefined',
+  'if (!enabled || !isAuthenticated) return undefined',
 ]) {
   assert.ok(privySync.includes(fragment), `Canonical Privy auth sync missing invariant: ${fragment}`)
 }
+assert.ok(
+  privySync.indexOf('canonicalIdentityVerified') < privySync.indexOf('useSubscribeToJwtAuthWithFlag'),
+  'Automatic custom-JWT sync must be gated by an already-verified canonical identity.',
+)
 
 for (const fragment of [
   "import.meta.env.VITE_CANONICAL_WALLET_IDENTITY_LINK_ENABLED === 'true'",
@@ -44,10 +54,51 @@ for (const fragment of [
   "throw new CanonicalWalletApiError('CANONICAL_SESSION_REQUIRED', 401)",
   "throw new CanonicalWalletApiError('PRIVY_SESSION_REQUIRED', 401)",
   "throw new CanonicalWalletApiError('PRIVY_IDENTITY_TOKEN_REQUIRED', 401)",
+  'useLogin({',
+  "disableSignup: true",
+  'useLinkJwtAccount()',
+  'await linkWithCustomJwt(accessToken)',
+  'await refreshUser()',
+  'await getIdentityToken()',
+  'bootstrapCanonicalLegacyWalletIdentity(',
   'linkCanonicalWalletIdentity(',
   'retry: false',
 ]) {
   assert.ok(identityLink.includes(fragment), `Canonical identity-link boundary missing invariant: ${fragment}`)
+}
+assert.ok(
+  identityLink.includes('if (privyAuthenticated) await logout()'),
+  'Legacy claim must clear stale Privy sessions before historical-account authentication.',
+)
+assert.ok(
+  identityLink.includes("if (linkMode === 'legacy_preserve')"),
+  'Legacy preservation must remain an explicit mode, never an automatic fallback.',
+)
+
+for (const fragment of [
+  "CTG_ONE_WALLET_LEGACY_BOOTSTRAP_PATH = '/api/wallet/identity/legacy-bootstrap'",
+  'getCanonicalWalletLegacyBootstrapUrl()',
+]) {
+  assert.ok(ctgOneConfig.includes(fragment), `CTG One legacy bootstrap config missing invariant: ${fragment}`)
+}
+
+for (const fragment of [
+  'bootstrapCanonicalLegacyWalletIdentity(',
+  "Authorization: `Bearer ${canonicalToken}`",
+  "'Privy-ID-Token': identityToken",
+  'body: JSON.stringify({})',
+  "credentials: 'omit'",
+]) {
+  assert.ok(legacyClaimApi.includes(fragment), `Legacy claim API client missing invariant: ${fragment}`)
+}
+for (const forbidden of [
+  'walletAddress:',
+  'evmAddress:',
+  'providerUserId:',
+  'privyUserId:',
+  'sourceDigestSha256:',
+]) {
+  assert.ok(!legacyClaimApi.includes(forbidden), `Legacy claim client must not submit browser identity provenance: ${forbidden}`)
 }
 
 assert.ok(
@@ -93,4 +144,4 @@ for (const fragment of [
   assert.ok(runtimeVerifier.includes(fragment), `Production runtime certification missing readiness profile: ${fragment}`)
 }
 
-console.log('CTG Wallet canonical identity + non-broadcast canary readiness boundary: PASS')
+console.log('CTG Wallet canonical identity + legacy claim + non-broadcast canary boundary: PASS')
