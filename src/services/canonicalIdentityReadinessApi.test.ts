@@ -76,6 +76,32 @@ describe('canonical identity readiness handshake', () => {
     expect(firstCanonicalIdentityReadinessBlocker(readiness)).toBe('SUPABASE_ASYMMETRIC_JWKS_REQUIRED')
   })
 
+  it('fails closed when aggregate readiness contradicts a child blocker', async () => {
+    const inconsistentPayload = {
+      ...readyPayload,
+      ready: true,
+      checks: {
+        ...readyPayload.checks,
+        privyVerifier: {
+          ready: false,
+          code: 'PRIVY_VERIFICATION_KEY_INCOMPATIBLE',
+        },
+      },
+    }
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(
+      new Response(JSON.stringify(inconsistentPayload), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    ))
+
+    await expect(getCanonicalIdentityReadiness('canonical-token')).rejects.toMatchObject({
+      code: 'IDENTITY_READINESS_CONTRACT_VIOLATION',
+      status: 502,
+    })
+  })
+
   it('fails closed on an incompatible server contract', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ version: 'unknown', ready: true, checks: {} }), {
