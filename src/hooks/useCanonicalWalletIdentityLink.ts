@@ -18,6 +18,7 @@ import {
 import { CANONICAL_WALLET_QUERY_KEY } from './useCanonicalWalletOverview'
 
 const LEGACY_PRIVY_LOGIN_TIMEOUT_MS = 5 * 60 * 1000
+const PRIVY_CUSTOM_AUTH_LINK_TIMEOUT_MS = 20 * 1000
 const IDENTITY_TOKEN_CONVERGENCE_TIMEOUT_MS = 30 * 1000
 const IDENTITY_TOKEN_REFRESH_INTERVAL_MS = 750
 const EVM_ADDRESS = /^0x[0-9a-fA-F]{40}$/
@@ -56,6 +57,19 @@ const PHASE_LABELS: Record<CanonicalWalletIdentityLinkPhase, string> = {
 
 function wait(ms: number) {
   return new Promise<void>((resolve) => setTimeout(resolve, ms))
+}
+
+async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, timeoutCode: string): Promise<T> {
+  let timeoutId: ReturnType<typeof setTimeout> | null = null
+  const timeout = new Promise<never>((_, reject) => {
+    timeoutId = setTimeout(() => reject(new Error(timeoutCode)), timeoutMs)
+  })
+
+  try {
+    return await Promise.race([promise, timeout])
+  } finally {
+    if (timeoutId) clearTimeout(timeoutId)
+  }
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -318,6 +332,93 @@ export function useCanonicalWalletIdentityLink() {
     )
   }
 
+  /**
+   * `linkWithCustomJwt` is headless, but a provider-side account merge can still
+   * outlive the SDK promise that initiated it. Poll the authenticated provider
+   * state after a rejection/timeout and accept recovery only when the historical
+   * embedded wallet is preserved and the exact CTG One custom-auth UUID is linked.
+   */
+  const recoverCustomAuthRelationship = async (
+    canonicalUserId: string,
+    historicalWalletAddress: string,
+  ): Promise<string> => {
+    const deadline = Date.now() + IDENTITY_TOKEN_CONVERGENCE_TIMEOUT_MS
+    let refreshFailed = false
+
+    while (Date.now() <= deadline) {
+      try {
+        const recoveredUser = await refreshUser()
+        const recoveredUserId = readUserId(recoveredUser)
+        if (!recoveredUserId) {
+          throw new CanonicalWalletApiError('PRIVY_CUSTOM_AUTH_LINK_FAILED', 409)
+        }
+
+        assertHistoricalWalletPreserved(recoveredUser, historicalWalletAddress)
+        const relationship = readCustomAuthRelationshipState(recoveredUser, canonicalUserId)
+        if (relationship === 'conflict') {
+          throw new CanonicalWalletApiError('LEGACY_PROVIDER_IDENTITY_MISMATCH', 409)
+        }
+        if (relationship === 'matched') return recoveredUserId
+      } catch (error) {
+        if (error instanceof CanonicalWalletApiError) throw error
+        refreshFailed = true
+      }
+
+      const remaining = deadline - Date.now()
+      if (remaining <= 0) break
+      await wait(Math.min(IDENTITY_TOKEN_REFRESH_INTERVAL_MS, remaining))
+    }
+
+    throw new CanonicalWalletApiError(
+      refreshFailed ? 'PRIVY_IDENTITY_REFRESH_FAILED' : 'PRIVY_CUSTOM_AUTH_LINK_FAILED',
+      409,
+    )
+  }
+
+  /**
+   * A previous Verify-account ceremony may already have linked the CTG One UUID
+   * even if the browser remounted before `legacy-bootstrap` completed. Do not
+   * destroy that proven partial success by logging out and forcing another OTP.
+   * A session is resumable only when its signed provider state already carries
+   * the exact canonical relationship; otherwise it is treated as stale and the
+   * explicit historical-login ceremony is required again.
+   */
+  const resumeAuthenticatedLegacySession = async (
+    canonicalUserId: string,
+    accessToken: string,
+  ): Promise<boolean> => {
+    if (!privyAuthenticated) return false
+
+    let currentUser
+    try {
+      currentUser = await refreshUser()
+    } catch {
+      return false
+    }
+
+    const currentUserId = readUserId(currentUser)
+    if (!currentUserId) return false
+
+    const relationship = readCustomAuthRelationshipState(currentUser, canonicalUserId)
+    if (relationship === 'conflict') {
+      await logout()
+      throw new CanonicalWalletApiError('LEGACY_PROVIDER_IDENTITY_MISMATCH', 409)
+    }
+    if (relationship !== 'matched') return false
+
+    const historicalWalletAddress = requireSingleHistoricalWallet(currentUser)
+    setPhase('refreshing_privy_identity')
+    const refreshedIdentityToken = await getConvergedIdentityToken(
+      canonicalUserId,
+      currentUserId,
+      historicalWalletAddress,
+    )
+
+    setPhase('persisting_canonical_identity')
+    await bootstrapCanonicalLegacyWalletIdentity(accessToken, refreshedIdentityToken)
+    return true
+  }
+
   const mutation = useMutation({
     mutationFn: async (linkMode: CanonicalWalletIdentityLinkMode) => {
       if (!featureEnabled) {
@@ -336,8 +437,16 @@ export function useCanonicalWalletIdentityLink() {
       }
 
       if (linkMode === 'legacy_preserve') {
-        // Never let a stale custom-auth session become historical provenance.
-        if (privyAuthenticated) await logout()
+        // First recover a provider-side merge that already completed. Only an
+        // unrelated/unlinked Privy session is cleared before asking for OTP.
+        if (privyAuthenticated) {
+          const resumed = await resumeAuthenticatedLegacySession(
+            canonical.user.id,
+            accessToken,
+          )
+          if (resumed) return
+          await logout()
+        }
 
         setPhase('authenticating_privy')
         const legacyLogin = await authenticateHistoricalPrivyIdentity()
@@ -371,7 +480,11 @@ export function useCanonicalWalletIdentityLink() {
         if (existingRelationship === 'missing') {
           setPhase('linking_custom_auth')
           try {
-            const { user: linkedUser } = await linkWithCustomJwt(accessToken)
+            const { user: linkedUser } = await withTimeout(
+              linkWithCustomJwt(accessToken),
+              PRIVY_CUSTOM_AUTH_LINK_TIMEOUT_MS,
+              'PRIVY_CUSTOM_AUTH_LINK_TIMEOUT',
+            )
             const linkedUserId = readUserId(linkedUser)
             if (!linkedUserId) {
               throw new CanonicalWalletApiError('PRIVY_CUSTOM_AUTH_LINK_FAILED', 409)
@@ -391,36 +504,13 @@ export function useCanonicalWalletIdentityLink() {
           } catch (error) {
             if (error instanceof CanonicalWalletApiError) throw error
 
-            // Privy can finish an account merge while the initiating SDK call
-            // rejects or is interrupted. Recover from provider state instead of
-            // forcing another OTP/merge cycle. Accept only the same legacy wallet
-            // plus the exact CTG One custom-auth relationship.
-            let recoveredUser
-            try {
-              recoveredUser = await refreshUser()
-            } catch {
-              throw new CanonicalWalletApiError('PRIVY_CUSTOM_AUTH_LINK_FAILED', 409)
-            }
-
-            const recoveredUserId = readUserId(recoveredUser)
-            if (!recoveredUserId) {
-              throw new CanonicalWalletApiError('PRIVY_CUSTOM_AUTH_LINK_FAILED', 409)
-            }
-
-            assertHistoricalWalletPreserved(recoveredUser, historicalWalletAddress)
-            const recoveredRelationship = readCustomAuthRelationshipState(
-              recoveredUser,
+            // A provider merge may commit after the SDK promise rejects or never
+            // settles. Recover against fresh Privy state instead of returning to
+            // the beginning of the OTP ceremony.
+            convergedPrivyUserId = await recoverCustomAuthRelationship(
               canonical.user.id,
+              historicalWalletAddress,
             )
-            if (recoveredRelationship === 'conflict') {
-              await logout()
-              throw new CanonicalWalletApiError('LEGACY_PROVIDER_IDENTITY_MISMATCH', 409)
-            }
-            if (recoveredRelationship !== 'matched') {
-              throw new CanonicalWalletApiError('PRIVY_CUSTOM_AUTH_LINK_FAILED', 409)
-            }
-
-            convergedPrivyUserId = recoveredUserId
           }
         }
 
@@ -460,6 +550,8 @@ export function useCanonicalWalletIdentityLink() {
       setPhase('complete')
     },
     onError: () => {
+      // Preserve a successfully authenticated/partially merged Privy session so
+      // the next explicit attempt can resume instead of blindly forcing OTP.
       setPhase('idle')
     },
   })
