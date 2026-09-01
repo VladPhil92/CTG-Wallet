@@ -57,9 +57,10 @@ function result(
  *
  * This boundary is intentionally independent of balance size: a funded wallet
  * and a zero-balance wallet are protected by the same identity invariant. A
- * degraded RPC may keep read surfaces available, but execution stays closed.
- * Deterministic account/position mismatches are treated as blocked because they
- * could otherwise expose or operate on assets belonging to a different wallet.
+ * degraded or temporarily incomplete projection may keep read surfaces
+ * available, but execution stays closed. Deterministic account/position
+ * mismatches are blocked because they could otherwise expose or operate on
+ * assets belonging to a different wallet.
  */
 export function assessCanonicalWalletAssetAuthority(
   overview: CanonicalWalletOverview | null | undefined,
@@ -96,7 +97,7 @@ export function assessCanonicalWalletAssetAuthority(
   const portfolio = overview.blockchain
   if (!portfolio) {
     return result(
-      'blocked',
+      'read_only',
       'ASSET_AUTHORITY_PORTFOLIO_REQUIRED',
       canonicalWalletAddress,
     )
@@ -104,7 +105,7 @@ export function assessCanonicalWalletAssetAuthority(
 
   if (!portfolio.accountAddress) {
     return result(
-      'blocked',
+      'read_only',
       'ASSET_AUTHORITY_ACCOUNT_REQUIRED',
       canonicalWalletAddress,
       portfolio.positions.length,
@@ -184,8 +185,9 @@ export function assessCanonicalWalletAssetAuthority(
 
 /**
  * Read-model invariant used at the canonical query boundary. Transient
- * blockchain degradation remains readable, but deterministic wallet/account
- * inconsistencies are rejected before financial screens receive the overview.
+ * blockchain incompleteness/degradation remains readable, but deterministic
+ * wallet/account inconsistencies are rejected before financial screens receive
+ * the overview.
  */
 export function assertCanonicalWalletAssetOwnership(
   overview: CanonicalWalletOverview,
