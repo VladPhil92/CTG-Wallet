@@ -31,8 +31,11 @@ type ReadinessIssue = {
 }
 
 type ServerReadinessState =
-  | { key: string; status: 'ready' }
+  | { key: string; status: 'ready'; expiresAt: number }
   | { key: string; status: 'blocked' | 'error'; code: string }
+
+const CANARY_READINESS_TTL_MS = 10_000
+const CANARY_REFRESH_LEAD_MS = 2_000
 
 function readinessRequestKey(token: string | null | undefined, canonicalUserId: string | null | undefined): string {
   const source = `${canonicalUserId ?? ''}\u0000${token ?? ''}`
@@ -234,6 +237,7 @@ function PrivyCustomAuthReadinessBoundary({ children }: PrivyProviderProps) {
   })
   const requestKey = readinessRequestKey(canonical.accessToken, canonical.user?.id)
   const [serverReadiness, setServerReadiness] = useState<ServerReadinessState | null>(null)
+  const [readinessEpoch, setReadinessEpoch] = useState(0)
 
   useEffect(() => {
     const shouldCheck =
@@ -272,7 +276,11 @@ function PrivyCustomAuthReadinessBoundary({ children }: PrivyProviderProps) {
         return
       }
 
-      setServerReadiness({ key: requestKey, status: 'ready' })
+      setServerReadiness({
+        key: requestKey,
+        status: 'ready',
+        expiresAt: Date.now() + CANARY_READINESS_TTL_MS,
+      })
     }
 
     void certifyServerBoundary().catch((error: unknown) => {
@@ -291,9 +299,37 @@ function PrivyCustomAuthReadinessBoundary({ children }: PrivyProviderProps) {
     customJwtExpected,
     jwtReadiness.code,
     jwtReadiness.ready,
+    readinessEpoch,
     requestKey,
     state.status,
   ])
+
+  useEffect(() => {
+    if (!serverReadiness || serverReadiness.status !== 'ready') return
+
+    const now = Date.now()
+    const refreshDelay = Math.max(
+      0,
+      serverReadiness.expiresAt - now - CANARY_REFRESH_LEAD_MS,
+    )
+    const expiryDelay = Math.max(0, serverReadiness.expiresAt - now)
+
+    const refreshTimer = window.setTimeout(() => {
+      setReadinessEpoch((value) => value + 1)
+    }, refreshDelay)
+    const expiryTimer = window.setTimeout(() => {
+      setServerReadiness((current) => (
+        current?.status === 'ready' && current.expiresAt <= Date.now()
+          ? null
+          : current
+      ))
+    }, expiryDelay)
+
+    return () => {
+      window.clearTimeout(refreshTimer)
+      window.clearTimeout(expiryTimer)
+    }
+  }, [serverReadiness])
 
   if (!customJwtExpected || canonical.isLoading || !canonical.isAuthenticated) {
     return children
@@ -329,6 +365,18 @@ function PrivyCustomAuthReadinessBoundary({ children }: PrivyProviderProps) {
 
   if (serverReadiness.status === 'blocked' || serverReadiness.status === 'error') {
     return <ReadinessBlock issue={issueForServerReadiness(serverReadiness.code)} />
+  }
+
+  if (serverReadiness.expiresAt <= Date.now()) {
+    return (
+      <ReadinessBlock
+        issue={{
+          code: 'identity-canary-refreshing',
+          title: 'Renovando elegibilidad del canary',
+          detail: 'La evidencia canary expiró y CTG Wallet está volviendo a validarla antes de permitir otra ceremonia Privy. Ninguna identidad ni wallet se modifica durante esta renovación.',
+        }}
+      />
+    )
   }
 
   return children
