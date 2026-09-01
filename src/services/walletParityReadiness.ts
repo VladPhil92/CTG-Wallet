@@ -4,6 +4,7 @@ import {
   resolveVerifiedPrimaryPrivyEvmWallet,
 } from '@/services/canonicalIdentity'
 import type { CanonicalWalletOverview } from '@/services/canonicalWalletOverview'
+import { assessCanonicalWalletAssetAuthority } from '@/services/walletAssetAuthority'
 
 export type WalletParityCheckStatus = 'pass' | 'pending' | 'blocked'
 
@@ -14,6 +15,7 @@ export type WalletParityCheckKey =
   | 'privy_session'
   | 'canonical_identity'
   | 'embedded_wallet_parity'
+  | 'funded_asset_authority'
   | 'legacy_link_rollout'
 
 export interface WalletParityCheck {
@@ -42,10 +44,12 @@ export interface WalletParityReadinessInput {
 }
 
 export interface WalletParityReadiness {
-  version: 'ctg-wallet-parity-readiness-v1'
+  version: 'ctg-wallet-parity-readiness-v2'
   checks: readonly WalletParityCheck[]
   readParityReady: boolean
   identityParityReady: boolean
+  fundedAssetParityReady: boolean
+  operationalParityReady: boolean
   legacyLinkAttemptEligible: boolean
   blockingCodes: readonly WalletParityCheckKey[]
 }
@@ -76,6 +80,29 @@ function embeddedWalletParityCheck(overview: CanonicalWalletOverview | null, emb
   }
 }
 
+function fundedAssetAuthorityCheck(overview: CanonicalWalletOverview | null): WalletParityCheck {
+  const assessment = assessCanonicalWalletAssetAuthority(overview)
+  if (assessment.state === 'ready') {
+    return pass(
+      'funded_asset_authority',
+      'Autoridad de activos',
+      `El portafolio blockchain pertenece a la wallet canónica verificada (${assessment.positionCount} posiciones; ${assessment.nonZeroPositionCount} con saldo).`,
+    )
+  }
+  if (assessment.state === 'blocked') {
+    return blocked(
+      'funded_asset_authority',
+      'Autoridad de activos',
+      `Se detectó una inconsistencia determinística en la autoridad del portafolio (${assessment.code}). Ninguna operación crypto debe ejecutarse.`,
+    )
+  }
+  return pending(
+    'funded_asset_authority',
+    'Autoridad de activos',
+    `La identidad puede seguir siendo verificable, pero el portafolio está en modo solo lectura hasta recuperar evidencia blockchain canónica (${assessment.code}).`,
+  )
+}
+
 export function buildWalletParityReadiness(input: WalletParityReadinessInput): WalletParityReadiness {
   const checks: WalletParityCheck[] = []
   checks.push(input.canonicalAuthenticated ? pass('canonical_session', 'Sesión CTG One', 'La sesión canónica está autenticada.') : blocked('canonical_session', 'Sesión CTG One', 'Se requiere una sesión CTG One autenticada.'))
@@ -86,6 +113,7 @@ export function buildWalletParityReadiness(input: WalletParityReadinessInput): W
   checks.push(input.privyReady && input.privyAuthenticated ? pass('privy_session', 'Sesión Privy', 'La custodia Privy está inicializada y autenticada.') : pending('privy_session', 'Sesión Privy', 'La sesión Privy derivada de CTG One todavía no está autenticada.'))
   checks.push(canonicalIdentityCheck(input.overview))
   checks.push(embeddedWalletParityCheck(input.overview, input.embeddedPrivyWalletAddresses))
+  checks.push(fundedAssetAuthorityCheck(input.overview))
   checks.push(input.identityLinkFeatureEnabled ? pass('legacy_link_rollout', 'Rollout de vínculo legacy', 'El boundary explícito de vinculación está habilitado para validación controlada.') : pending('legacy_link_rollout', 'Rollout de vínculo legacy', 'El vínculo legacy permanece cerrado intencionalmente hasta contar con evidencia de servidor verificable.'))
 
   const status = new Map(checks.map(check => [check.key, check.status]))
@@ -96,6 +124,10 @@ export function buildWalletParityReadiness(input: WalletParityReadinessInput): W
     status.get('canonical_identity') === 'pass' &&
     status.get('embedded_wallet_parity') === 'pass' &&
     input.canonicalIdentityProofVerified === true
+  const fundedAssetParityReady =
+    readParityReady &&
+    status.get('funded_asset_authority') === 'pass'
+  const operationalParityReady = identityParityReady && fundedAssetParityReady
 
   const identity = input.overview?.identity ?? null
   const legacyIdentityCanStart =
@@ -108,10 +140,12 @@ export function buildWalletParityReadiness(input: WalletParityReadinessInput): W
     legacyIdentityCanStart
 
   return {
-    version: 'ctg-wallet-parity-readiness-v1',
+    version: 'ctg-wallet-parity-readiness-v2',
     checks,
     readParityReady,
     identityParityReady,
+    fundedAssetParityReady,
+    operationalParityReady,
     legacyLinkAttemptEligible,
     blockingCodes: checks.filter(check => check.status === 'blocked').map(check => check.key),
   }
