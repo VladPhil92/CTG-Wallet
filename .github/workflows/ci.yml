@@ -39,6 +39,9 @@ jobs:
       - name: Verify npm registry signatures
         run: npm audit signatures
 
+      - name: Verify identity convergence canary boundary
+        run: node scripts/test-identity-convergence-canary-client.mjs
+
       - name: Run quality gate
         run: npm run check
 
