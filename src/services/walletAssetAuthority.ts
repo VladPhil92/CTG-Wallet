@@ -3,7 +3,10 @@ import {
   CanonicalIdentityError,
   resolveVerifiedPrimaryPrivyEvmWallet,
 } from '@/services/canonicalIdentity'
-import type { CanonicalWalletOverview } from '@/services/canonicalWalletOverview'
+import type {
+  CanonicalBlockchainPosition,
+  CanonicalWalletOverview,
+} from '@/services/canonicalWalletOverview'
 import type { AssetSymbol } from '@/types'
 
 const RAW_BALANCE_RE = /^[0-9]+$/
@@ -60,9 +63,7 @@ function result(
   }
 }
 
-function controlledRegistryMatches(position: CanonicalWalletOverview['blockchain'] extends infer _T
-  ? NonNullable<CanonicalWalletOverview['blockchain']>['positions'][number]
-  : never): boolean {
+function controlledRegistryMatches(position: CanonicalBlockchainPosition): boolean {
   if (position.assetKind === 'native') {
     return position.assetAddress === null
       && position.symbol === 'POL'
