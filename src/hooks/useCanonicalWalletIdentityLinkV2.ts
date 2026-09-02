@@ -71,36 +71,38 @@ export function useCanonicalWalletIdentityLink() {
   const { state: jwtLinkState } = useLinkJwtAccount()
   const base = useCanonicalWalletIdentityLinkV1()
 
+  const providerDiagnosticCode = useMemo(
+    () => providerFailureCode(jwtLinkState),
+    [jwtLinkState],
+  )
+
   const observedError = useMemo(() => {
-    const providerCode = providerFailureCode(jwtLinkState)
     const baseCode = errorCode(base.error)
 
-    if (providerCode === 'PRIVY_CUSTOM_AUTH_NOT_ENABLED') {
-      return new CanonicalWalletApiError(providerCode, 503)
-    }
-
-    if (providerCode === 'PRIVY_IDENTITY_OWNERSHIP_CONFLICT') {
-      return new CanonicalWalletApiError(providerCode, 409)
+    // Provider-side custom-auth errors are not retryable from the browser.
+    // Collapse them into the existing operator-review gate so the UI cannot
+    // offer another OTP/relink action. Keep the sanitized provider code as a
+    // separate diagnostic field for observability and future server reconciliation.
+    if (providerDiagnosticCode) {
+      return new CanonicalWalletApiError('LEGACY_PROVIDER_IDENTITY_MISMATCH', 409)
     }
 
     if (
-      providerCode
-      && (
-        baseCode === 'PRIVY_CUSTOM_AUTH_LINK_FAILED'
-        || baseCode === 'PRIVY_CUSTOM_AUTH_LINK_TIMEOUT'
-        || baseCode === 'PRIVY_IDENTITY_RELATIONSHIP_PENDING'
-        || baseCode === 'PRIVY_IDENTITY_REFRESH_FAILED'
-      )
+      baseCode === 'PRIVY_CUSTOM_AUTH_LINK_FAILED'
+      || baseCode === 'PRIVY_CUSTOM_AUTH_LINK_TIMEOUT'
+      || baseCode === 'PRIVY_IDENTITY_RELATIONSHIP_PENDING'
+      || baseCode === 'PRIVY_IDENTITY_REFRESH_FAILED'
     ) {
-      return new CanonicalWalletApiError(providerCode, 409)
+      return new CanonicalWalletApiError('LEGACY_PROVIDER_IDENTITY_MISMATCH', 409)
     }
 
     return base.error
-  }, [base.error, jwtLinkState])
+  }, [base.error, providerDiagnosticCode])
 
   return {
     ...base,
     error: observedError,
     providerJwtLinkStatus: jwtLinkState.status,
+    providerDiagnosticCode,
   }
 }
