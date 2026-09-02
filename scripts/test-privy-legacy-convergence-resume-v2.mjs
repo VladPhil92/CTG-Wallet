@@ -17,12 +17,16 @@ assert(
   'Resumable identity facade must require the bounded legacy checkpoint.',
 )
 assert(
-  facade.includes('privyAuthenticated') && facade.includes("base.mutate('legacy_preserve')"),
+  facade.includes('privyAuthenticated') && facade.includes("mutate('legacy_preserve')"),
   'Resumable identity facade must continue the legacy ceremony only after Privy restores authentication.',
 )
 assert(
   facade.includes('autoResumeAttemptedRef.current = canonicalUserId'),
   'Auto-resume must be one-shot per canonical user to prevent retry loops.',
+)
+assert(
+  facade.includes('const {\n    featureEnabled,\n    isPending,\n    mutate,\n    phase,\n  } = base'),
+  'Resume effect must depend on stable hook fields instead of the aggregate mutation object.',
 )
 assert(
   facade.includes("record.status === 'not-enabled'") && facade.includes("record.status !== 'error'"),
