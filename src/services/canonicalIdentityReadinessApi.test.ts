@@ -15,6 +15,7 @@ const readyPayload = {
       algorithms: ['RS256'],
     },
     privyVerifier: { ready: true, code: 'PRIVY_IDENTITY_VERIFIER_READY' },
+    privyRegistry: { ready: true, code: 'PRIVY_USER_REGISTRY_READY' },
     storage: { ready: true, code: 'IDENTITY_STORAGE_UNLINKED', state: 'unlinked' },
   },
 } as const
@@ -37,6 +38,7 @@ describe('canonical identity readiness handshake', () => {
 
     expect(readiness.ready).toBe(true)
     expect(readiness.checks.supabaseJwt.algorithms).toEqual(['RS256'])
+    expect(readiness.checks.privyRegistry.code).toBe('PRIVY_USER_REGISTRY_READY')
     expect(firstCanonicalIdentityReadinessBlocker(readiness)).toBeNull()
     expect(fetchMock).toHaveBeenCalledTimes(1)
     expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({
@@ -74,6 +76,31 @@ describe('canonical identity readiness handshake', () => {
     const readiness = await getCanonicalIdentityReadiness('canonical-token')
     expect(readiness.ready).toBe(false)
     expect(firstCanonicalIdentityReadinessBlocker(readiness)).toBe('SUPABASE_ASYMMETRIC_JWKS_REQUIRED')
+  })
+
+  it('blocks before OTP when the Privy user registry is not server-ready', async () => {
+    const blockedPayload = {
+      ...readyPayload,
+      ready: false,
+      checks: {
+        ...readyPayload.checks,
+        privyRegistry: {
+          ready: false,
+          code: 'PRIVY_USER_REGISTRY_NOT_CONFIGURED',
+        },
+      },
+    }
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(
+      new Response(JSON.stringify(blockedPayload), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    ))
+
+    const readiness = await getCanonicalIdentityReadiness('canonical-token')
+    expect(readiness.ready).toBe(false)
+    expect(firstCanonicalIdentityReadinessBlocker(readiness)).toBe('PRIVY_USER_REGISTRY_NOT_CONFIGURED')
   })
 
   it('fails closed when aggregate readiness contradicts a child blocker', async () => {
