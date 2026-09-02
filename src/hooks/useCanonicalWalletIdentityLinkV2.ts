@@ -1,7 +1,5 @@
-import { useEffect, useMemo, useRef } from 'react'
-import { useLinkJwtAccount, usePrivy } from '@privy-io/react-auth'
-import { useCanonicalAuth } from '@/providers/CanonicalAuthProvider'
-import { hasValidLegacyIdentityCheckpoint } from '@/services/legacyIdentityContinuity'
+import { useMemo } from 'react'
+import { useLinkJwtAccount } from '@privy-io/react-auth'
 import { CanonicalWalletApiError } from '@/services/canonicalWalletApi'
 import {
   useCanonicalWalletIdentityLink as useCanonicalWalletIdentityLinkV1,
@@ -28,6 +26,15 @@ function providerFailureCode(state: unknown): string | null {
     .find((value): value is string => typeof value === 'string' && value.trim().length > 0)
     ?.toLowerCase() ?? ''
 
+  if (
+    raw.includes('linked_to_another_user')
+    || raw.includes('linked to another user')
+    || raw.includes('already linked')
+    || raw.includes('another user')
+    || raw.includes('conflict')
+  ) {
+    return 'PRIVY_IDENTITY_OWNERSHIP_CONFLICT'
+  }
   if (raw.includes('audience') || raw.includes('aud')) {
     return 'PRIVY_CUSTOM_AUTH_AUDIENCE_REJECTED'
   }
@@ -43,101 +50,59 @@ function providerFailureCode(state: unknown): string | null {
   ) {
     return 'PRIVY_CUSTOM_AUTH_JWT_REJECTED'
   }
-  if (raw.includes('already linked') || raw.includes('another user') || raw.includes('conflict')) {
-    return 'PRIVY_CUSTOM_AUTH_ACCOUNT_CONFLICT'
-  }
 
   return 'PRIVY_CUSTOM_AUTH_PROVIDER_REJECTED'
 }
 
 /**
- * Resumable orchestration facade for the legacy-preservation ceremony.
+ * Fail-closed diagnostic facade for canonical wallet identity linking.
  *
- * Privy's OTP flow may remount the React tree. The V1 hook deliberately stores
- * only privacy-safe continuity evidence in sessionStorage, but an in-memory
- * mutation cannot survive that remount. This facade turns the existing bounded
- * checkpoint into a one-shot resume trigger once Privy restores the historical
- * authenticated session. Authority still comes exclusively from the signed
- * Privy identity token and CTG One server verification.
+ * The previous V2 implementation automatically re-entered `legacy_preserve`
+ * after an OTP-triggered React remount. That recovery was safe with respect to
+ * wallet authority, but it could repeatedly revisit an unresolved Privy account
+ * ownership conflict and produce a user-visible loop.
+ *
+ * This facade deliberately performs NO automatic mutation. A historical Privy
+ * login or custom-auth failure must settle into a terminal, observable state.
+ * The only path that may mutate identity is the explicit user-initiated V1
+ * ceremony, and server-side CTG One verification remains the authority boundary.
  */
 export function useCanonicalWalletIdentityLink() {
-  const canonical = useCanonicalAuth()
-  const { ready: privyReady, authenticated: privyAuthenticated } = usePrivy()
   const { state: jwtLinkState } = useLinkJwtAccount()
   const base = useCanonicalWalletIdentityLinkV1()
-  const {
-    featureEnabled,
-    isPending,
-    mutate,
-    phase,
-  } = base
-  const autoResumeAttemptedRef = useRef<string | null>(null)
 
-  useEffect(() => {
-    const canonicalUserId = canonical.user?.id ?? null
-    if (
-      !featureEnabled
-      || !canonical.isAuthenticated
-      || !canonicalUserId
-      || !privyReady
-      || !privyAuthenticated
-      || isPending
-      || phase !== 'idle'
-    ) {
-      return
-    }
-
-    if (autoResumeAttemptedRef.current === canonicalUserId) return
-
-    let cancelled = false
-    void hasValidLegacyIdentityCheckpoint(canonicalUserId).then((valid) => {
-      if (cancelled || !valid) return
-
-      // Mark before mutating so a failed attempt never creates an automatic loop.
-      // The user can still explicitly press Reanudar after inspecting the error.
-      autoResumeAttemptedRef.current = canonicalUserId
-      mutate('legacy_preserve')
-    })
-
-    return () => {
-      cancelled = true
-    }
-  }, [
-    canonical.isAuthenticated,
-    canonical.user?.id,
-    featureEnabled,
-    isPending,
-    mutate,
-    phase,
-    privyAuthenticated,
-    privyReady,
-  ])
+  const providerDiagnosticCode = useMemo(
+    () => providerFailureCode(jwtLinkState),
+    [jwtLinkState],
+  )
 
   const observedError = useMemo(() => {
-    const providerCode = providerFailureCode(jwtLinkState)
     const baseCode = errorCode(base.error)
 
-    if (providerCode === 'PRIVY_CUSTOM_AUTH_NOT_ENABLED') {
-      return new CanonicalWalletApiError(providerCode, 503)
+    // Provider-side custom-auth errors are not retryable from the browser.
+    // Collapse them into the existing operator-review gate so the UI cannot
+    // offer another OTP/relink action. Keep the sanitized provider code as a
+    // separate diagnostic field for observability and future server reconciliation.
+    if (providerDiagnosticCode) {
+      return new CanonicalWalletApiError('LEGACY_PROVIDER_IDENTITY_MISMATCH', 409)
     }
 
     if (
-      providerCode
-      && (
-        baseCode === 'PRIVY_CUSTOM_AUTH_LINK_FAILED'
-        || baseCode === 'PRIVY_CUSTOM_AUTH_LINK_TIMEOUT'
-        || baseCode === 'PRIVY_IDENTITY_RELATIONSHIP_PENDING'
-      )
+      baseCode === 'PRIVY_CUSTOM_AUTH_LINK_FAILED'
+      || baseCode === 'PRIVY_CUSTOM_AUTH_LINK_TIMEOUT'
+      || baseCode === 'PRIVY_IDENTITY_RELATIONSHIP_PENDING'
+      || baseCode === 'PRIVY_IDENTITY_REFRESH_FAILED'
     ) {
-      return new CanonicalWalletApiError(providerCode, 409)
+      return new CanonicalWalletApiError('LEGACY_PROVIDER_IDENTITY_MISMATCH', 409)
     }
 
     return base.error
-  }, [base.error, jwtLinkState])
+  }, [base.error, providerDiagnosticCode])
 
   return {
     ...base,
     error: observedError,
     providerJwtLinkStatus: jwtLinkState.status,
+    providerDiagnosticCode,
   }
 }

@@ -13,20 +13,23 @@ const vite = read('vite.config.ts')
 const tsconfig = JSON.parse(read('tsconfig.json'))
 
 assert(
-  facade.includes('hasValidLegacyIdentityCheckpoint'),
-  'Resumable identity facade must require the bounded legacy checkpoint.',
+  !facade.includes("mutate('legacy_preserve')")
+    && !facade.includes('hasValidLegacyIdentityCheckpoint')
+    && !facade.includes('autoResumeAttemptedRef'),
+  'Diagnostic facade must never auto-resume or mutate the legacy ceremony.',
 )
 assert(
-  facade.includes('privyAuthenticated') && facade.includes("mutate('legacy_preserve')"),
-  'Resumable identity facade must continue the legacy ceremony only after Privy restores authentication.',
+  facade.includes("raw.includes('linked_to_another_user')")
+    && facade.includes('PRIVY_IDENTITY_OWNERSHIP_CONFLICT'),
+  'Facade must detect the Privy ownership-conflict signal explicitly.',
 )
 assert(
-  facade.includes('autoResumeAttemptedRef.current = canonicalUserId'),
-  'Auto-resume must be one-shot per canonical user to prevent retry loops.',
+  facade.includes("new CanonicalWalletApiError('LEGACY_PROVIDER_IDENTITY_MISMATCH', 409)"),
+  'Provider-side linking failures must collapse into the operator-review gate instead of another retry action.',
 )
 assert(
-  facade.includes('const {\n    featureEnabled,\n    isPending,\n    mutate,\n    phase,\n  } = base'),
-  'Resume effect must depend on stable hook fields instead of the aggregate mutation object.',
+  facade.includes('providerDiagnosticCode'),
+  'Facade must retain a sanitized provider diagnostic code without exposing tokens or wallet data.',
 )
 assert(
   facade.includes("record.status === 'not-enabled'") && facade.includes("record.status !== 'error'"),
@@ -41,12 +44,12 @@ assert(
 assert(
   vite.includes('useCanonicalWalletIdentityLinkV2.ts')
     && vite.includes('/^@\\/hooks\\/useCanonicalWalletIdentityLink$/'),
-  'Vite must route the canonical link import through the resumable facade.',
+  'Vite must route the canonical link import through the fail-closed diagnostic facade.',
 )
 assert(
   tsconfig.compilerOptions?.paths?.['@/hooks/useCanonicalWalletIdentityLink']?.[0]
     === './src/hooks/useCanonicalWalletIdentityLinkV2.ts',
-  'TypeScript must resolve the canonical link import to the resumable facade.',
+  'TypeScript must resolve the canonical link import to the fail-closed diagnostic facade.',
 )
 
-console.log('Privy legacy convergence resume v2 contract: PASS')
+console.log('Privy legacy convergence loop-breaker contract: PASS')
