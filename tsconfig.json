@@ -16,6 +16,7 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true,
     "paths": {
+      "@/hooks/useCanonicalWalletIdentityLink": ["./src/hooks/useCanonicalWalletIdentityLinkV2.ts"],
       "@/*": ["./src/*"]
     }
   },
