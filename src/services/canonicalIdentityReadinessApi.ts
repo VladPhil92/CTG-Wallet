@@ -15,6 +15,7 @@ export type CanonicalIdentityReadiness = {
     canonicalSession: CanonicalIdentityReadinessCheck
     supabaseJwt: CanonicalIdentityReadinessCheck & { algorithms: string[] }
     privyVerifier: CanonicalIdentityReadinessCheck
+    privyRegistry: CanonicalIdentityReadinessCheck
     storage: CanonicalIdentityReadinessCheck & {
       state: 'unlinked' | 'legacy_pending' | 'linked' | 'conflict'
     }
@@ -44,6 +45,7 @@ function parseReadiness(value: unknown): CanonicalIdentityReadiness {
   const canonicalSession = readCheck(value.checks.canonicalSession)
   const supabaseJwtBase = readCheck(value.checks.supabaseJwt)
   const privyVerifier = readCheck(value.checks.privyVerifier)
+  const privyRegistry = readCheck(value.checks.privyRegistry)
   const storageBase = readCheck(value.checks.storage)
   const supabaseJwt = isRecord(value.checks.supabaseJwt) ? value.checks.supabaseJwt : null
   const storage = isRecord(value.checks.storage) ? value.checks.storage : null
@@ -52,6 +54,7 @@ function parseReadiness(value: unknown): CanonicalIdentityReadiness {
     !canonicalSession ||
     !supabaseJwtBase ||
     !privyVerifier ||
+    !privyRegistry ||
     !storageBase ||
     !supabaseJwt ||
     !Array.isArray(supabaseJwt.algorithms) ||
@@ -66,6 +69,7 @@ function parseReadiness(value: unknown): CanonicalIdentityReadiness {
     canonicalSession.ready &&
     supabaseJwtBase.ready &&
     privyVerifier.ready &&
+    privyRegistry.ready &&
     storageBase.ready
 
   if (value.ready !== checksReady) {
@@ -82,6 +86,7 @@ function parseReadiness(value: unknown): CanonicalIdentityReadiness {
         algorithms: [...supabaseJwt.algorithms] as string[],
       },
       privyVerifier,
+      privyRegistry,
       storage: {
         ...storageBase,
         state: storage.state as CanonicalIdentityReadiness['checks']['storage']['state'],
@@ -143,6 +148,7 @@ export function firstCanonicalIdentityReadinessBlocker(
     readiness.checks.canonicalSession,
     readiness.checks.supabaseJwt,
     readiness.checks.privyVerifier,
+    readiness.checks.privyRegistry,
     readiness.checks.storage,
   ]) {
     if (!check.ready) return check.code

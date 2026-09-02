@@ -7,6 +7,7 @@ export const CTG_ONE_WALLET_IDENTITY_LINK_PATH = '/api/wallet/identity/link' as 
 export const CTG_ONE_WALLET_IDENTITY_READINESS_PATH = '/api/wallet/identity/readiness' as const
 export const CTG_ONE_WALLET_IDENTITY_CANARY_PATH = '/api/wallet/identity/canary' as const
 export const CTG_ONE_WALLET_LEGACY_BOOTSTRAP_PATH = '/api/wallet/identity/legacy-bootstrap' as const
+export const CTG_ONE_WALLET_PROVIDER_OWNERSHIP_PATH = '/api/wallet/identity/provider-ownership' as const
 export const CTG_ONE_WALLET_INTENTS_PATH = '/api/wallet/intents' as const
 export const CTG_ONE_WALLET_CANARY_PREFLIGHT_PATH = '/api/wallet/canary/preflight' as const
 
@@ -52,6 +53,10 @@ export function getCanonicalWalletIdentityCanaryUrl(): string {
 
 export function getCanonicalWalletLegacyBootstrapUrl(): string {
   return `${getCtgOneBaseUrl()}${CTG_ONE_WALLET_LEGACY_BOOTSTRAP_PATH}`
+}
+
+export function getCanonicalWalletProviderOwnershipUrl(): string {
+  return `${getCtgOneBaseUrl()}${CTG_ONE_WALLET_PROVIDER_OWNERSHIP_PATH}`
 }
 
 export function getCanonicalWalletIntentsUrl(): string {

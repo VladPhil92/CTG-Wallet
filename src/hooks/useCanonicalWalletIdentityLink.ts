@@ -10,6 +10,7 @@ import {
 } from '@privy-io/react-auth'
 import { useCanonicalAuth } from '@/providers/CanonicalAuthProvider'
 import { bootstrapCanonicalLegacyWalletIdentity } from '@/services/canonicalLegacyWalletClaimApi'
+import { inspectCanonicalPrivyOwnership } from '@/services/canonicalPrivyOwnershipApi'
 import {
   armLegacyIdentityCheckpoint,
   clearLegacyIdentityCheckpoint,
@@ -24,8 +25,6 @@ import { CANONICAL_WALLET_QUERY_KEY } from './useCanonicalWalletOverview'
 
 const LEGACY_PRIVY_LOGIN_TIMEOUT_MS = 5 * 60 * 1000
 const PRIVY_CUSTOM_AUTH_LINK_TIMEOUT_MS = 20 * 1000
-const IDENTITY_TOKEN_CONVERGENCE_TIMEOUT_MS = 30 * 1000
-const IDENTITY_TOKEN_REFRESH_INTERVAL_MS = 750
 const EVM_ADDRESS = /^0x[0-9a-fA-F]{40}$/
 
 type LegacyLoginCompletion = {
@@ -65,10 +64,6 @@ const PHASE_LABELS: Record<CanonicalWalletIdentityLinkPhase, string> = {
   persisting_canonical_identity: 'Registrando wallet canónica…',
   refreshing_canonical_read_model: 'Comprobando paridad Web ↔ PWA…',
   complete: 'Wallet vinculada correctamente',
-}
-
-function wait(ms: number) {
-  return new Promise<void>((resolve) => setTimeout(resolve, ms))
 }
 
 async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, timeoutCode: string): Promise<T> {
@@ -124,14 +119,6 @@ function readCustomAuthRelationshipState(
   return customUserId === canonicalUserId ? 'matched' : 'conflict'
 }
 
-/**
- * Return the embedded Privy EVM addresses carried by a Privy user object.
- *
- * This is deliberately strict. A legacy merge may change the Privy principal id,
- * but it is accepted only when the exact embedded wallet authenticated before the
- * merge is still present afterwards. That preserves the asset-bearing address as
- * the invariant instead of assuming Privy's account-merge operation keeps `user.id`.
- */
 function readEmbeddedPrivyEvmAddresses(user: unknown): string[] {
   const record = asRecord(user)
   if (!record || !Array.isArray(record.linkedAccounts)) return []
@@ -176,11 +163,6 @@ function historicalWalletPreservationState(
   return addresses.includes(historicalWalletAddress) ? 'preserved' : 'mismatch'
 }
 
-/**
- * Client-side sequencing check only. This never establishes authority: CTG One
- * still verifies the ES256 signature, issuer, audience, token age, custom-auth
- * relationship and embedded wallet server-side before persisting identity.
- */
 function identityTokenContainsCanonicalRelationship(
   token: string,
   canonicalUserId: string,
@@ -212,15 +194,28 @@ function readUserId(user: unknown): string | null {
   return record && typeof record.id === 'string' && record.id ? record.id : null
 }
 
+function snapshotFromUser(user: unknown): HistoricalProviderSnapshot | null {
+  const privyUserId = readUserId(user)
+  const addresses = readEmbeddedPrivyEvmAddresses(user)
+  if (addresses.length > 1) {
+    throw new CanonicalWalletApiError('LEGACY_EMBEDDED_WALLET_AMBIGUOUS', 409)
+  }
+  if (!privyUserId || addresses.length !== 1) return null
+  return {
+    user,
+    privyUserId,
+    walletAddress: requireSingleHistoricalWallet(user),
+  }
+}
+
 /**
  * Explicit trusted identity-link mutation for CTG One Wallet.
  *
- * New identities continue to require an already-derived Privy custom-auth
- * session. Legacy preservation is different: before a canonical identity exists
- * we deliberately authenticate the historical Privy account with signup disabled,
- * attach the CTG One JWT to that account, tolerate Privy's legitimate account-merge
- * principal transition only when the historical embedded wallet is preserved, then
- * refresh the signed identity token and let CTG One derive/persist wallet evidence.
+ * Legacy convergence is intentionally linear: authenticate the historical Privy
+ * principal once, verify server-side ownership before any custom-auth link, link
+ * at most once when the registry proves the custom-auth id is free, refresh the
+ * signed identity once, then persist through CTG One. There is no automatic
+ * provider retry/resume loop in this hook.
  */
 export function useCanonicalWalletIdentityLink() {
   const canonical = useCanonicalAuth()
@@ -284,9 +279,6 @@ export function useCanonicalWalletIdentityLink() {
       pendingLegacyLoginRef.current = { resolve, reject, timeoutId }
     })
 
-    // Persist only a privacy-safe, short-lived sequencing checkpoint. If Privy
-    // remounts the React tree immediately after OTP, the next render can continue
-    // the same explicit ceremony instead of logging out and forcing another OTP.
     await armLegacyIdentityCheckpoint(canonicalUserId)
 
     try {
@@ -307,40 +299,23 @@ export function useCanonicalWalletIdentityLink() {
   const resolveHistoricalProviderSnapshot = async (
     initialUser?: unknown,
   ): Promise<HistoricalProviderSnapshot> => {
-    const deadline = Date.now() + IDENTITY_TOKEN_CONVERGENCE_TIMEOUT_MS
-    let currentUser = initialUser
-    let refreshFailed = false
-
-    while (Date.now() <= deadline) {
-      if (currentUser) {
-        const privyUserId = readUserId(currentUser)
-        const addresses = readEmbeddedPrivyEvmAddresses(currentUser)
-        if (addresses.length > 1) {
-          throw new CanonicalWalletApiError('LEGACY_EMBEDDED_WALLET_AMBIGUOUS', 409)
-        }
-        if (privyUserId && addresses.length === 1) {
-          return {
-            user: currentUser,
-            privyUserId,
-            walletAddress: requireSingleHistoricalWallet(currentUser),
-          }
-        }
-      }
-
-      const remaining = deadline - Date.now()
-      if (remaining <= 0) break
-      await wait(Math.min(IDENTITY_TOKEN_REFRESH_INTERVAL_MS, remaining))
-      try {
-        currentUser = await refreshUser()
-      } catch {
-        refreshFailed = true
-      }
+    if (initialUser) {
+      const initialSnapshot = snapshotFromUser(initialUser)
+      if (initialSnapshot) return initialSnapshot
     }
 
-    throw new CanonicalWalletApiError(
-      refreshFailed ? 'PRIVY_IDENTITY_REFRESH_FAILED' : 'LEGACY_EMBEDDED_WALLET_NOT_FOUND',
-      409,
-    )
+    let refreshedUser: unknown
+    try {
+      refreshedUser = await refreshUser()
+    } catch {
+      throw new CanonicalWalletApiError('PRIVY_IDENTITY_REFRESH_FAILED', 409)
+    }
+
+    const refreshedSnapshot = snapshotFromUser(refreshedUser)
+    if (!refreshedSnapshot) {
+      throw new CanonicalWalletApiError('LEGACY_EMBEDDED_WALLET_NOT_FOUND', 409)
+    }
+    return refreshedSnapshot
   }
 
   const getConvergedIdentityToken = async (
@@ -348,124 +323,58 @@ export function useCanonicalWalletIdentityLink() {
     expectedPrivyUserId: string,
     historicalWalletAddress: string,
   ): Promise<string> => {
-    const deadline = Date.now() + IDENTITY_TOKEN_CONVERGENCE_TIMEOUT_MS
-    let refreshFailed = false
-
-    while (Date.now() <= deadline) {
-      try {
-        const refreshedUser = await refreshUser()
-        const refreshedUserId = readUserId(refreshedUser)
-        const preservation = historicalWalletPreservationState(refreshedUser, historicalWalletAddress)
-        if (preservation === 'mismatch') {
-          throw new CanonicalWalletApiError('LEGACY_WALLET_MISMATCH', 409)
-        }
-
-        const relationship = readCustomAuthRelationshipState(refreshedUser, canonicalUserId)
-        if (relationship === 'conflict') {
-          throw new CanonicalWalletApiError('LEGACY_PROVIDER_IDENTITY_MISMATCH', 409)
-        }
-
-        if (
-          preservation === 'preserved' &&
-          refreshedUserId === expectedPrivyUserId &&
-          relationship === 'matched'
-        ) {
-          const candidate = await getIdentityToken()
-          if (
-            candidate &&
-            identityTokenContainsCanonicalRelationship(
-              candidate,
-              canonicalUserId,
-              expectedPrivyUserId,
-            )
-          ) {
-            return candidate
-          }
-        }
-      } catch (error) {
-        if (error instanceof CanonicalWalletApiError) throw error
-        refreshFailed = true
-      }
-
-      const remaining = deadline - Date.now()
-      if (remaining <= 0) break
-      await wait(Math.min(IDENTITY_TOKEN_REFRESH_INTERVAL_MS, remaining))
+    let refreshedUser: unknown
+    try {
+      refreshedUser = await refreshUser()
+    } catch {
+      throw new CanonicalWalletApiError('PRIVY_IDENTITY_REFRESH_FAILED', 409)
     }
 
-    throw new CanonicalWalletApiError(
-      refreshFailed ? 'PRIVY_IDENTITY_REFRESH_FAILED' : 'PRIVY_IDENTITY_RELATIONSHIP_PENDING',
-      409,
-    )
-  }
-
-  /**
-   * `linkWithCustomJwt` is headless, but a provider-side account merge can still
-   * outlive the SDK promise that initiated it. Poll the authenticated provider
-   * state after a rejection/timeout and accept recovery only when the historical
-   * embedded wallet is preserved and the exact CTG One custom-auth UUID is linked.
-   */
-  const recoverCustomAuthRelationship = async (
-    canonicalUserId: string,
-    historicalWalletAddress: string,
-  ): Promise<string> => {
-    const deadline = Date.now() + IDENTITY_TOKEN_CONVERGENCE_TIMEOUT_MS
-    let refreshFailed = false
-
-    while (Date.now() <= deadline) {
-      try {
-        const recoveredUser = await refreshUser()
-        const recoveredUserId = readUserId(recoveredUser)
-        const preservation = historicalWalletPreservationState(recoveredUser, historicalWalletAddress)
-        if (preservation === 'mismatch') {
-          throw new CanonicalWalletApiError('LEGACY_WALLET_MISMATCH', 409)
-        }
-
-        const relationship = readCustomAuthRelationshipState(recoveredUser, canonicalUserId)
-        if (relationship === 'conflict') {
-          throw new CanonicalWalletApiError('LEGACY_PROVIDER_IDENTITY_MISMATCH', 409)
-        }
-        if (recoveredUserId && preservation === 'preserved' && relationship === 'matched') {
-          return recoveredUserId
-        }
-      } catch (error) {
-        if (error instanceof CanonicalWalletApiError) throw error
-        refreshFailed = true
-      }
-
-      const remaining = deadline - Date.now()
-      if (remaining <= 0) break
-      await wait(Math.min(IDENTITY_TOKEN_REFRESH_INTERVAL_MS, remaining))
+    const refreshedUserId = readUserId(refreshedUser)
+    const preservation = historicalWalletPreservationState(refreshedUser, historicalWalletAddress)
+    if (preservation === 'mismatch') {
+      throw new CanonicalWalletApiError('LEGACY_WALLET_MISMATCH', 409)
     }
 
-    throw new CanonicalWalletApiError(
-      refreshFailed ? 'PRIVY_IDENTITY_REFRESH_FAILED' : 'PRIVY_CUSTOM_AUTH_LINK_FAILED',
-      409,
-    )
+    const relationship = readCustomAuthRelationshipState(refreshedUser, canonicalUserId)
+    if (relationship === 'conflict') {
+      throw new CanonicalWalletApiError('LEGACY_PROVIDER_IDENTITY_MISMATCH', 409)
+    }
+    if (
+      preservation !== 'preserved'
+      || refreshedUserId !== expectedPrivyUserId
+      || relationship !== 'matched'
+    ) {
+      throw new CanonicalWalletApiError('PRIVY_IDENTITY_RELATIONSHIP_PENDING', 409)
+    }
+
+    const candidate = await getIdentityToken()
+    if (
+      !candidate
+      || !identityTokenContainsCanonicalRelationship(
+        candidate,
+        canonicalUserId,
+        expectedPrivyUserId,
+      )
+    ) {
+      throw new CanonicalWalletApiError('PRIVY_IDENTITY_RELATIONSHIP_PENDING', 409)
+    }
+
+    return candidate
   }
 
-  /**
-   * A previous Verify-account ceremony may already have linked the CTG One UUID
-   * even if the browser remounted before `legacy-bootstrap` completed. Do not
-   * destroy that proven partial success by logging out and forcing another OTP.
-   * A matched provider relationship is resumed to completion here; a still-
-   * missing relationship is continued by the caller only when the short-lived
-   * explicit-login checkpoint proves this browser initiated the ceremony.
-   */
   const resumeAuthenticatedLegacySession = async (
     canonicalUserId: string,
     accessToken: string,
   ): Promise<boolean> => {
     if (!privyAuthenticated) return false
 
-    let currentUser
+    let currentUser: unknown
     try {
       currentUser = await refreshUser()
     } catch {
       return false
     }
-
-    const currentUserId = readUserId(currentUser)
-    if (!currentUserId) return false
 
     const relationship = readCustomAuthRelationshipState(currentUser, canonicalUserId)
     if (relationship === 'conflict') {
@@ -507,10 +416,6 @@ export function useCanonicalWalletIdentityLink() {
       }
 
       if (linkMode === 'legacy_preserve') {
-        // First recover a provider-side merge that already completed. If the
-        // relationship is still missing after an OTP-triggered remount, continue
-        // from the short-lived checkpoint rather than throwing away the verified
-        // Privy session and forcing the user back through OTP.
         let historicalUser: unknown | null = null
         let legacyLogin: LegacyLoginCompletion | null = null
 
@@ -559,6 +464,21 @@ export function useCanonicalWalletIdentityLink() {
           throw new CanonicalWalletApiError('LEGACY_PROVIDER_IDENTITY_MISMATCH', 409)
         }
 
+        let ownership
+        try {
+          ownership = await inspectCanonicalPrivyOwnership(
+            accessToken,
+            snapshot.privyUserId,
+            snapshot.walletAddress,
+          )
+        } catch (error) {
+          if (error instanceof CanonicalWalletApiError && error.status === 409) {
+            clearLegacyIdentityCheckpoint()
+            throw new CanonicalWalletApiError('LEGACY_PROVIDER_IDENTITY_MISMATCH', 409)
+          }
+          throw error
+        }
+
         const historicalUserId = snapshot.privyUserId
         const historicalWalletAddress = snapshot.walletAddress
         const existingRelationship = readCustomAuthRelationshipState(snapshot.user, canonical.user.id)
@@ -570,50 +490,38 @@ export function useCanonicalWalletIdentityLink() {
 
         let convergedPrivyUserId = historicalUserId
 
-        if (existingRelationship === 'missing') {
+        if (ownership.state === 'ready_to_link') {
+          if (existingRelationship === 'matched') {
+            clearLegacyIdentityCheckpoint()
+            throw new CanonicalWalletApiError('LEGACY_PROVIDER_IDENTITY_MISMATCH', 409)
+          }
+
           setPhase('linking_custom_auth')
+          let linkedUser: unknown
           try {
-            const { user: linkedUser } = await withTimeout(
+            const result = await withTimeout(
               linkWithCustomJwt(accessToken),
               PRIVY_CUSTOM_AUTH_LINK_TIMEOUT_MS,
               'PRIVY_CUSTOM_AUTH_LINK_TIMEOUT',
             )
-            const linkedUserId = readUserId(linkedUser)
-            const preservation = historicalWalletPreservationState(linkedUser, historicalWalletAddress)
-            if (preservation === 'mismatch') {
-              clearLegacyIdentityCheckpoint()
-              throw new CanonicalWalletApiError('LEGACY_WALLET_MISMATCH', 409)
-            }
-
-            // Privy may resolve a pre-existing custom-auth principal by merging
-            // accounts after the user presses "Verify account". A changed user id
-            // is not itself a conflict; the historical embedded wallet must remain.
-            const linkedRelationship = readCustomAuthRelationshipState(linkedUser, canonical.user.id)
-            if (linkedRelationship === 'conflict') {
-              clearLegacyIdentityCheckpoint()
-              await logout()
-              throw new CanonicalWalletApiError('LEGACY_PROVIDER_IDENTITY_MISMATCH', 409)
-            }
-
-            if (linkedUserId && preservation === 'preserved' && linkedRelationship === 'matched') {
-              convergedPrivyUserId = linkedUserId
-            } else {
-              convergedPrivyUserId = await recoverCustomAuthRelationship(
-                canonical.user.id,
-                historicalWalletAddress,
-              )
-            }
-          } catch (error) {
-            if (error instanceof CanonicalWalletApiError) throw error
-
-            // A provider merge may commit after the SDK promise rejects, times
-            // out or temporarily returns incomplete linked-account state. Recover
-            // from fresh provider state instead of restarting the OTP ceremony.
-            convergedPrivyUserId = await recoverCustomAuthRelationship(
-              canonical.user.id,
-              historicalWalletAddress,
-            )
+            linkedUser = result.user
+          } catch {
+            clearLegacyIdentityCheckpoint()
+            throw new CanonicalWalletApiError('PRIVY_CUSTOM_AUTH_LINK_FAILED', 409)
           }
+
+          const linkedUserId = readUserId(linkedUser)
+          const preservation = historicalWalletPreservationState(linkedUser, historicalWalletAddress)
+          const linkedRelationship = readCustomAuthRelationshipState(linkedUser, canonical.user.id)
+          if (
+            !linkedUserId
+            || preservation !== 'preserved'
+            || linkedRelationship !== 'matched'
+          ) {
+            clearLegacyIdentityCheckpoint()
+            throw new CanonicalWalletApiError('LEGACY_PROVIDER_IDENTITY_MISMATCH', 409)
+          }
+          convergedPrivyUserId = linkedUserId
         }
 
         setPhase('refreshing_privy_identity')
@@ -653,9 +561,6 @@ export function useCanonicalWalletIdentityLink() {
       setPhase('complete')
     },
     onError: () => {
-      // Preserve a successfully authenticated/partially merged Privy session and
-      // continuity checkpoint so an explicit retry can resume safely instead of
-      // blindly forcing OTP. Hard identity conflicts clear the checkpoint above.
       setPhase('idle')
     },
   })
