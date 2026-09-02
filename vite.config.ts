@@ -81,9 +81,16 @@ export default defineConfig({
     }),
   ],
   resolve: {
-    alias: {
-      '@': fileURLToPath(new URL('./src', import.meta.url)),
-    },
+    alias: [
+      {
+        find: /^@\/hooks\/useCanonicalWalletIdentityLink$/,
+        replacement: fileURLToPath(new URL('./src/hooks/useCanonicalWalletIdentityLinkV2.ts', import.meta.url)),
+      },
+      {
+        find: '@',
+        replacement: fileURLToPath(new URL('./src', import.meta.url)),
+      },
+    ],
   },
   server: {
     port: 3000,
