@@ -42,6 +42,9 @@ jobs:
       - name: Verify identity convergence canary boundary
         run: node scripts/test-identity-convergence-canary-client.mjs
 
+      - name: Verify resumable Privy convergence boundary
+        run: node scripts/test-privy-legacy-convergence-resume-v2.mjs
+
       - name: Run quality gate
         run: npm run check
 
