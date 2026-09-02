@@ -65,18 +65,24 @@ export function useCanonicalWalletIdentityLink() {
   const { ready: privyReady, authenticated: privyAuthenticated } = usePrivy()
   const { state: jwtLinkState } = useLinkJwtAccount()
   const base = useCanonicalWalletIdentityLinkV1()
+  const {
+    featureEnabled,
+    isPending,
+    mutate,
+    phase,
+  } = base
   const autoResumeAttemptedRef = useRef<string | null>(null)
 
   useEffect(() => {
     const canonicalUserId = canonical.user?.id ?? null
     if (
-      !base.featureEnabled
+      !featureEnabled
       || !canonical.isAuthenticated
       || !canonicalUserId
       || !privyReady
       || !privyAuthenticated
-      || base.isPending
-      || base.phase !== 'idle'
+      || isPending
+      || phase !== 'idle'
     ) {
       return
     }
@@ -90,19 +96,19 @@ export function useCanonicalWalletIdentityLink() {
       // Mark before mutating so a failed attempt never creates an automatic loop.
       // The user can still explicitly press Reanudar after inspecting the error.
       autoResumeAttemptedRef.current = canonicalUserId
-      base.mutate('legacy_preserve')
+      mutate('legacy_preserve')
     })
 
     return () => {
       cancelled = true
     }
   }, [
-    base.featureEnabled,
-    base.isPending,
-    base.mutate,
-    base.phase,
     canonical.isAuthenticated,
     canonical.user?.id,
+    featureEnabled,
+    isPending,
+    mutate,
+    phase,
     privyAuthenticated,
     privyReady,
   ])
