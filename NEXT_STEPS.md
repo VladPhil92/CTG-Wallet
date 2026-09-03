@@ -1,5 +1,16 @@
 # 🚀 Next Steps - CTG Wallet Development
 
+> **⚠️ Nota de estado (obsoleta, no reflejar el estado actual del proyecto)**
+> Este documento es una foto de una sola sesión de trabajo, fechada el 20 de
+> febrero de 2026, cuando el proyecto era un shell local sin Privy integrado.
+> La Fase 2 ("Integrar Privy para wallet management") descrita abajo ya está
+> completa: existen `PrivyProvider`, `CanonicalAuthProvider`,
+> `CanonicalWalletIdentityGate` y el puente de identidad canónica con
+> `ctgone.com` (ver `src/hooks/useCanonicalWalletIdentityLink.ts` y
+> `src/services/canonicalWalletApi.ts`). Ninguna de las secciones de abajo
+> describe el estado real del código ni el roadmap vigente. Se conserva
+> como registro histórico.
+
 **Última actualización**: 20 de febrero de 2026  
 **Estado actual**: Phase 1 Complete, Ready for Phase 2
 
