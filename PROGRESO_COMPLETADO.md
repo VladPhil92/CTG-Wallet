@@ -1,5 +1,15 @@
 # ✅ Progreso Completado - CTG Wallet
 
+> **⚠️ Nota de estado (obsoleta, no reflejar el estado actual del proyecto)**
+> Este documento es una foto de una sola sesión de trabajo, fechada el 20 de
+> febrero de 2026, cuando el proyecto era un shell local sin Privy integrado.
+> Desde entonces se construyó por completo el puente de identidad canónica
+> con `ctgone.com` — autenticación Privy, `CanonicalAuthProvider`,
+> `CanonicalWalletIdentityGate`, el contrato `/api/wallet/overview`, y el
+> flujo de vinculación en `src/hooks/useCanonicalWalletIdentityLink.ts` y
+> `src/services/canonicalWalletApi.ts`. Ninguna de las secciones de abajo
+> describe el estado real del código. Se conserva como registro histórico.
+
 **Fecha**: 20 de febrero de 2026  
 **Estado**: Fase 1 Completada (Testing + CI/CD Ready)
 
