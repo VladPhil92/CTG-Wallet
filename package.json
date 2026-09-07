@@ -27,14 +27,16 @@
     "mobile:ios": "cap open ios"
   },
   "dependencies": {
-    "@capacitor/android": "^8.5.0",
+    "@capacitor/android": "^8.5.1",
     "@capacitor/core": "^8.5.0",
     "@capacitor/ios": "^8.5.0",
     "@capacitor/splash-screen": "^8.0.2",
     "@privy-io/react-auth": "^3.40.0",
     "@sentry/react": "^10.71.0",
+    "@privy-io/react-auth": "^3.38.0",
+    "@sentry/react": "^10.73.0",
     "@solana-program/memo": "0.13.0",
-    "@solana-program/system": "0.14.0",
+    "@solana-program/system": "0.14.1",
     "@solana-program/token": "0.16.0",
     "@solana/kit": "8.2.0",
     "@supabase/supabase-js": "2.112.4",
@@ -53,7 +55,7 @@
     "react-i18next": "^17.0.12",
     "react-router-dom": "^7.18.2",
     "recharts": "^3.10.1",
-    "viem": "^2.56.0",
+    "viem": "^2.56.3",
     "zustand": "^5.0.15"
   },
   "devDependencies": {
