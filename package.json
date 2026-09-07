@@ -34,7 +34,7 @@
     "@privy-io/react-auth": "^3.38.0",
     "@sentry/react": "^10.71.0",
     "@solana-program/memo": "0.13.0",
-    "@solana-program/system": "0.14.0",
+    "@solana-program/system": "0.14.1",
     "@solana-program/token": "0.16.0",
     "@solana/kit": "8.2.0",
     "@supabase/supabase-js": "2.112.4",
