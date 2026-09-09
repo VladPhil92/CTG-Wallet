@@ -37,14 +37,18 @@ type ServerReadinessState =
 const CANARY_READINESS_TTL_MS = 10_000
 const CANARY_REFRESH_LEAD_MS = 2_000
 
-function readinessRequestKey(token: string | null | undefined, canonicalUserId: string | null | undefined): string {
-  const source = `${canonicalUserId ?? ''}\u0000${token ?? ''}`
-  let hash = 0x811c9dc5
-  for (let index = 0; index < source.length; index += 1) {
-    hash ^= source.charCodeAt(index)
-    hash = Math.imul(hash, 0x01000193)
-  }
-  return `${canonicalUserId ?? 'anonymous'}:${(hash >>> 0).toString(16).padStart(8, '0')}`
+/**
+ * Identifies which in-flight/last-settled readiness certification a render
+ * belongs to. Scoped to the canonical user only, not the access token:
+ * Supabase silently rotates the access token before it actually expires,
+ * and every certification cycle already re-fetches readiness and canary
+ * status with the live token at call time regardless of this key. Keying on
+ * the token additionally only ever served to detect a stale response after
+ * a genuine user change, which the canonical user id alone already does —
+ * without going stale on a same-user token refresh mid-cycle.
+ */
+function readinessRequestKey(canonicalUserId: string | null | undefined): string {
+  return canonicalUserId ?? 'anonymous'
 }
 
 function issueForJwtReadiness(code: string): ReadinessIssue {
@@ -235,7 +239,7 @@ function PrivyCustomAuthReadinessBoundary({ children }: PrivyProviderProps) {
     canonicalUserId: canonical.user?.id,
     supabaseUrl: import.meta.env.VITE_CTG_ONE_SUPABASE_URL,
   })
-  const requestKey = readinessRequestKey(canonical.accessToken, canonical.user?.id)
+  const requestKey = readinessRequestKey(canonical.user?.id)
   const [serverReadiness, setServerReadiness] = useState<ServerReadinessState | null>(null)
   const [readinessEpoch, setReadinessEpoch] = useState(0)
 
