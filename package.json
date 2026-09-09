@@ -27,12 +27,12 @@
     "mobile:ios": "cap open ios"
   },
   "dependencies": {
-    "@capacitor/android": "^8.5.0",
+    "@capacitor/android": "^8.5.1",
     "@capacitor/core": "^8.5.0",
     "@capacitor/ios": "^8.5.0",
     "@capacitor/splash-screen": "^8.0.2",
     "@privy-io/react-auth": "^3.38.0",
-    "@sentry/react": "^10.71.0",
+    "@sentry/react": "^10.73.0",
     "@solana-program/memo": "0.13.0",
     "@solana-program/system": "0.14.0",
     "@solana-program/token": "0.16.1",
@@ -55,12 +55,12 @@
     "react-i18next": "^17.0.12",
     "react-router-dom": "^7.18.2",
     "recharts": "^3.10.1",
-    "viem": "^2.56.0",
+    "viem": "^2.56.3",
     "zustand": "^5.0.15"
   },
   "devDependencies": {
     "@capacitor/assets": "^3.0.5",
-    "@capacitor/cli": "^8.5.0",
+    "@capacitor/cli": "^8.5.1",
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.62.1",
     "@testing-library/dom": "^10.4.1",
@@ -68,7 +68,7 @@
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.6",
     "@types/react": "^19.2.18",
-    "@types/react-dom": "^19.2.5",
+    "@types/react-dom": "^19.2.7",
     "@vitejs/plugin-react": "^6.1.1",
     "@vitest/coverage-v8": "^4.1.11",
     "@vitest/ui": "^4.1.11",
