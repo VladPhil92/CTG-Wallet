@@ -31,7 +31,11 @@ const localStorageMock = {
   removeItem: vi.fn((key: string) => { delete storage[key] }),
   clear: vi.fn(() => { Object.keys(storage).forEach(key => delete storage[key]) }),
 }
-global.localStorage = localStorageMock as any
+Object.defineProperty(window, 'localStorage', {
+  writable: true,
+  configurable: true,
+  value: localStorageMock,
+})
 
 // Use Node's complete Web Crypto implementation in tests. The previous mock
 // exposed only subtle.digest(), which masked importKey()/deriveBits() and broke
