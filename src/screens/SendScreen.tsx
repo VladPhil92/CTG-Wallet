@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useWallets } from '@privy-io/react-auth'
 import { formatUnits, parseUnits } from 'ethers'
 import toast from 'react-hot-toast'
@@ -21,6 +21,10 @@ import {
   type CanonicalWalletIntentAuthorizationResult,
 } from '@/services/canonicalWalletApi'
 import { resolveVerifiedPrimaryPrivyEvmWallet } from '@/services/canonicalIdentity'
+import {
+  monitorCanonicalWalletCanaryLifecycle,
+  type WalletCanaryLifecycleState,
+} from '@/services/walletCanaryLifecycle'
 import { assertCanonicalWalletCanaryReadyForProviderAccess } from '@/services/walletCanaryPreflight'
 import { verifyPin } from '@/services/securityService'
 import { revalidateCanonicalWalletExecution } from '@/services/walletExecutionRevalidation'
@@ -87,9 +91,14 @@ export const SendScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
   const [broadcasting, setBroadcasting] = useState(false)
   const [registering, setRegistering] = useState(false)
   const [reconciling, setReconciling] = useState(false)
+  const [monitoringLifecycle, setMonitoringLifecycle] = useState(false)
+  const [lifecycleOutcome, setLifecycleOutcome] = useState<WalletCanaryLifecycleState | null>(null)
 
   const fingerprintRef = useRef('')
   const idempotencyKeyRef = useRef('')
+  const lifecycleAbortRef = useRef<AbortController | null>(null)
+
+  useEffect(() => () => lifecycleAbortRef.current?.abort(), [])
 
   const numAmt = Number.parseFloat(amount) || 0
   const maxBal = Number.parseFloat(balances[asset]?.balance ?? '0')
@@ -227,6 +236,55 @@ export const SendScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     }
   }
 
+  const startLifecycleMonitor = async (
+    txHash: string,
+    currentAuthorization: CanonicalWalletIntentAuthorizationResult,
+    accessToken: string,
+  ): Promise<void> => {
+    lifecycleAbortRef.current?.abort()
+    const controller = new AbortController()
+    lifecycleAbortRef.current = controller
+    setMonitoringLifecycle(true)
+    setLifecycleOutcome(null)
+
+    try {
+      const outcome = await monitorCanonicalWalletCanaryLifecycle({
+        signal: controller.signal,
+        reconcile: (signal) => reconcileCanonicalCryptoSendIntent(
+          accessToken,
+          currentAuthorization.intent.id,
+          txHash,
+          signal,
+        ),
+        onUpdate: (result) => {
+          setReconciliation(result)
+        },
+      })
+
+      if (controller.signal.aborted) return
+      setLifecycleOutcome(outcome.state)
+
+      if (outcome.state === 'terminal' && outcome.lastResult) {
+        await overview.refetch()
+        if (outcome.lastResult.status === 'reconciled') {
+          toast.success('Canary reconciliado automáticamente por CTG One.')
+        } else {
+          toast.error(`Canary finalizó con fallo on-chain: ${outcome.lastResult.chainFailureCode ?? outcome.lastResult.observation.failureCode ?? 'WALLET_CHAIN_FAILED'}`)
+        }
+      } else if (outcome.state === 'exhausted') {
+        toast('Seguimiento automático finalizado. El mismo hash puede actualizarse manualmente.', { icon: 'ℹ️' })
+      } else if (outcome.state === 'error') {
+        const code = outcome.error instanceof Error ? outcome.error.message : 'WALLET_CHAIN_RECONCILIATION_FAILED'
+        toast.error(`Seguimiento automático detenido: ${code}`)
+      }
+    } finally {
+      if (lifecycleAbortRef.current === controller) {
+        lifecycleAbortRef.current = null
+        if (!controller.signal.aborted) setMonitoringLifecycle(false)
+      }
+    }
+  }
+
   const registerExistingHash = async (
     txHash: string,
     currentAuthorization: CanonicalWalletIntentAuthorizationResult | null = authorized,
@@ -249,8 +307,13 @@ export const SendScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
 
       // Registration and reconciliation are deliberately separate facts. A
       // reconciliation error never turns a successful hash registration into a
-      // reason to broadcast again.
-      await reconcileHash(txHash, false)
+      // reason to broadcast again. Canary builds observe the same registered
+      // intent/hash through a bounded monitor; normal builds keep one read.
+      if (CANARY_BUILD) {
+        void startLifecycleMonitor(txHash, currentAuthorization, accessToken)
+      } else {
+        await reconcileHash(txHash, false)
+      }
       return true
     } catch (error) {
       const code = error instanceof Error ? error.message : 'WALLET_CHAIN_SUBMISSION_FAILED'
@@ -366,7 +429,9 @@ export const SendScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
             : chainStatus === 'failed'
               ? 'CTG One observó una condición on-chain fallida; no se realizará un rebroadcast automático.'
               : submitted
-                ? 'El hash ya está registrado. CTG One deriva confirmaciones y evidencia directamente de Polygon.'
+                ? monitoringLifecycle
+                  ? 'El hash está registrado. CTG One está observando Polygon automáticamente con un presupuesto acotado y sin rebroadcast.'
+                  : 'El hash ya está registrado. CTG One deriva confirmaciones y evidencia directamente de Polygon.'
                 : pendingRegistrationHash
                   ? 'La transacción ya fue transmitida. Solo se permite reintentar el registro del mismo hash.'
                   : 'CTG One autorizó el intent con simulación independiente. La firma requiere una segunda confirmación informada.'}
@@ -379,6 +444,7 @@ export const SendScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
           {preflightSummary && <Row label="Reserva POL" value={`${preflightSummary.observedNativeBalancePol} / ${preflightSummary.requiredNativeReservePol} POL`}/>} 
           {preflightSummary && <Row label="Bloque simulación" value={String(preflightSummary.blockNumber)}/>} 
           <Row label="Estado" value={chainStatus ?? (submitted ? 'submitted' : pendingRegistrationHash ? 'broadcast / registration pending' : 'authorized')}/>
+          {submitted && <Row label="Lifecycle" value={monitoringLifecycle ? 'monitoring' : lifecycleOutcome ?? 'idle'}/>} 
           {hash && <Row label="Tx hash" value={`${hash.slice(0,12)}…${hash.slice(-10)}`}/>} 
           {reconciliation?.chainBlockNumber && <Row label="Bloque" value={String(reconciliation.chainBlockNumber)}/>} 
           {reconciliation?.chainConfirmations !== null && reconciliation?.chainConfirmations !== undefined && <Row label="Confirmaciones" value={String(reconciliation.chainConfirmations)}/>} 
@@ -391,9 +457,15 @@ export const SendScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                 ? 'Reconciliación completada. El historial canónico debe reflejar el estado final del intent.'
                 : chainStatus === 'failed'
                   ? `CTG One marcó la observación como fallida: ${reconciliation?.chainFailureCode ?? reconciliation?.observation.failureCode ?? 'WALLET_CHAIN_FAILED'}.`
-                  : 'CTG One ya tiene el hash. Las confirmaciones, el recibo, la vinculación del signer/destino/importe y la finality se derivan server-side; el cliente no puede suministrar esa evidencia.'}
+                  : monitoringLifecycle
+                    ? 'Seguimiento canary automático activo. Solo consulta el mismo intent/hash registrado; no tiene acceso a firma ni broadcast.'
+                    : lifecycleOutcome === 'exhausted'
+                      ? 'El presupuesto automático terminó sin estado terminal. Puede solicitar otra observación del mismo hash manualmente.'
+                      : lifecycleOutcome === 'error'
+                        ? 'El seguimiento automático se detuvo por un error de transporte o contrato. El mismo hash permanece como única referencia válida.'
+                        : 'CTG One ya tiene el hash. Las confirmaciones, el recibo, la vinculación del signer/destino/importe y la finality se derivan server-side; el cliente no puede suministrar esa evidencia.'}
             </InfoBox>
-            {!terminal && <Button label={reconciling ? 'Consultando Polygon…' : 'Actualizar estado on-chain'} disabled={reconciling} onClick={() => void reconcileHash(submitted.txHash)} style={{ marginTop:14 }}/>} 
+            {!terminal && <Button label={monitoringLifecycle ? 'Monitoreando Polygon…' : reconciling ? 'Consultando Polygon…' : 'Actualizar estado on-chain'} disabled={monitoringLifecycle || reconciling} onClick={() => void reconcileHash(submitted.txHash)} style={{ marginTop:14 }}/>} 
           </>
         ) : pendingRegistrationHash ? (
           <>

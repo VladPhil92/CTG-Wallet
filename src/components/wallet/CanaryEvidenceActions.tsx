@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
 
 import { Button, InfoBox, Row } from '@/components/ui/primitives'
@@ -42,10 +42,9 @@ export const CanaryEvidenceActions: React.FC<{
   const canonical = useCanonicalAuth()
   const [evidence, setEvidence] = useState<CanonicalWalletCanaryEvidence | null>(null)
   const [loading, setLoading] = useState(false)
+  const autoAttemptedIntentRef = useRef<string | null>(null)
 
-  if (!CANARY_BUILD || !terminal) return null
-
-  const capture = async () => {
+  const capture = useCallback(async (automatic = false) => {
     setLoading(true)
     try {
       const accessToken = await canonical.getAccessToken()
@@ -60,18 +59,29 @@ export const CanaryEvidenceActions: React.FC<{
       }
 
       setEvidence(next)
-      toast.success('Evidencia canary verificada y lista para exportar.')
+      toast.success(automatic
+        ? 'Evidencia terminal canary verificada automáticamente.'
+        : 'Evidencia canary verificada y lista para exportar.')
     } catch (error) {
       const code = error instanceof WalletCanaryEvidenceClientError
         ? error.code
         : error instanceof Error
           ? error.message
           : 'WALLET_CANARY_EVIDENCE_UNAVAILABLE'
-      toast.error(`Evidencia no disponible: ${code}`)
+      if (!automatic) toast.error(`Evidencia no disponible: ${code}`)
     } finally {
       setLoading(false)
     }
-  }
+  }, [canonical, intentId])
+
+  useEffect(() => {
+    if (!CANARY_BUILD || !terminal || evidence || loading) return
+    if (autoAttemptedIntentRef.current === intentId) return
+    autoAttemptedIntentRef.current = intentId
+    void capture(true)
+  }, [capture, evidence, intentId, loading, terminal])
+
+  if (!CANARY_BUILD || !terminal) return null
 
   return (
     <div style={{ width: '100%', maxWidth: 420, marginTop: 14 }}>
@@ -95,12 +105,14 @@ export const CanaryEvidenceActions: React.FC<{
       ) : (
         <>
           <InfoBox color={T.amber}>
-            El estado on-chain ya es terminal. Capture ahora el bundle canónico para verificar provenance, historial de observaciones y digest antes de cerrar el canary.
+            {loading
+              ? 'El estado on-chain es terminal. Verificando automáticamente provenance, observaciones y digest del bundle canary…'
+              : 'La verificación automática no produjo un bundle terminal utilizable. Puede reintentar la misma lectura de evidencia sin firmar ni transmitir otra transacción.'}
           </InfoBox>
           <Button
-            label={loading ? 'Verificando evidencia…' : 'Capturar evidencia canary'}
+            label={loading ? 'Verificando evidencia…' : 'Reintentar evidencia canary'}
             disabled={loading}
-            onClick={() => void capture()}
+            onClick={() => void capture(false)}
             style={{ marginTop: 12 }}
           />
         </>
