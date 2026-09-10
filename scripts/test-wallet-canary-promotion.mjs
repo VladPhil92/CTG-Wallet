@@ -60,8 +60,10 @@ for (const fragment of [
   'ctg-wallet-polygon-canary-candidate-${EXPECTED_COMMIT}',
   '.expired == false',
   'gh run download "$CANDIDATE_RUN_ID"',
-  'candidate-artifact/canary-candidate-manifest.json',
-  'candidate-artifact/ctg-one-health.json',
+  'candidate_dir="$RUNNER_TEMP/ctg-wallet-candidate"',
+  'promotion_dir="$RUNNER_TEMP/ctg-wallet-promotion-evidence"',
+  '$candidate_dir/canary-candidate-manifest.json',
+  '$candidate_dir/ctg-one-health.json',
   '.kind == "ctg-wallet-polygon-canary-candidate-v3"',
   '.liveServerEvidence.walletCanaryRuntime.version == $runtime',
   '.liveServerEvidence.schemaObservedMigrationCount >= 91',
@@ -69,7 +71,7 @@ for (const fragment of [
   '.runtimeFreezeRequiredAtPromotion == true',
   'sha256sum --check canary-candidate-files.sha256',
   'Re-attest live CTG One runtime and enforce freeze',
-  'promotion-evidence/ctg-one-live-health.json',
+  'ctg-wallet-promotion-evidence',
   'backend commit drifted after candidate certification',
   'Wallet Canary protocol contract drifted after candidate certification',
   'observed database migration count drifted',
@@ -80,6 +82,9 @@ for (const fragment of [
   "VITE_CANONICAL_WALLET_CANARY_BUILD: 'true'",
   "VITE_CANONICAL_WALLET_BROADCAST_ENABLED: 'true'",
   'Attach parent and promotion runtime evidence',
+  '$RUNNER_TEMP/ctg-wallet-candidate/canary-candidate-manifest.json',
+  '$RUNNER_TEMP/ctg-wallet-candidate/ctg-one-health.json',
+  '$RUNNER_TEMP/ctg-wallet-promotion-evidence/ctg-one-live-health.json',
   'parent-canary-candidate-manifest.json',
   'ctg-one-candidate-health.json',
   'ctg-one-promotion-health.json',
@@ -118,6 +123,11 @@ assert.ok(candidateValidationIndex > masterSourceIndex, 'Candidate artifact must
 assert.ok(runtimeFreezeIndex > candidateValidationIndex, 'Fresh runtime attestation must happen only after candidate integrity is accepted.')
 assert.ok(checkoutIndex > runtimeFreezeIndex, 'Runtime freeze must pass before source checkout/build steps begin.')
 assert.ok(buildIndex > checkoutIndex, 'Real-broadcast build must happen only after candidate and runtime-freeze validation.')
+assert.ok(
+  canary.includes('$RUNNER_TEMP/ctg-wallet-candidate')
+    && canary.includes('$RUNNER_TEMP/ctg-wallet-promotion-evidence'),
+  'Candidate and live runtime evidence must survive the later clean checkout by living under RUNNER_TEMP.',
+)
 
 for (const fragment of [
   'two-step promotion',
