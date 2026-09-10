@@ -5,6 +5,7 @@ interface ImportMetaEnv {
   readonly VITE_CTG_ONE_SUPABASE_URL: string
   readonly VITE_CTG_ONE_SUPABASE_PUBLISHABLE_KEY: string
   readonly VITE_CTG_ONE_SUPABASE_ANON_KEY?: string
+  readonly VITE_CTG_AUTH_TURNSTILE_SITE_KEY?: string
   readonly VITE_PRIVY_APP_ID: string
   readonly VITE_PRIVY_JWT_AUTH_ENABLED: string
   readonly VITE_CANONICAL_WALLET_IDENTITY_LINK_ENABLED: string
@@ -19,13 +20,9 @@ interface ImportMetaEnv {
   readonly VITE_ETHEREUM_RPC_URL: string
   readonly VITE_BNB_RPC_URL: string
 
+  // Browser-safe public market-data endpoints only. Authenticated provider
+  // credentials must be held by CTG One server routes, never by VITE_*.
   readonly VITE_COINGECKO_API_URL: string
-  readonly VITE_COINGECKO_API_KEY: string
-  readonly VITE_TRANSAK_API_KEY: string
-  readonly VITE_TRANSAK_ENV: string
-  readonly VITE_TRANSAK_URL: string
-  readonly VITE_ZEROEX_API_URL: string
-  readonly VITE_ZEROEX_API_KEY: string
   readonly VITE_EXCHANGE_RATE_API_URL: string
   readonly VITE_WALLETCONNECT_PROJECT_ID: string
 

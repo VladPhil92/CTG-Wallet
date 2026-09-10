@@ -1,7 +1,11 @@
 /**
- * Global Wallet Store — Zustand
- * Single source of truth for all wallet state.
- * Persists to localStorage with selective hydration.
+ * CTG One Wallet client UX store.
+ *
+ * IMPORTANT: this store is never a financial or identity authority. Canonical
+ * identity, COP balances, transaction lifecycle and reconciled financial facts
+ * come from CTG One; blockchain balances/finality come from trusted chain
+ * reads. Zustand is limited to ephemeral presentation state and explicitly
+ * non-authoritative user preferences.
  */
 
 import { create } from 'zustand'
@@ -23,9 +27,18 @@ function emptyBalances(): Record<AssetSymbol, AssetBalance> {
   ) as Record<AssetSymbol, AssetBalance>
 }
 
+function emptyFiatRates(): Record<FiatCurrency, FiatRate> {
+  return {
+    COP: { currency: 'COP', rate: 0, updatedAt: 0 },
+    USD: { currency: 'USD', rate: 1, updatedAt: 0 },
+    EUR: { currency: 'EUR', rate: 0, updatedAt: 0 },
+    MXN: { currency: 'MXN', rate: 0, updatedAt: 0 },
+  }
+}
+
 // ── STORE SHAPE ────────────────────────────────────────────
 interface WalletStore extends WalletState {
-  // Auth
+  // Auth presentation state only — canonical session lives in CTG One/Supabase.
   isLocked:        boolean
   isInitialized:   boolean
   stakingPositions: StakingPosition[]
@@ -36,50 +49,38 @@ interface WalletStore extends WalletState {
   setUser:       (user: WalletUser | null) => void
   lock:          () => void
   unlock:        () => void
-  logout:        () => void  // Clear all state on sign out
+  logout:        () => void
 
-  // Actions — Balances
+  // Actions — non-authoritative projections populated from canonical reads
   setBalances:   (balances: Record<AssetSymbol, AssetBalance>) => void
   setBalance:    (symbol: AssetSymbol, balance: AssetBalance) => void
-
-  // Actions — Prices
   setPrices:     (prices: Record<AssetSymbol, number>) => void
   setPriceHistory: (symbol: AssetSymbol, history: PricePoint[]) => void
-
-  // Actions — Fiat
   setFiatRates:  (rates: Record<FiatCurrency, FiatRate>) => void
   setCurrency:   (currency: FiatCurrency) => void
-
-  // Actions — Transactions
   addTransaction:    (tx: Transaction) => void
   updateTransaction: (id: string, updates: Partial<Transaction>) => void
   setTransactions:   (txs: Transaction[]) => void
-
-  // Actions — Banks
   setBankAccounts: (accounts: BankAccount[]) => void
   addBankAccount:  (account: BankAccount) => void
-
-  // Actions — Staking
   setStakingPositions: (positions: StakingPosition[]) => void
-
-  // Actions — Notifications
   addNotification:   (n: Notification) => void
   markAllRead:       () => void
 
-  // Actions — Price Alerts
+  // Price alerts are device-local preferences, never transaction authority.
   priceAlerts:       PriceAlert[]
   addPriceAlert:     (alert: Omit<PriceAlert, 'id' | 'createdAt' | 'triggered'>) => void
   removePriceAlert:  (id: string) => void
   togglePriceAlert:  (id: string) => void
   checkPriceAlerts:  (prices: Record<string, number>) => void
 
-  // Phase 3 — Multi-chain
+  // Chain selection is a presentation preference only.
   activeChain:    ChainId
   btcAddress:     string | null
   setActiveChain: (chain: ChainId) => void
   setBtcAddress:  (addr: string | null) => void
 
-  // Computed
+  // Derived presentation values only.
   totalUSD:  () => number
   totalFiat: () => number
 }
@@ -94,22 +95,40 @@ interface Notification {
   txHash?:   string
 }
 
+const ALLOWED_FIAT_CURRENCIES: FiatCurrency[] = ['COP', 'USD', 'EUR', 'MXN']
+const ALLOWED_CHAINS: ChainId[] = ['polygon', 'ethereum', 'bnb', 'bitcoin']
+
+type PersistedWalletPreferences = Pick<WalletStore, 'currency' | 'priceAlerts' | 'activeChain'>
+
+function sanitizePersistedPreferences(persistedState: unknown): PersistedWalletPreferences {
+  const persisted = persistedState && typeof persistedState === 'object'
+    ? persistedState as Partial<WalletStore>
+    : {}
+
+  const currency = persisted.currency && ALLOWED_FIAT_CURRENCIES.includes(persisted.currency)
+    ? persisted.currency
+    : 'COP'
+  const activeChain = persisted.activeChain && ALLOWED_CHAINS.includes(persisted.activeChain)
+    ? persisted.activeChain
+    : 'polygon'
+
+  return {
+    currency,
+    priceAlerts: Array.isArray(persisted.priceAlerts) ? persisted.priceAlerts : [],
+    activeChain,
+  }
+}
+
 // ── STORE ──────────────────────────────────────────────────
 export const useWalletStore = create<WalletStore>()(
   subscribeWithSelector(
     persist(
       (set, get) => ({
-        // Initial state
         user:             null,
         balances:         emptyBalances(),
         prices:           {} as Record<AssetSymbol, number>,
         priceHistory:     {} as Record<AssetSymbol, PricePoint[]>,
-        fiatRates:        {
-          COP: { currency: 'COP', rate: 4180,  updatedAt: 0 },
-          USD: { currency: 'USD', rate: 1,      updatedAt: 0 },
-          EUR: { currency: 'EUR', rate: 0.924,  updatedAt: 0 },
-          MXN: { currency: 'MXN', rate: 17.2,   updatedAt: 0 },
-        } as Record<FiatCurrency, FiatRate>,
+        fiatRates:        emptyFiatRates(),
         bankAccounts:     [],
         transactions:     [],
         currency:         'COP',
@@ -120,7 +139,6 @@ export const useWalletStore = create<WalletStore>()(
         unreadCount:      0,
         lastSynced:       0,
         priceAlerts:      [],
-        // Phase 3
         activeChain:      'polygon' as ChainId,
         btcAddress:       null,
 
@@ -135,27 +153,28 @@ export const useWalletStore = create<WalletStore>()(
           balances: emptyBalances(),
           prices: {} as Record<AssetSymbol, number>,
           priceHistory: {} as Record<AssetSymbol, PricePoint[]>,
+          fiatRates: emptyFiatRates(),
           transactions: [],
           bankAccounts: [],
           stakingPositions: [],
           notifications: [],
           unreadCount: 0,
           lastSynced: 0,
+          btcAddress: null,
         }),
 
-        // ── Balances ──────────────────────────────────────
+        // ── Balances / prices (projection only) ──────────
         setBalances: (balances) => set({ balances, lastSynced: Date.now() }),
         setBalance:  (symbol, balance) =>
           set(s => ({ balances: { ...s.balances, [symbol]: balance } })),
 
-        // ── Prices ────────────────────────────────────────
         setPrices: (prices) =>
           set(s => ({
             prices,
             balances: Object.fromEntries(
               ASSET_SYMBOLS.map(sym => [sym, {
                 ...s.balances[sym],
-                price:      prices[sym] ?? s.balances[sym].price,
+                price: prices[sym] ?? s.balances[sym].price,
                 balanceUSD: parseFloat(s.balances[sym].balance) * (prices[sym] ?? 0),
               }])
             ) as Record<AssetSymbol, AssetBalance>,
@@ -164,11 +183,11 @@ export const useWalletStore = create<WalletStore>()(
         setPriceHistory: (symbol, history) =>
           set(s => ({ priceHistory: { ...s.priceHistory, [symbol]: history } })),
 
-        // ── Fiat ──────────────────────────────────────────
+        // ── Fiat display rates ────────────────────────────
         setFiatRates: (rates) => set({ fiatRates: rates }),
         setCurrency:  (currency) => set({ currency }),
 
-        // ── Transactions ──────────────────────────────────
+        // ── Transaction projection — never persisted ─────
         addTransaction: (tx) =>
           set(s => ({ transactions: [tx, ...s.transactions].slice(0, 200) })),
 
@@ -181,27 +200,25 @@ export const useWalletStore = create<WalletStore>()(
 
         setTransactions: (transactions) => set({ transactions }),
 
-        // ── Banks ─────────────────────────────────────────
+        // ── Bank-account projection — never persisted ────
         setBankAccounts: (bankAccounts) => set({ bankAccounts }),
         addBankAccount:  (account) =>
           set(s => ({ bankAccounts: [...s.bankAccounts, account] })),
 
-        // ── Staking ───────────────────────────────────────
         setStakingPositions: (stakingPositions) => set({ stakingPositions }),
 
         // ── Notifications ─────────────────────────────────
         addNotification: (n) =>
           set(s => ({
             notifications: [n, ...s.notifications].slice(0, 50),
-            unreadCount:   s.unreadCount + 1,
+            unreadCount: s.unreadCount + 1,
           })),
         markAllRead: () =>
           set(s => ({
             notifications: s.notifications.map(n => ({ ...n, read: true })),
-            unreadCount:   0,
+            unreadCount: 0,
           })),
 
-        // ── Phase 3: Multi-chain ────────────────────────────────
         setActiveChain: (chain) => set({ activeChain: chain }),
         setBtcAddress:  (addr)  => set({ btcAddress: addr }),
 
@@ -238,50 +255,57 @@ export const useWalletStore = create<WalletStore>()(
                 (alert.condition === 'below' && price <= alert.targetPrice)
               if (hit) {
                 triggered.push({
-                  id:        `notif_${Date.now()}`,
-                  type:      'price_alert',
-                  title:     `⚠️ Alerta de precio: ${alert.asset}`,
-                  body:      `${alert.asset} ${alert.condition === 'above' ? 'superó' : 'bajó de'} $${alert.targetPrice.toLocaleString()} USD`,
+                  id: `notif_${Date.now()}`,
+                  type: 'price_alert',
+                  title: `⚠️ Alerta de precio: ${alert.asset}`,
+                  body: `${alert.asset} ${alert.condition === 'above' ? 'superó' : 'bajó de'} $${alert.targetPrice.toLocaleString()} USD`,
                   timestamp: Date.now(),
-                  read:      false,
+                  read: false,
                 })
                 return { ...alert, triggered: true }
               }
               return alert
             })
             return {
-              priceAlerts:   updated,
+              priceAlerts: updated,
               notifications: [...triggered, ...s.notifications].slice(0, 50),
-              unreadCount:   s.unreadCount + triggered.length,
+              unreadCount: s.unreadCount + triggered.length,
             }
           }),
 
-        // ── Computed
         totalUSD: () => {
           const { balances } = get()
-          return Object.values(balances).reduce((sum, a) => sum + a.balanceUSD, 0)
+          return Object.values(balances).reduce((sum, asset) => sum + asset.balanceUSD, 0)
         },
         totalFiat: () => {
           const { currency, fiatRates } = get()
-          const usd  = get().totalUSD()
-          const rate = fiatRates[currency]?.rate ?? 1
-          return usd * rate
+          const usd = get().totalUSD()
+          if (currency === 'USD') return usd
+          const rate = fiatRates[currency]?.rate ?? 0
+          return Number.isFinite(rate) && rate > 0 ? usd * rate : 0
         },
       }),
       {
         name: 'ctg-wallet-store',
-        // Only persist non-sensitive, non-real-time data
+        version: 2,
+        // Persist only device preferences that cannot become financial truth.
         partialize: (state) => ({
-          user:          state.user,
-          currency:      state.currency,
-          bankAccounts:  state.bankAccounts,
-          transactions:  state.transactions,
-          isInitialized: state.isInitialized,
-          priceAlerts:   state.priceAlerts,
-          // Phase 3
-          activeChain:   state.activeChain,
-          btcAddress:    state.btcAddress,
+          currency: state.currency,
+          priceAlerts: state.priceAlerts,
+          activeChain: state.activeChain,
         }),
+        // Zustand skips custom merge for version-mismatched records unless a
+        // migration is supplied. Preserve only the explicit preference allowlist
+        // when upgrading legacy records; every financial/identity field is dropped.
+        migrate: (persistedState) => sanitizePersistedPreferences(persistedState),
+        // Sanitize current-version storage too because localStorage is untrusted.
+        merge: (persistedState, currentState) => {
+          const persisted = sanitizePersistedPreferences(persistedState)
+          return {
+            ...currentState,
+            ...persisted,
+          }
+        },
       }
     )
   )
