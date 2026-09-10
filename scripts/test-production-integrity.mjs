@@ -70,14 +70,14 @@ for (const name of forbiddenClientEnvNames) {
   assert.ok(!envExample.includes(name), `${name} must not be advertised as browser configuration`)
 }
 
-async function collectTextFiles(relativeDir) {
+async function collectTextFiles(relativeDir, extensions = ['.ts', '.tsx', '.js', '.mjs']) {
   const absolute = new URL(`${relativeDir}/`, root)
   const entries = await readdir(absolute, { withFileTypes: true })
   const files = []
   for (const entry of entries) {
     const rel = join(relativeDir, entry.name)
-    if (entry.isDirectory()) files.push(...await collectTextFiles(rel))
-    else if (['.ts', '.tsx', '.js', '.mjs'].includes(extname(entry.name))) files.push(rel)
+    if (entry.isDirectory()) files.push(...await collectTextFiles(rel, extensions))
+    else if (extensions.includes(extname(entry.name))) files.push(rel)
   }
   return files
 }
@@ -111,7 +111,8 @@ assert.ok(!swapService.includes('VITE_ZEROEX_API_KEY'), 'Swap provider API keys 
 assert.ok(!swapService.includes('polygon.api.0x.org'), 'The client must not call the 0x provider directly')
 assert.ok(swapService.includes('LEGACY_SWAP_EXECUTION_DISABLED_PENDING_CANONICAL_INTENT'), 'Swap execution must remain fail-closed')
 
-const workflowFiles = await collectTextFiles('.github/workflows').catch(() => [])
+const workflowFiles = await collectTextFiles('.github/workflows', ['.yml', '.yaml'])
+assert.ok(workflowFiles.length > 0, 'Production integrity must inspect repository workflows')
 for (const relativePath of workflowFiles) {
   const content = await readFile(new URL(relativePath, root), 'utf8')
   assert.ok(!/^\s*run:\s*npm install(?:\s|$)/gm.test(content), `${relativePath} must use npm ci instead of npm install`)
