@@ -16,9 +16,9 @@ env:
   CANONICAL_CTG_ONE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_nWuNh6mfZX_l5uHPyDpW1Q_FwBvUdAJ
   REQUIRED_SERVER_MIGRATION: '0091'
   REQUIRED_SERVER_MIGRATION_COUNT: '91'
+  REQUIRED_WALLET_CANARY_RUNTIME: ctg-wallet-canary-runtime-v1
   REVIEWED_CTG_ONE_REPOSITORY: VladPhil92/ctg_one_website
   REVIEWED_CTG_ONE_REF: main
-  REVIEWED_CTG_ONE_COMMIT: c42d436a25863019e653fefab4140733b3e0ff98
   REVIEWED_CTG_ONE_MIGRATION_FILE: supabase/migrations/20260831050000_0091_wallet_canary_execution_guardrails_v1.sql
   REVIEWED_CTG_ONE_MIGRATION_BLOB_SHA: 53fe0e0709ade188bf8d1f124d8a784f2f4da178
 
@@ -67,16 +67,22 @@ jobs:
             console.error(`CTG One candidate health validation failed: ${message}`)
             process.exit(1)
           }
+          const requiredMigrationCount = Number(process.env.REQUIRED_SERVER_MIGRATION_COUNT)
+          const walletCanary = health.walletCanary
+          const expectedProtocols = {
+            preflight: 'ctg-wallet-canary-preflight-v1',
+            authorization: 'ctg-wallet-authorization-v1',
+            submission: 'ctg-wallet-chain-submission-v1',
+            reconciliation: 'ctg-wallet-chain-reconciliation-v1',
+            evidence: 'ctg-wallet-canary-evidence-v1',
+          }
 
           if (health.service !== 'ctg-one-web') fail('unexpected service identity')
           if (health.status !== 'ok') fail(`runtime status is ${String(health.status)}`)
           if (health.checks?.databaseSchemaCompatible !== true) fail('database schema is not compatible')
           if (health.schema?.compatible !== true) fail('schema compatibility probe did not pass')
-          if (health.schema?.expectedMigrationCount !== Number(process.env.REQUIRED_SERVER_MIGRATION_COUNT)) {
-            fail('unexpected expected migration count')
-          }
-          if (health.deployment?.expectedDatabaseMigration !== process.env.REQUIRED_SERVER_MIGRATION) {
-            fail('runtime does not expect migration 0091')
+          if (!Number.isSafeInteger(health.schema?.observedMigrationCount) || health.schema.observedMigrationCount < requiredMigrationCount) {
+            fail('observed global schema is below the Wallet Canary minimum')
           }
           if (health.deployment?.provider !== 'render') fail('canonical production provider is not Render')
           if (!/^[0-9a-f]{40}$/i.test(health.deployment?.commit ?? '')) fail('deployment commit is missing or invalid')
@@ -84,6 +90,13 @@ jobs:
           if (typeof health.deployment?.repository !== 'string' || !/ctg_one_website$/i.test(health.deployment.repository)) {
             fail('deployment repository does not identify ctg_one_website')
           }
+          if (walletCanary?.version !== process.env.REQUIRED_WALLET_CANARY_RUNTIME) fail('wallet canary runtime contract version mismatch')
+          if (walletCanary?.rail !== 'polygon' || walletCanary?.chainId !== 137) fail('wallet canary rail/chain mismatch')
+          if (walletCanary?.defaultMinConfirmations !== 12) fail('wallet canary finality threshold mismatch')
+          if (JSON.stringify(walletCanary?.protocols) !== JSON.stringify(expectedProtocols)) fail('wallet canary protocol set mismatch')
+          if (walletCanary?.minimumSchema?.migration !== process.env.REQUIRED_SERVER_MIGRATION) fail('wallet canary minimum migration mismatch')
+          if (walletCanary?.minimumSchema?.migrationName !== 'wallet_canary_execution_guardrails_v1') fail('wallet canary minimum migration name mismatch')
+          if (walletCanary?.minimumSchema?.migrationCount !== requiredMigrationCount) fail('wallet canary minimum migration count mismatch')
 
           fs.writeFileSync(
             'candidate-evidence/ctg-one-health.json',
@@ -146,7 +159,7 @@ jobs:
           const fs = require('fs')
           const health = JSON.parse(fs.readFileSync('dist/ctg-one-health.json', 'utf8'))
           const manifest = {
-            kind: 'ctg-wallet-polygon-canary-candidate-v2',
+            kind: 'ctg-wallet-polygon-canary-candidate-v3',
             repository: process.env.GITHUB_REPOSITORY,
             commit: process.env.GITHUB_SHA,
             sourceRef: process.env.GITHUB_REF,
@@ -164,7 +177,6 @@ jobs:
             reviewedServerBaseline: {
               repository: process.env.REVIEWED_CTG_ONE_REPOSITORY,
               ref: process.env.REVIEWED_CTG_ONE_REF,
-              commit: process.env.REVIEWED_CTG_ONE_COMMIT,
               migration: {
                 id: process.env.REQUIRED_SERVER_MIGRATION,
                 name: 'wallet_canary_execution_guardrails_v1',
@@ -180,16 +192,21 @@ jobs:
               deploymentCommit: health.deployment?.commit ?? null,
               deploymentBranch: health.deployment?.branch ?? null,
               deploymentRepository: health.deployment?.repository ?? null,
-              expectedDatabaseMigration: health.deployment?.expectedDatabaseMigration ?? null,
+              deploymentExpectedDatabaseMigration: health.deployment?.expectedDatabaseMigration ?? null,
               databaseSchemaCompatible: health.checks?.databaseSchemaCompatible === true,
               schemaCompatible: health.schema?.compatible === true,
               schemaExpectedMigrationCount: health.schema?.expectedMigrationCount ?? null,
+              schemaObservedMigrationCount: health.schema?.observedMigrationCount ?? null,
+              schemaObservedLatestMigrationName: health.schema?.observedLatestMigrationName ?? null,
+              walletCanaryRuntime: health.walletCanary,
             },
             requiredServerMigration: process.env.REQUIRED_SERVER_MIGRATION,
             requiredServerMigrationCount: Number(process.env.REQUIRED_SERVER_MIGRATION_COUNT),
             canonicalIdentityRequired: true,
             serverCanaryGuardrailsRequired: true,
             authenticatedExecutionPreflightStillRequired: true,
+            runtimeContractAttestationRequired: true,
+            runtimeFreezeRequiredAtPromotion: true,
             canaryBuildGate: true,
             broadcastBuildGate: false,
             realMoneyCapable: false,
@@ -199,7 +216,7 @@ jobs:
           }
           fs.writeFileSync('dist/canary-candidate-manifest.json', `${JSON.stringify(manifest, null, 2)}\n`)
           NODE
-          node -e "const m=JSON.parse(require('fs').readFileSync('dist/canary-candidate-manifest.json','utf8')); if(m.kind!=='ctg-wallet-polygon-canary-candidate-v2'||m.ctgOneBaseUrl!=='https://ctgone.com'||m.requiredServerMigration!=='0091'||m.requiredServerMigrationCount!==91||m.canonicalIdentityRequired!==true||m.serverCanaryGuardrailsRequired!==true||m.authenticatedExecutionPreflightStillRequired!==true||m.liveServerEvidence?.databaseSchemaCompatible!==true||m.liveServerEvidence?.schemaCompatible!==true||m.broadcastBuildGate!==false||m.realMoneyCapable!==false||m.promotionRequired!==true||m.automaticDeployment!==false) process.exit(1)"
+          node -e "const m=JSON.parse(require('fs').readFileSync('dist/canary-candidate-manifest.json','utf8')); if(m.kind!=='ctg-wallet-polygon-canary-candidate-v3'||m.ctgOneBaseUrl!=='https://ctgone.com'||m.requiredServerMigration!=='0091'||m.requiredServerMigrationCount!==91||m.liveServerEvidence?.walletCanaryRuntime?.version!=='ctg-wallet-canary-runtime-v1'||m.canonicalIdentityRequired!==true||m.serverCanaryGuardrailsRequired!==true||m.authenticatedExecutionPreflightStillRequired!==true||m.runtimeContractAttestationRequired!==true||m.runtimeFreezeRequiredAtPromotion!==true||m.liveServerEvidence?.databaseSchemaCompatible!==true||m.liveServerEvidence?.schemaCompatible!==true||m.broadcastBuildGate!==false||m.realMoneyCapable!==false||m.promotionRequired!==true||m.automaticDeployment!==false) process.exit(1)"
 
       - name: Write immutable candidate digest inventory
         run: |

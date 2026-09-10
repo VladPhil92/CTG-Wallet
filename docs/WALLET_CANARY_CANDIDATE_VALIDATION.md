@@ -1,108 +1,74 @@
-# CTG Wallet — Canary Candidate Operational Validation V1
+# CTG Wallet — Canary Candidate Operational Validation V2
 
 ## Objective
 
-Produce a reviewed **non-broadcast** Polygon canary candidate that is useful as promotion evidence without becoming a money-movement artifact.
+Produce a reviewed **non-broadcast** Polygon canary candidate that can be promoted only while the canonical CTG One runtime remains identical to the runtime certified at candidate-build time.
 
-The candidate proves what Wallet source was built, which canonical CTG One origin it targets, which server contract baseline was reviewed, and what the public CTG One runtime reported at candidate-build time. It does not authorize execution.
+The candidate proves the exact Wallet `master` commit, canonical `https://ctgone.com` origin, Wallet Canary protocol contract, live Render deployment commit and observed database state. It does not authorize execution, does not deploy, and **does not sign or broadcast**.
 
-## Canonical origin
+## Canonical origin and server baseline
 
-The candidate is hard-pinned to `https://ctgone.com` and the canonical CTG One Supabase project.
+The workflow is hard-pinned to `https://ctgone.com` and the canonical CTG One Supabase project. It accepts no backend URL input.
 
-The workflow accepts no alternative backend URL. A manually supplied HTTPS origin is not sufficient evidence of CTG One identity and is intentionally rejected by removing the origin input entirely.
+The reviewed CTG One baseline remains repository `VladPhil92/ctg_one_website`, ref `main`, with migration `0091` (`wallet_canary_execution_guardrails_v1`) and reviewed migration blob `53fe0e0709ade188bf8d1f124d8a784f2f4da178`.
 
-## Three evidence layers
+There is intentionally no fixed historical backend commit in the workflow. CTG One may evolve. The exact live Render deployment commit is captured from `https://ctgone.com/api/health` for each candidate and becomes the commit that promotion must freeze.
 
-### 1. Wallet and server source provenance
+## Minimum Wallet schema vs global CTG One schema
 
-The artifact records the exact Wallet `master` SHA used for the build and a reviewed CTG One source baseline.
+Migration `0091` is the **minimum Wallet Canary schema boundary**, not the current global CTG One schema count. CTG One can have 91 migrations or many more while remaining compatible.
 
-The reviewed CTG One source baseline for this phase is:
+Candidate validation therefore requires:
 
-- repository: `VladPhil92/ctg_one_website`;
-- ref: `main`;
-- reviewed commit: `c42d436a25863019e653fefab4140733b3e0ff98`;
-- required migration: migration `0091` (`wallet_canary_execution_guardrails_v1`);
-- migration file: `supabase/migrations/20260831050000_0091_wallet_canary_execution_guardrails_v1.sql`;
-- reviewed migration blob: `53fe0e0709ade188bf8d1f124d8a784f2f4da178`.
+- `databaseSchemaCompatible=true` and `schema.compatible=true`;
+- an observed global migration count of at least 91;
+- Wallet Canary runtime minimum migration `0091` with count `91`;
+- no equality requirement that the global `schema.expectedMigrationCount` be 91.
 
-This refreshed baseline includes the production identity-boundary hardening required by the controlled CTG One → Privy activation while retaining migration `0091` as the financial canary guardrail boundary. The source baseline documents the contract reviewed for compatibility. It is not a claim that a merge is deployed.
+This prevents a compatible later CTG One schema from being rejected simply because the platform has continued to evolve.
 
-### 2. Public runtime compatibility evidence
+## Explicit Wallet Canary runtime contract
 
-Before spending time building the candidate, the workflow requests the public, no-store `https://ctgone.com/api/health` endpoint and fails closed unless all required production evidence is present.
+The public health payload must expose a non-sensitive `walletCanary` attestation with:
 
-The response must report:
+- version `ctg-wallet-canary-runtime-v1`;
+- rail `polygon` and chain ID `137`;
+- default finality threshold `12` confirmations;
+- preflight `ctg-wallet-canary-preflight-v1`;
+- authorization `ctg-wallet-authorization-v1`;
+- submission `ctg-wallet-chain-submission-v1`;
+- reconciliation `ctg-wallet-chain-reconciliation-v1`;
+- evidence `ctg-wallet-canary-evidence-v1`;
+- minimum schema migration `0091`, name `wallet_canary_execution_guardrails_v1`, count `91`.
 
-- service identity `ctg-one-web`;
-- runtime status `ok`;
-- `databaseSchemaCompatible=true`;
-- schema compatibility `true`;
-- 91 migrations as the expected schema count;
-- expected migration `0091`;
-- provider `render`;
-- a valid 40-character Render deployment commit;
-- branch `main`;
-- a deployment repository identifying `ctg_one_website`.
+The health response must also identify service `ctg-one-web`, status `ok`, Render provider, branch `main`, repository `ctg_one_website`, a valid 40-character deployment SHA and a compatible observed database schema.
 
-The normalized public response is stored as `ctg-one-health.json` inside the candidate. The manifest records the same deployment SHA and compatibility facts, and the SHA-256 inventory covers both the runtime evidence and the manifest.
+The normalized response is preserved as `ctg-one-health.json` and covered by the candidate SHA-256 inventory.
 
-If CTG One is degraded, reports an incompatible schema, expects another migration, lacks a deployment commit, or does not identify the canonical deployment, candidate construction stops. This is a fail closed compatibility gate.
+## Candidate manifest V3
 
-### 3. Authenticated execution readiness remains separate
+`canary-candidate-manifest.json` records the Wallet commit, canonical origin, reviewed migration baseline and the full public runtime attestation. It also records:
 
-Public health evidence is deliberately not an execution credential. It does not prove a particular user, verified Privy wallet, Polygon gas balance, allowlisted asset/amount/destination or server execution mode.
-
-The authenticated execution preflight at `/api/wallet/canary/preflight` remains mandatory later, immediately before any controlled execution path. The existing execution revalidation and migration-0091 guardrails remain authoritative.
-
-The candidate workflow uses no user token and does not receive server-only canary guardrail values.
-
-## Candidate build boundary
-
-The candidate build sets:
-
-- `VITE_PRIVY_JWT_AUTH_ENABLED=true` so Privy remains subordinate to canonical CTG One identity;
-- `VITE_CANONICAL_WALLET_IDENTITY_LINK_ENABLED=true` so only the trusted explicit identity link is usable;
-- `VITE_CANONICAL_WALLET_CANARY_BUILD=true` so the reviewed canary UX and provenance paths are present;
-- `VITE_CANONICAL_WALLET_BROADCAST_ENABLED=false` so the artifact cannot broadcast;
-- the canonical CTG One Supabase public configuration;
-- Polygon as the network;
-- the canonical CTG One origin;
-- the exact Wallet build commit.
-
-The workflow rejects missing client configuration and rejects any `sb_secret_` Supabase key before building. The candidate does not deploy, does not sign or broadcast, does not activate CTG One execution mode and does not configure a canary user, asset, maximum amount or approved destination.
-
-## Candidate manifest V2
-
-`canary-candidate-manifest.json` records:
-
-- Wallet repository, exact commit and `master` source ref;
-- canonical CTG One origin;
-- Polygon chain ID `137`;
-- protocol versions;
-- reviewed CTG One source baseline and migration blob;
-- public runtime deployment/schema evidence;
-- migration `0091` and expected count `91`;
+- `runtimeContractAttestationRequired=true`;
+- `runtimeFreezeRequiredAtPromotion=true`;
 - `canonicalIdentityRequired=true`;
-- explicit requirement for authenticated execution preflight;
+- `serverCanaryGuardrailsRequired=true`;
+- authenticated execution preflight still required;
 - `broadcastBuildGate=false`;
 - `realMoneyCapable=false`;
 - `promotionRequired=true`;
 - `automaticDeployment=false`.
 
-## Integrity
+`canary-candidate-files.sha256` covers compiled output, the manifest and `ctg-one-health.json`.
 
-After the manifest and `ctg-one-health.json` are attached, the workflow creates `canary-candidate-files.sha256` over every candidate file except the inventory itself.
+## Runtime freeze boundary
 
-Promotion must reject an expired artifact, a different Wallet commit, a different workflow path, a different origin, a V1 manifest, missing runtime evidence or any SHA-256 mismatch.
+A candidate is valid only against the backend state it observed. Promotion must perform a new public health request and reject the candidate if the backend commit, Wallet Canary protocol attestation, expected schema contract, observed migration count or observed latest migration changes.
 
-## Promotion boundary
+This makes server runtime drift fail closed. The correct response to drift is to build a new non-broadcast candidate, not to bypass the comparison.
 
-A successful candidate is evidence for the next operator review only. It does not authorize execution and it does not make public crypto send live.
+## Authenticated execution remains separate
 
-The real-broadcast canary build remains a separate workflow requiring the exact successful candidate run, the same Wallet commit, explicit operator acknowledgement and candidate integrity/runtime-evidence validation. Even that build does not deploy automatically.
+Public health evidence is not execution authority. It contains no canary user, destination allowlist, amount limit, gas balance, RPC credential or kill-switch state. The workflow uses **no user token**.
 
-Immediately before a future real Polygon transaction, CTG One must still pass the authenticated execution preflight and server-side revalidation with migration 0091 guardrails in force.
-
-If the candidate gate fails, correct the CTG One deployment/schema or Wallet source contract first and produce a new candidate. Do not bypass the gate and do not promote a stale artifact.
+The authenticated execution preflight at `/api/wallet/canary/preflight` and the existing server-side execution revalidation remain mandatory immediately before any controlled Polygon execution. A real Polygon transaction remains a separate operator action.

@@ -26,9 +26,9 @@ env:
   CANONICAL_CTG_ONE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_nWuNh6mfZX_l5uHPyDpW1Q_FwBvUdAJ
   REQUIRED_SERVER_MIGRATION: '0091'
   REQUIRED_SERVER_MIGRATION_COUNT: '91'
+  REQUIRED_WALLET_CANARY_RUNTIME: ctg-wallet-canary-runtime-v1
   REVIEWED_CTG_ONE_REPOSITORY: VladPhil92/ctg_one_website
   REVIEWED_CTG_ONE_REF: main
-  REVIEWED_CTG_ONE_COMMIT: c42d436a25863019e653fefab4140733b3e0ff98
   REVIEWED_CTG_ONE_MIGRATION_FILE: supabase/migrations/20260831050000_0091_wallet_canary_execution_guardrails_v1.sql
   REVIEWED_CTG_ONE_MIGRATION_BLOB_SHA: 53fe0e0709ade188bf8d1f124d8a784f2f4da178
 
@@ -61,6 +61,7 @@ jobs:
           EXPECTED_COMMIT: ${{ github.sha }}
         run: |
           set -euo pipefail
+          candidate_dir="$RUNNER_TEMP/ctg-wallet-candidate"
           case "$CANDIDATE_RUN_ID" in
             ''|*[!0-9]*) echo "candidate_run_id must be a numeric GitHub Actions run id" >&2; exit 1 ;;
           esac
@@ -82,22 +83,22 @@ jobs:
             any(.artifacts[]; .name == $name and .expired == false)
           ' >/dev/null
 
-          rm -rf candidate-artifact
-          gh run download "$CANDIDATE_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$expected_name" --dir candidate-artifact
-          test -f candidate-artifact/canary-candidate-manifest.json
-          test -f candidate-artifact/canary-candidate-files.sha256
-          test -f candidate-artifact/ctg-one-health.json
+          rm -rf "$candidate_dir"
+          gh run download "$CANDIDATE_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$expected_name" --dir "$candidate_dir"
+          test -f "$candidate_dir/canary-candidate-manifest.json"
+          test -f "$candidate_dir/canary-candidate-files.sha256"
+          test -f "$candidate_dir/ctg-one-health.json"
 
           jq -e \
             --arg sha "$EXPECTED_COMMIT" \
             --arg origin "$CANONICAL_CTG_ONE_BASE_URL" \
             --arg server_repo "$REVIEWED_CTG_ONE_REPOSITORY" \
             --arg server_ref "$REVIEWED_CTG_ONE_REF" \
-            --arg server_commit "$REVIEWED_CTG_ONE_COMMIT" \
+            --arg runtime "$REQUIRED_WALLET_CANARY_RUNTIME" \
             --arg migration "$REQUIRED_SERVER_MIGRATION" \
             --arg migration_file "$REVIEWED_CTG_ONE_MIGRATION_FILE" \
             --arg migration_blob "$REVIEWED_CTG_ONE_MIGRATION_BLOB_SHA" '
-            .kind == "ctg-wallet-polygon-canary-candidate-v2" and
+            .kind == "ctg-wallet-polygon-canary-candidate-v3" and
             .repository == env.GITHUB_REPOSITORY and
             .commit == $sha and
             .sourceRef == "refs/heads/master" and
@@ -107,7 +108,6 @@ jobs:
             .requiredServerMigrationCount == 91 and
             .reviewedServerBaseline.repository == $server_repo and
             .reviewedServerBaseline.ref == $server_ref and
-            .reviewedServerBaseline.commit == $server_commit and
             .reviewedServerBaseline.migration.id == $migration and
             .reviewedServerBaseline.migration.file == $migration_file and
             .reviewedServerBaseline.migration.blobSha == $migration_blob and
@@ -117,43 +117,109 @@ jobs:
             .liveServerEvidence.deploymentProvider == "render" and
             (.liveServerEvidence.deploymentCommit | test("^[0-9a-fA-F]{40}$")) and
             .liveServerEvidence.deploymentBranch == "main" and
-            .liveServerEvidence.expectedDatabaseMigration == $migration and
             .liveServerEvidence.databaseSchemaCompatible == true and
             .liveServerEvidence.schemaCompatible == true and
-            .liveServerEvidence.schemaExpectedMigrationCount == 91 and
+            .liveServerEvidence.schemaObservedMigrationCount >= 91 and
+            .liveServerEvidence.walletCanaryRuntime.version == $runtime and
+            .liveServerEvidence.walletCanaryRuntime.rail == "polygon" and
+            .liveServerEvidence.walletCanaryRuntime.chainId == 137 and
+            .liveServerEvidence.walletCanaryRuntime.defaultMinConfirmations == 12 and
+            .liveServerEvidence.walletCanaryRuntime.minimumSchema.migration == $migration and
+            .liveServerEvidence.walletCanaryRuntime.minimumSchema.migrationCount == 91 and
             .canonicalIdentityRequired == true and
             .serverCanaryGuardrailsRequired == true and
             .authenticatedExecutionPreflightStillRequired == true and
+            .runtimeContractAttestationRequired == true and
+            .runtimeFreezeRequiredAtPromotion == true and
             .canaryBuildGate == true and
             .broadcastBuildGate == false and
             .realMoneyCapable == false and
             .promotionRequired == true and
             .automaticDeployment == false and
             .artifactIntegrityFile == "canary-candidate-files.sha256"
-          ' candidate-artifact/canary-candidate-manifest.json >/dev/null
+          ' "$candidate_dir/canary-candidate-manifest.json" >/dev/null
 
           jq -e \
+            --arg runtime "$REQUIRED_WALLET_CANARY_RUNTIME" \
             --arg migration "$REQUIRED_SERVER_MIGRATION" '
             .status == "ok" and
             .service == "ctg-one-web" and
             .checks.databaseSchemaCompatible == true and
             .schema.compatible == true and
-            .schema.expectedMigrationCount == 91 and
+            .schema.observedMigrationCount >= 91 and
             .deployment.provider == "render" and
             (.deployment.commit | test("^[0-9a-fA-F]{40}$")) and
             .deployment.branch == "main" and
             (.deployment.repository | test("ctg_one_website$"; "i")) and
-            .deployment.expectedDatabaseMigration == $migration
-          ' candidate-artifact/ctg-one-health.json >/dev/null
+            .walletCanary.version == $runtime and
+            .walletCanary.rail == "polygon" and
+            .walletCanary.chainId == 137 and
+            .walletCanary.defaultMinConfirmations == 12 and
+            .walletCanary.protocols.preflight == "ctg-wallet-canary-preflight-v1" and
+            .walletCanary.protocols.authorization == "ctg-wallet-authorization-v1" and
+            .walletCanary.protocols.submission == "ctg-wallet-chain-submission-v1" and
+            .walletCanary.protocols.reconciliation == "ctg-wallet-chain-reconciliation-v1" and
+            .walletCanary.protocols.evidence == "ctg-wallet-canary-evidence-v1" and
+            .walletCanary.minimumSchema.migration == $migration and
+            .walletCanary.minimumSchema.migrationName == "wallet_canary_execution_guardrails_v1" and
+            .walletCanary.minimumSchema.migrationCount == 91
+          ' "$candidate_dir/ctg-one-health.json" >/dev/null
 
-          manifest_deploy_sha="$(jq -r '.liveServerEvidence.deploymentCommit' candidate-artifact/canary-candidate-manifest.json)"
-          health_deploy_sha="$(jq -r '.deployment.commit' candidate-artifact/ctg-one-health.json)"
+          manifest_deploy_sha="$(jq -r '.liveServerEvidence.deploymentCommit' "$candidate_dir/canary-candidate-manifest.json")"
+          health_deploy_sha="$(jq -r '.deployment.commit' "$candidate_dir/ctg-one-health.json")"
           test "$manifest_deploy_sha" = "$health_deploy_sha"
 
           (
-            cd candidate-artifact
+            cd "$candidate_dir"
             sha256sum --check canary-candidate-files.sha256 >/dev/null
           )
+
+      - name: Re-attest live CTG One runtime and enforce freeze
+        run: |
+          set -euo pipefail
+          candidate_dir="$RUNNER_TEMP/ctg-wallet-candidate"
+          promotion_dir="$RUNNER_TEMP/ctg-wallet-promotion-evidence"
+          rm -rf "$promotion_dir"
+          mkdir -p "$promotion_dir"
+          curl --fail --silent --show-error \
+            --proto '=https' \
+            --tlsv1.2 \
+            --connect-timeout 10 \
+            --max-time 20 \
+            -H 'Accept: application/json' \
+            "$CANONICAL_CTG_ONE_BASE_URL/api/health" \
+            -o "$promotion_dir/ctg-one-live-health.json"
+
+          node <<'NODE'
+          const fs = require('fs')
+          const path = require('path')
+          const runnerTemp = process.env.RUNNER_TEMP
+          const candidatePath = path.join(runnerTemp, 'ctg-wallet-candidate', 'ctg-one-health.json')
+          const livePath = path.join(runnerTemp, 'ctg-wallet-promotion-evidence', 'ctg-one-live-health.json')
+          const candidate = JSON.parse(fs.readFileSync(candidatePath, 'utf8'))
+          const live = JSON.parse(fs.readFileSync(livePath, 'utf8'))
+          const fail = (message) => {
+            console.error(`CTG One runtime freeze failed: ${message}`)
+            process.exit(1)
+          }
+          const stable = (value) => JSON.stringify(value)
+
+          if (live.status !== 'ok' || live.service !== 'ctg-one-web') fail('live health is not canonical/healthy')
+          if (live.checks?.databaseSchemaCompatible !== true || live.schema?.compatible !== true) fail('live database schema is not compatible')
+          if (live.deployment?.provider !== 'render' || live.deployment?.branch !== 'main') fail('live deployment identity changed')
+          if (!/^[0-9a-f]{40}$/i.test(live.deployment?.commit ?? '')) fail('live deployment commit is invalid')
+          if (live.walletCanary?.version !== process.env.REQUIRED_WALLET_CANARY_RUNTIME) fail('live Wallet Canary runtime version changed')
+          if (live.walletCanary?.minimumSchema?.migration !== process.env.REQUIRED_SERVER_MIGRATION) fail('live Wallet Canary minimum schema changed')
+
+          if (live.deployment.commit !== candidate.deployment?.commit) fail('backend commit drifted after candidate certification')
+          if (live.deployment.expectedDatabaseMigration !== candidate.deployment?.expectedDatabaseMigration) fail('backend expected schema drifted after candidate certification')
+          if (stable(live.walletCanary) !== stable(candidate.walletCanary)) fail('Wallet Canary protocol contract drifted after candidate certification')
+          if (live.schema?.expectedMigrationCount !== candidate.schema?.expectedMigrationCount) fail('expected global migration count drifted')
+          if (live.schema?.observedMigrationCount !== candidate.schema?.observedMigrationCount) fail('observed database migration count drifted')
+          if (live.schema?.observedLatestMigrationName !== candidate.schema?.observedLatestMigrationName) fail('observed latest database migration drifted')
+
+          fs.writeFileSync(livePath, `${JSON.stringify(live, null, 2)}\n`)
+          NODE
 
       - name: Checkout code
         uses: actions/checkout@v7
@@ -202,14 +268,25 @@ jobs:
         run: |
           grep -R --binary-files=without-match --fixed-strings "$EXPECTED_COMMIT" dist/ >/dev/null
 
+      - name: Attach parent and promotion runtime evidence
+        run: |
+          cp "$RUNNER_TEMP/ctg-wallet-candidate/canary-candidate-manifest.json" dist/parent-canary-candidate-manifest.json
+          cp "$RUNNER_TEMP/ctg-wallet-candidate/ctg-one-health.json" dist/ctg-one-candidate-health.json
+          cp "$RUNNER_TEMP/ctg-wallet-promotion-evidence/ctg-one-live-health.json" dist/ctg-one-promotion-health.json
+          test -s dist/parent-canary-candidate-manifest.json
+          test -s dist/ctg-one-candidate-health.json
+          test -s dist/ctg-one-promotion-health.json
+
       - name: Write canary build manifest
         env:
           CANDIDATE_RUN_ID: ${{ inputs.candidate_run_id }}
         run: |
           node <<'NODE'
           const fs = require('fs')
+          const candidateHealth = JSON.parse(fs.readFileSync('dist/ctg-one-candidate-health.json', 'utf8'))
+          const promotionHealth = JSON.parse(fs.readFileSync('dist/ctg-one-promotion-health.json', 'utf8'))
           const manifest = {
-            kind: 'ctg-wallet-polygon-canary-v1',
+            kind: 'ctg-wallet-polygon-canary-v2',
             repository: process.env.GITHUB_REPOSITORY,
             commit: process.env.GITHUB_SHA,
             sourceRef: process.env.GITHUB_REF,
@@ -224,6 +301,18 @@ jobs:
               submission: 'ctg-wallet-chain-submission-v1',
               reconciliation: 'ctg-wallet-chain-reconciliation-v1',
               evidence: 'ctg-wallet-canary-evidence-v1',
+            },
+            runtimeFreeze: {
+              required: true,
+              verified: true,
+              candidateHealthFile: 'ctg-one-candidate-health.json',
+              promotionHealthFile: 'ctg-one-promotion-health.json',
+              backendCommit: promotionHealth.deployment?.commit ?? null,
+              walletCanaryRuntime: promotionHealth.walletCanary,
+              schemaExpectedMigrationCount: promotionHealth.schema?.expectedMigrationCount ?? null,
+              schemaObservedMigrationCount: promotionHealth.schema?.observedMigrationCount ?? null,
+              schemaObservedLatestMigrationName: promotionHealth.schema?.observedLatestMigrationName ?? null,
+              candidateBackendCommit: candidateHealth.deployment?.commit ?? null,
             },
             requiredServerMigration: process.env.REQUIRED_SERVER_MIGRATION,
             requiredServerMigrationCount: Number(process.env.REQUIRED_SERVER_MIGRATION_COUNT),
@@ -241,13 +330,15 @@ jobs:
             durableClientBindingRequired: true,
             serverExecutionRevalidationRequired: true,
             terminalEvidenceBundleRequired: true,
-            serverEvidenceCommitMatchRequired: true,
+            runtimeCommitFreezeRequired: true,
+            runtimeContractFreezeRequired: true,
+            schemaObservationFreezeRequired: true,
             automaticDeployment: false,
             artifactIntegrityFile: 'canary-files.sha256',
           }
           fs.writeFileSync('dist/canary-manifest.json', `${JSON.stringify(manifest, null, 2)}\n`)
           NODE
-          node -e "const m=JSON.parse(require('fs').readFileSync('dist/canary-manifest.json','utf8')); if(m.ctgOneBaseUrl!=='https://ctgone.com'||m.requiredServerMigration!=='0091'||m.requiredServerMigrationCount!==91||m.canonicalIdentityRequired!==true||m.serverCanaryGuardrailsRequired!==true||m.candidateArtifactRequired!==true||m.candidateCommitMatchRequired!==true||m.candidateOriginMatchRequired!==true||m.candidateRuntimeEvidenceRequired!==true||m.candidateIntegrityVerificationRequired!==true||m.candidateWorkflowPathRequired!==true||m.authenticatedExecutionPreflightRequired!==true||m.masterSourceRequired!==true||m.broadcastBuildGate!==true) process.exit(1)"
+          node -e "const m=JSON.parse(require('fs').readFileSync('dist/canary-manifest.json','utf8')); if(m.kind!=='ctg-wallet-polygon-canary-v2'||m.ctgOneBaseUrl!=='https://ctgone.com'||m.requiredServerMigration!=='0091'||m.requiredServerMigrationCount!==91||m.canonicalIdentityRequired!==true||m.serverCanaryGuardrailsRequired!==true||m.candidateArtifactRequired!==true||m.candidateCommitMatchRequired!==true||m.candidateOriginMatchRequired!==true||m.candidateRuntimeEvidenceRequired!==true||m.candidateIntegrityVerificationRequired!==true||m.candidateWorkflowPathRequired!==true||m.authenticatedExecutionPreflightRequired!==true||m.masterSourceRequired!==true||m.broadcastBuildGate!==true||m.runtimeFreeze?.verified!==true||m.runtimeFreeze?.walletCanaryRuntime?.version!=='ctg-wallet-canary-runtime-v1'||m.runtimeCommitFreezeRequired!==true||m.runtimeContractFreezeRequired!==true||m.schemaObservationFreezeRequired!==true) process.exit(1)"
 
       - name: Write immutable artifact digest inventory
         run: |
@@ -258,6 +349,9 @@ jobs:
               | xargs -0 sha256sum > canary-files.sha256
           )
           test -s dist/canary-files.sha256
+          grep --fixed-strings './parent-canary-candidate-manifest.json' dist/canary-files.sha256 >/dev/null
+          grep --fixed-strings './ctg-one-candidate-health.json' dist/canary-files.sha256 >/dev/null
+          grep --fixed-strings './ctg-one-promotion-health.json' dist/canary-files.sha256 >/dev/null
 
       - name: Upload canary artifact only
         uses: actions/upload-artifact@v7
