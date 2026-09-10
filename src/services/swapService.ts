@@ -1,76 +1,118 @@
 /**
- * Swap Service
- * Uses 0x Protocol API for read-only quote discovery.
+ * Canonical swap quote client.
  *
- * Swap execution is intentionally disabled until swaps are migrated to the same
- * canonical CTG One durable-intent + trusted reconciliation architecture used by
- * Polygon sends.
+ * Provider credentials and routing policy belong behind CTG One. The wallet
+ * client never calls a swap aggregator directly and never receives a provider
+ * API secret. Execution remains disabled until CTG One exposes the reviewed
+ * durable swap-intent + trusted reconciliation lifecycle.
  */
 
 import axios from 'axios'
-import { parseUnits } from 'ethers'
-import { ASSETS } from '@/constants'
 import type { AssetSymbol, SwapQuote } from '@/types'
 
-const BASE_URL = import.meta.env.VITE_ZEROEX_API_URL ?? 'https://polygon.api.0x.org'
-const API_KEY  = import.meta.env.VITE_ZEROEX_API_KEY ?? ''
+const CTG_ONE_BASE_URL = import.meta.env.VITE_CTG_ONE_BASE_URL ?? 'https://ctgone.com'
+const SWAP_QUOTE_CONTRACT = 'ctg-wallet-swap-quote-v1' as const
+const PROVIDERS: SwapQuote['provider'][] = ['0x', 'QuickSwap', 'Uniswap']
 
 const client = axios.create({
-  baseURL: BASE_URL,
-  headers: { '0x-api-key': API_KEY },
+  baseURL: CTG_ONE_BASE_URL,
   timeout: 15_000,
+  headers: { 'Content-Type': 'application/json' },
 })
 
-// ── GET SWAP QUOTE ─────────────────────────────────────────
-export async function getSwapQuote(
-  fromSymbol: AssetSymbol,
-  toSymbol:   AssetSymbol,
-  amount:     string,
-  slippage:   number = 0.5
-): Promise<SwapQuote> {
-  const fromAsset  = ASSETS[fromSymbol]
-  const toAsset    = ASSETS[toSymbol]
-  const sellAmount = parseUnits(amount, fromAsset.decimals).toString()
-
-  const { data } = await client.get('/swap/v1/quote', {
-    params: {
-      sellToken:       fromAsset.contractAddress,
-      buyToken:        toAsset.contractAddress,
-      sellAmount,
-      slippagePercentage: slippage / 100,
-      takerAddress:    undefined,
-    },
-  })
-
-  const fromAmount = Number(amount)
-  const toAmount   = Number(data.buyAmount) / 10 ** toAsset.decimals
-  const rate       = toAmount / fromAmount
-
-  return {
-    fromAsset:    fromSymbol,
-    toAsset:      toSymbol,
-    fromAmount:   amount,
-    toAmount:     toAmount.toFixed(toAsset.decimals),
-    exchangeRate: rate,
-    priceImpact:  parseFloat(data.estimatedPriceImpact ?? '0'),
-    slippage,
-    fee:          Number(data.fees?.zeroExFee?.amount ?? 0) / 10 ** fromAsset.decimals,
-    route:        data.sources?.filter((s: { proportion: string }) => parseFloat(s.proportion) > 0)
-                              .map((s: { name: string }) => s.name) ?? [fromSymbol, toSymbol],
-    provider:     '0x',
-    calldata:     data.data,
-    expiresAt:    Date.now() + 30_000,
-  }
+interface CanonicalSwapQuoteEnvelope {
+  contractVersion: typeof SWAP_QUOTE_CONTRACT
+  quote: SwapQuote
 }
 
-// ── LEGACY EXECUTE SWAP ────────────────────────────────────
+function isFinitePositive(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0
+}
+
+function isSwapQuote(value: unknown): value is SwapQuote {
+  if (!value || typeof value !== 'object') return false
+  const quote = value as Partial<SwapQuote>
+  return (
+    typeof quote.fromAsset === 'string' &&
+    typeof quote.toAsset === 'string' &&
+    typeof quote.fromAmount === 'string' &&
+    typeof quote.toAmount === 'string' &&
+    isFinitePositive(quote.exchangeRate) &&
+    typeof quote.priceImpact === 'number' && Number.isFinite(quote.priceImpact) && quote.priceImpact >= 0 &&
+    typeof quote.slippage === 'number' && Number.isFinite(quote.slippage) && quote.slippage >= 0 &&
+    typeof quote.fee === 'number' && Number.isFinite(quote.fee) && quote.fee >= 0 &&
+    Array.isArray(quote.route) && quote.route.every(item => typeof item === 'string') &&
+    PROVIDERS.includes(quote.provider as SwapQuote['provider']) &&
+    typeof quote.expiresAt === 'number' && Number.isFinite(quote.expiresAt)
+  )
+}
+
+function parseCanonicalSwapQuote(data: unknown): SwapQuote {
+  if (!data || typeof data !== 'object') {
+    throw new Error('CANONICAL_SWAP_QUOTE_INVALID_RESPONSE')
+  }
+  const envelope = data as Partial<CanonicalSwapQuoteEnvelope>
+  if (envelope.contractVersion !== SWAP_QUOTE_CONTRACT || !isSwapQuote(envelope.quote)) {
+    throw new Error('CANONICAL_SWAP_QUOTE_CONTRACT_MISMATCH')
+  }
+  if (envelope.quote.expiresAt <= Date.now()) {
+    throw new Error('CANONICAL_SWAP_QUOTE_EXPIRED')
+  }
+  return envelope.quote
+}
+
+/**
+ * Request a read-only quote through the authenticated CTG One boundary.
+ *
+ * The access token proves the canonical CTG One session to the server. CTG One
+ * is responsible for provider credentials, token allowlists, quote freshness,
+ * routing policy and response normalization. A quote never authorizes signing.
+ */
+export async function getSwapQuote(
+  accessToken: string,
+  fromSymbol: AssetSymbol,
+  toSymbol: AssetSymbol,
+  amount: string,
+  slippage: number = 0.5,
+): Promise<SwapQuote> {
+  if (!accessToken) throw new Error('CANONICAL_SWAP_AUTH_REQUIRED')
+  if (fromSymbol === toSymbol) throw new Error('CANONICAL_SWAP_ASSET_PAIR_INVALID')
+
+  const numericAmount = Number(amount)
+  if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+    throw new Error('CANONICAL_SWAP_AMOUNT_INVALID')
+  }
+  if (!Number.isFinite(slippage) || slippage < 0 || slippage > 5) {
+    throw new Error('CANONICAL_SWAP_SLIPPAGE_INVALID')
+  }
+
+  const { data } = await client.post(
+    '/api/wallet/swap/quote',
+    {
+      contractVersion: SWAP_QUOTE_CONTRACT,
+      fromAsset: fromSymbol,
+      toAsset: toSymbol,
+      amount,
+      slippage,
+    },
+    {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    },
+  )
+
+  const quote = parseCanonicalSwapQuote(data)
+  if (quote.fromAsset !== fromSymbol || quote.toAsset !== toSymbol || quote.fromAmount !== amount) {
+    throw new Error('CANONICAL_SWAP_QUOTE_REQUEST_MISMATCH')
+  }
+  return quote
+}
+
 /**
  * Deprecated compatibility export.
  *
- * Direct 0x approval/broadcast would bypass CTG One intent authorization,
- * same-hash registration and trusted reconciliation. The symbol remains only so
- * any legacy caller fails closed while the future canonical swap lifecycle is
- * developed separately.
+ * Direct provider approval/broadcast would bypass CTG One intent authorization,
+ * same-hash registration and trusted reconciliation. Keep execution fail-closed
+ * until the canonical swap lifecycle is implemented and separately certified.
  */
 export async function executeSwap(
   _signer: import('ethers').Signer,
