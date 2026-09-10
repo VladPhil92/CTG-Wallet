@@ -96,6 +96,28 @@ interface Notification {
 }
 
 const ALLOWED_FIAT_CURRENCIES: FiatCurrency[] = ['COP', 'USD', 'EUR', 'MXN']
+const ALLOWED_CHAINS: ChainId[] = ['polygon', 'ethereum', 'bnb', 'bitcoin']
+
+type PersistedWalletPreferences = Pick<WalletStore, 'currency' | 'priceAlerts' | 'activeChain'>
+
+function sanitizePersistedPreferences(persistedState: unknown): PersistedWalletPreferences {
+  const persisted = persistedState && typeof persistedState === 'object'
+    ? persistedState as Partial<WalletStore>
+    : {}
+
+  const currency = persisted.currency && ALLOWED_FIAT_CURRENCIES.includes(persisted.currency)
+    ? persisted.currency
+    : 'COP'
+  const activeChain = persisted.activeChain && ALLOWED_CHAINS.includes(persisted.activeChain)
+    ? persisted.activeChain
+    : 'polygon'
+
+  return {
+    currency,
+    priceAlerts: Array.isArray(persisted.priceAlerts) ? persisted.priceAlerts : [],
+    activeChain,
+  }
+}
 
 // ── STORE ──────────────────────────────────────────────────
 export const useWalletStore = create<WalletStore>()(
@@ -272,18 +294,16 @@ export const useWalletStore = create<WalletStore>()(
           priceAlerts: state.priceAlerts,
           activeChain: state.activeChain,
         }),
-        // Ignore every legacy persisted financial/identity field on hydration.
+        // Zustand skips custom merge for version-mismatched records unless a
+        // migration is supplied. Preserve only the explicit preference allowlist
+        // when upgrading legacy records; every financial/identity field is dropped.
+        migrate: (persistedState) => sanitizePersistedPreferences(persistedState),
+        // Sanitize current-version storage too because localStorage is untrusted.
         merge: (persistedState, currentState) => {
-          const persisted = persistedState as Partial<WalletStore> | undefined
-          const persistedCurrency = persisted?.currency
-          const currency = persistedCurrency && ALLOWED_FIAT_CURRENCIES.includes(persistedCurrency)
-            ? persistedCurrency
-            : currentState.currency
+          const persisted = sanitizePersistedPreferences(persistedState)
           return {
             ...currentState,
-            currency,
-            priceAlerts: Array.isArray(persisted?.priceAlerts) ? persisted.priceAlerts : currentState.priceAlerts,
-            activeChain: persisted?.activeChain ?? currentState.activeChain,
+            ...persisted,
           }
         },
       }
