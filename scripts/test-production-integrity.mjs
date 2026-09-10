@@ -9,6 +9,7 @@ const lock = JSON.parse(await readFile(new URL('package-lock.json', root), 'utf8
 const envExample = await readFile(new URL('.env.example', root), 'utf8')
 const walletStore = await readFile(new URL('src/store/walletStore.ts', root), 'utf8')
 const swapService = await readFile(new URL('src/services/swapService.ts', root), 'utf8')
+const offRampService = await readFile(new URL('src/services/offRampService.ts', root), 'utf8')
 
 function extractObjectSection(raw, key) {
   const marker = `"${key}": {`
@@ -105,11 +106,18 @@ for (const financialField of ['balances', 'transactions', 'bankAccounts', 'btcAd
   )
 }
 assert.ok(walletStore.includes('merge: (persistedState, currentState)'), 'Legacy persisted state must be sanitized on hydration')
+assert.ok(!walletStore.includes('rate: 4180'), 'Wallet state must not carry a fabricated COP exchange-rate fallback')
 
 assert.ok(swapService.includes('VITE_CTG_ONE_BASE_URL'), 'Swap quote discovery must use the canonical CTG One server boundary')
 assert.ok(!swapService.includes('VITE_ZEROEX_API_KEY'), 'Swap provider API keys must never be read by the client')
 assert.ok(!swapService.includes('polygon.api.0x.org'), 'The client must not call the 0x provider directly')
 assert.ok(swapService.includes('LEGACY_SWAP_EXECUTION_DISABLED_PENDING_CANONICAL_INTENT'), 'Swap execution must remain fail-closed')
+
+assert.ok(!offRampService.includes('MOCK_BANKS'), 'Off-ramp compatibility code must not fabricate bank accounts')
+assert.ok(!offRampService.includes('VITE_API_KEY'), 'Off-ramp compatibility code must not read a browser API secret')
+assert.ok(!offRampService.includes('VITE_TRANSAK_API_KEY'), 'Off-ramp provider credentials must remain server-side')
+assert.ok(offRampService.includes('LEGACY_OFFRAMP_QUOTE_DISABLED_PENDING_CANONICAL_INTENT'), 'Client-generated off-ramp quotes must remain disabled')
+assert.ok(offRampService.includes('CANONICAL_BANK_ACCOUNT_MUTATION_UNAVAILABLE'), 'Bank-account mutation must fail closed without a canonical server boundary')
 
 const workflowFiles = await collectTextFiles('.github/workflows', ['.yml', '.yaml'])
 assert.ok(workflowFiles.length > 0, 'Production integrity must inspect repository workflows')
