@@ -119,9 +119,13 @@ assert.ok(
 )
 assert.ok(
   canaryWorkflow.includes('commit: process.env.GITHUB_SHA')
-    && canaryWorkflow.includes('serverEvidenceCommitMatchRequired: true')
+    && canaryWorkflow.includes('runtimeFreeze: {')
+    && canaryWorkflow.includes('backendCommit: promotionHealth.deployment?.commit ?? null')
+    && canaryWorkflow.includes('candidateBackendCommit: candidateHealth.deployment?.commit ?? null')
+    && canaryWorkflow.includes('runtimeCommitFreezeRequired: true')
+    && canaryWorkflow.includes('runtimeContractFreezeRequired: true')
     && canaryWorkflow.includes('terminalEvidenceBundleRequired: true'),
-  'Canary manifest must bind runtime provenance and terminal evidence requirements to the immutable Git SHA.',
+  'Canary manifest must bind Wallet Git provenance, frozen backend runtime provenance and terminal evidence requirements into the reviewed artifact.',
 )
 assert.ok(
   canaryWorkflow.includes('canary-files.sha256')
