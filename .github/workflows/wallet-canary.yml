@@ -61,6 +61,7 @@ jobs:
           EXPECTED_COMMIT: ${{ github.sha }}
         run: |
           set -euo pipefail
+          candidate_dir="$RUNNER_TEMP/ctg-wallet-candidate"
           case "$CANDIDATE_RUN_ID" in
             ''|*[!0-9]*) echo "candidate_run_id must be a numeric GitHub Actions run id" >&2; exit 1 ;;
           esac
@@ -82,11 +83,11 @@ jobs:
             any(.artifacts[]; .name == $name and .expired == false)
           ' >/dev/null
 
-          rm -rf candidate-artifact
-          gh run download "$CANDIDATE_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$expected_name" --dir candidate-artifact
-          test -f candidate-artifact/canary-candidate-manifest.json
-          test -f candidate-artifact/canary-candidate-files.sha256
-          test -f candidate-artifact/ctg-one-health.json
+          rm -rf "$candidate_dir"
+          gh run download "$CANDIDATE_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$expected_name" --dir "$candidate_dir"
+          test -f "$candidate_dir/canary-candidate-manifest.json"
+          test -f "$candidate_dir/canary-candidate-files.sha256"
+          test -f "$candidate_dir/ctg-one-health.json"
 
           jq -e \
             --arg sha "$EXPECTED_COMMIT" \
@@ -136,7 +137,7 @@ jobs:
             .promotionRequired == true and
             .automaticDeployment == false and
             .artifactIntegrityFile == "canary-candidate-files.sha256"
-          ' candidate-artifact/canary-candidate-manifest.json >/dev/null
+          ' "$candidate_dir/canary-candidate-manifest.json" >/dev/null
 
           jq -e \
             --arg runtime "$REQUIRED_WALLET_CANARY_RUNTIME" \
@@ -162,21 +163,24 @@ jobs:
             .walletCanary.minimumSchema.migration == $migration and
             .walletCanary.minimumSchema.migrationName == "wallet_canary_execution_guardrails_v1" and
             .walletCanary.minimumSchema.migrationCount == 91
-          ' candidate-artifact/ctg-one-health.json >/dev/null
+          ' "$candidate_dir/ctg-one-health.json" >/dev/null
 
-          manifest_deploy_sha="$(jq -r '.liveServerEvidence.deploymentCommit' candidate-artifact/canary-candidate-manifest.json)"
-          health_deploy_sha="$(jq -r '.deployment.commit' candidate-artifact/ctg-one-health.json)"
+          manifest_deploy_sha="$(jq -r '.liveServerEvidence.deploymentCommit' "$candidate_dir/canary-candidate-manifest.json")"
+          health_deploy_sha="$(jq -r '.deployment.commit' "$candidate_dir/ctg-one-health.json")"
           test "$manifest_deploy_sha" = "$health_deploy_sha"
 
           (
-            cd candidate-artifact
+            cd "$candidate_dir"
             sha256sum --check canary-candidate-files.sha256 >/dev/null
           )
 
       - name: Re-attest live CTG One runtime and enforce freeze
         run: |
           set -euo pipefail
-          mkdir -p promotion-evidence
+          candidate_dir="$RUNNER_TEMP/ctg-wallet-candidate"
+          promotion_dir="$RUNNER_TEMP/ctg-wallet-promotion-evidence"
+          rm -rf "$promotion_dir"
+          mkdir -p "$promotion_dir"
           curl --fail --silent --show-error \
             --proto '=https' \
             --tlsv1.2 \
@@ -184,12 +188,16 @@ jobs:
             --max-time 20 \
             -H 'Accept: application/json' \
             "$CANONICAL_CTG_ONE_BASE_URL/api/health" \
-            -o promotion-evidence/ctg-one-live-health.json
+            -o "$promotion_dir/ctg-one-live-health.json"
 
           node <<'NODE'
           const fs = require('fs')
-          const candidate = JSON.parse(fs.readFileSync('candidate-artifact/ctg-one-health.json', 'utf8'))
-          const live = JSON.parse(fs.readFileSync('promotion-evidence/ctg-one-live-health.json', 'utf8'))
+          const path = require('path')
+          const runnerTemp = process.env.RUNNER_TEMP
+          const candidatePath = path.join(runnerTemp, 'ctg-wallet-candidate', 'ctg-one-health.json')
+          const livePath = path.join(runnerTemp, 'ctg-wallet-promotion-evidence', 'ctg-one-live-health.json')
+          const candidate = JSON.parse(fs.readFileSync(candidatePath, 'utf8'))
+          const live = JSON.parse(fs.readFileSync(livePath, 'utf8'))
           const fail = (message) => {
             console.error(`CTG One runtime freeze failed: ${message}`)
             process.exit(1)
@@ -210,10 +218,7 @@ jobs:
           if (live.schema?.observedMigrationCount !== candidate.schema?.observedMigrationCount) fail('observed database migration count drifted')
           if (live.schema?.observedLatestMigrationName !== candidate.schema?.observedLatestMigrationName) fail('observed latest database migration drifted')
 
-          fs.writeFileSync(
-            'promotion-evidence/ctg-one-live-health.json',
-            `${JSON.stringify(live, null, 2)}\n`,
-          )
+          fs.writeFileSync(livePath, `${JSON.stringify(live, null, 2)}\n`)
           NODE
 
       - name: Checkout code
@@ -265,9 +270,9 @@ jobs:
 
       - name: Attach parent and promotion runtime evidence
         run: |
-          cp candidate-artifact/canary-candidate-manifest.json dist/parent-canary-candidate-manifest.json
-          cp candidate-artifact/ctg-one-health.json dist/ctg-one-candidate-health.json
-          cp promotion-evidence/ctg-one-live-health.json dist/ctg-one-promotion-health.json
+          cp "$RUNNER_TEMP/ctg-wallet-candidate/canary-candidate-manifest.json" dist/parent-canary-candidate-manifest.json
+          cp "$RUNNER_TEMP/ctg-wallet-candidate/ctg-one-health.json" dist/ctg-one-candidate-health.json
+          cp "$RUNNER_TEMP/ctg-wallet-promotion-evidence/ctg-one-live-health.json" dist/ctg-one-promotion-health.json
           test -s dist/parent-canary-candidate-manifest.json
           test -s dist/ctg-one-candidate-health.json
           test -s dist/ctg-one-promotion-health.json
