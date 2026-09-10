@@ -87,20 +87,20 @@ export async function getSwapQuote(
   accessTokenOrFromSymbol: string,
   fromSymbolOrToSymbol: AssetSymbol,
   toSymbolOrAmount: AssetSymbol | string,
-  amountOrSlippage: string | number,
+  amountOrSlippage?: string | number,
   maybeSlippage?: number,
 ): Promise<SwapQuote> {
-  // The pre-canonical hook used a four-argument signature with no CTG One token.
-  // Preserve compilation for that dead/legacy surface, but never perform a
+  // The pre-canonical hook used a three/four-argument signature with no CTG One
+  // token. Preserve compilation for that legacy surface, but never perform a
   // provider request without canonical authentication.
-  if (maybeSlippage === undefined && typeof amountOrSlippage === 'number') {
+  if (amountOrSlippage === undefined || typeof amountOrSlippage === 'number') {
     throw new Error('CANONICAL_SWAP_AUTH_REQUIRED')
   }
 
   const accessToken = accessTokenOrFromSymbol
   const fromSymbol = fromSymbolOrToSymbol
   const toSymbol = toSymbolOrAmount as AssetSymbol
-  const amount = amountOrSlippage as string
+  const amount = amountOrSlippage
   const slippage = maybeSlippage ?? 0.5
 
   if (!accessToken) throw new Error('CANONICAL_SWAP_AUTH_REQUIRED')
