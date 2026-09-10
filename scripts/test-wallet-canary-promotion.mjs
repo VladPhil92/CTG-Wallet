@@ -130,7 +130,7 @@ for (const fragment of [
   'Render deployment commit',
   'minimum Wallet schema',
   'candidate SHA-256 inventory',
-  'does not deploy',
+  'not deployed automatically',
   'WALLET_CRYPTO_SEND_EXECUTION_MODE=disabled',
   '0091_wallet_canary_execution_guardrails_v1',
   'WALLET_CRYPTO_SEND_CANARY_ASSET_SYMBOL',
