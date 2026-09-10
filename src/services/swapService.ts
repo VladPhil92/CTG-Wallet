@@ -61,6 +61,21 @@ function parseCanonicalSwapQuote(data: unknown): SwapQuote {
   return envelope.quote
 }
 
+// Legacy four-argument callers remain type-compatible but fail closed at runtime.
+export function getSwapQuote(
+  fromSymbol: AssetSymbol,
+  toSymbol: AssetSymbol,
+  amount: string,
+  slippage?: number,
+): Promise<SwapQuote>
+export function getSwapQuote(
+  accessToken: string,
+  fromSymbol: AssetSymbol,
+  toSymbol: AssetSymbol,
+  amount: string,
+  slippage?: number,
+): Promise<SwapQuote>
+
 /**
  * Request a read-only quote through the authenticated CTG One boundary.
  *
@@ -69,12 +84,25 @@ function parseCanonicalSwapQuote(data: unknown): SwapQuote {
  * routing policy and response normalization. A quote never authorizes signing.
  */
 export async function getSwapQuote(
-  accessToken: string,
-  fromSymbol: AssetSymbol,
-  toSymbol: AssetSymbol,
-  amount: string,
-  slippage: number = 0.5,
+  accessTokenOrFromSymbol: string,
+  fromSymbolOrToSymbol: AssetSymbol,
+  toSymbolOrAmount: AssetSymbol | string,
+  amountOrSlippage: string | number,
+  maybeSlippage?: number,
 ): Promise<SwapQuote> {
+  // The pre-canonical hook used a four-argument signature with no CTG One token.
+  // Preserve compilation for that dead/legacy surface, but never perform a
+  // provider request without canonical authentication.
+  if (maybeSlippage === undefined && typeof amountOrSlippage === 'number') {
+    throw new Error('CANONICAL_SWAP_AUTH_REQUIRED')
+  }
+
+  const accessToken = accessTokenOrFromSymbol
+  const fromSymbol = fromSymbolOrToSymbol
+  const toSymbol = toSymbolOrAmount as AssetSymbol
+  const amount = amountOrSlippage as string
+  const slippage = maybeSlippage ?? 0.5
+
   if (!accessToken) throw new Error('CANONICAL_SWAP_AUTH_REQUIRED')
   if (fromSymbol === toSymbol) throw new Error('CANONICAL_SWAP_ASSET_PAIR_INVALID')
 
