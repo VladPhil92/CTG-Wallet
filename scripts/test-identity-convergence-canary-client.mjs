@@ -3,10 +3,11 @@ import { readFile } from 'node:fs/promises'
 
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8')
 
-const [config, canaryApi, provider, legacyClaimApi] = await Promise.all([
+const [config, canaryApi, provider, readinessGate, legacyClaimApi] = await Promise.all([
   read('src/config/ctgOne.ts'),
   read('src/services/canonicalIdentityCanaryApi.ts'),
   read('src/providers/PrivyProvider.tsx'),
+  read('src/providers/readinessGate.ts'),
   read('src/services/canonicalLegacyWalletClaimApi.ts'),
 ])
 
@@ -59,15 +60,58 @@ for (const fragment of [
   'if (!canary.eligible)',
   "code: 'IDENTITY_CONVERGENCE_CANARY_ADMIN_ONLY'",
   "if (canary.state === 'conflict')",
-  'CANARY_READINESS_TTL_MS = 10_000',
-  'CANARY_REFRESH_LEAD_MS = 2_000',
+  'CANARY_READINESS_TTL_MS = 30_000',
+  'CANARY_REFRESH_LEAD_MS = 10_000',
+  'certifiedAt: Date.now()',
   'expiresAt: Date.now() + CANARY_READINESS_TTL_MS',
   'setReadinessEpoch((value) => value + 1)',
-  "current?.status === 'ready' && current.expiresAt <= Date.now()",
-  '? null',
+  'hasCertificationLapsed(current, Date.now()) ? null : current',
+  'const verdict = readinessGateVerdict({',
+  "if (verdict === 'jwt-blocked')",
+  "if (verdict === 'certifying')",
+  "if (verdict === 'server-blocked'",
   "ethereum: { createOnLogin: 'off' }",
 ]) {
   assert.ok(provider.includes(fragment), `Privy preflight missing canary invariant: ${fragment}`)
+}
+
+// The boundary renders the whole wallet as its children, so a render that is
+// not 'serve' unmounts any Privy ceremony running inside it. Only a state
+// carrying its own verdict — or a certification that has outlived the grace
+// window — may stop serving a user who is already certified.
+for (const fragment of [
+  'CANARY_CERTIFICATION_GRACE_MS = 120_000',
+  "TRANSIENT_JWT_READINESS_CODES = new Set<PrivyCustomAuthReadinessCode>([",
+  "'canonical-token-missing',",
+  "if (!jwtReady && !(certified && rotating)) return 'jwt-blocked'",
+  "if (!state || state.key !== requestKey) return 'certifying'",
+  "if (state.status === 'blocked' || state.status === 'error') return 'server-blocked'",
+  "return 'serve'",
+  'state.certifiedAt + CANARY_CERTIFICATION_GRACE_MS <= now',
+]) {
+  assert.ok(
+    readinessGate.includes(fragment),
+    `Readiness gate missing certification-holding invariant: ${fragment}`,
+  )
+}
+
+assert.ok(
+  !provider.includes("current.expiresAt <= Date.now()"),
+  'Staleness alone must never blank a certification: that unmounts an in-flight Privy ceremony.',
+)
+
+for (const definitiveJwtFailure of [
+  'jwt-subject-mismatch',
+  'jwt-issuer-mismatch',
+  'jwt-audience-mismatch',
+  'jwt-alg-unsupported',
+  'jwt-malformed',
+  'jwt-expired',
+]) {
+  assert.ok(
+    !readinessGate.includes(`'${definitiveJwtFailure}'`),
+    `A certified boundary must never serve through ${definitiveJwtFailure}: only a token-rotation gap is transient.`,
+  )
 }
 
 const readinessIndex = provider.indexOf('const readiness = await getCanonicalIdentityReadiness(accessToken, controller.signal)')
@@ -79,17 +123,17 @@ assert.ok(
 )
 
 const refreshIndex = provider.indexOf('setReadinessEpoch((value) => value + 1)')
-const expiryIndex = provider.indexOf("current?.status === 'ready' && current.expiresAt <= Date.now()")
+const graceIndex = provider.indexOf('hasCertificationLapsed(current, Date.now()) ? null : current')
 assert.ok(
-  refreshIndex > readyIndex && expiryIndex > refreshIndex,
-  'Canary eligibility must be refreshed before expiry and fail closed once stale.',
+  refreshIndex > readyIndex && graceIndex > refreshIndex,
+  'Canary eligibility must be re-certified ahead of expiry and lapse only past the grace window.',
 )
 
-const renderBoundaryIndex = provider.indexOf("if (serverReadiness.status === 'blocked' || serverReadiness.status === 'error')")
+const renderBoundaryIndex = provider.indexOf("if (verdict === 'server-blocked'")
 const returnChildrenIndex = provider.indexOf('return children', renderBoundaryIndex)
 assert.ok(
-  renderBoundaryIndex > expiryIndex && returnChildrenIndex > renderBoundaryIndex,
-  'Privy children may render only after the effect-owned readiness and expiry boundary.',
+  renderBoundaryIndex > graceIndex && returnChildrenIndex > renderBoundaryIndex,
+  'Privy children may render only after the effect-owned readiness and grace boundary.',
 )
 
 for (const fragment of [
