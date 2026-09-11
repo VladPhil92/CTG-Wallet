@@ -81,7 +81,9 @@ for (const fragment of [
 // window — may stop serving a user who is already certified.
 for (const fragment of [
   'CANARY_CERTIFICATION_GRACE_MS = 120_000',
-  "if (!jwtReady && !certified) return 'jwt-blocked'",
+  "TRANSIENT_JWT_READINESS_CODES = new Set<PrivyCustomAuthReadinessCode>([",
+  "'canonical-token-missing',",
+  "if (!jwtReady && !(certified && rotating)) return 'jwt-blocked'",
   "if (!state || state.key !== requestKey) return 'certifying'",
   "if (state.status === 'blocked' || state.status === 'error') return 'server-blocked'",
   "return 'serve'",
@@ -97,6 +99,20 @@ assert.ok(
   !provider.includes("current.expiresAt <= Date.now()"),
   'Staleness alone must never blank a certification: that unmounts an in-flight Privy ceremony.',
 )
+
+for (const definitiveJwtFailure of [
+  'jwt-subject-mismatch',
+  'jwt-issuer-mismatch',
+  'jwt-audience-mismatch',
+  'jwt-alg-unsupported',
+  'jwt-malformed',
+  'jwt-expired',
+]) {
+  assert.ok(
+    !readinessGate.includes(`'${definitiveJwtFailure}'`),
+    `A certified boundary must never serve through ${definitiveJwtFailure}: only a token-rotation gap is transient.`,
+  )
+}
 
 const readinessIndex = provider.indexOf('const readiness = await getCanonicalIdentityReadiness(accessToken, controller.signal)')
 const canaryIndex = provider.indexOf('const canary = await getCanonicalIdentityCanary(accessToken, controller.signal)')

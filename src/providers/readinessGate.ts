@@ -1,3 +1,5 @@
+import type { PrivyCustomAuthReadinessCode } from '@/services/privyCustomAuthReadiness'
+
 export type ServerReadinessState =
   | { key: string; status: 'ready'; certifiedAt: number; expiresAt: number }
   | { key: string; status: 'blocked' | 'error'; code: string }
@@ -24,6 +26,21 @@ export type ReadinessGateVerdict =
 export const CANARY_CERTIFICATION_GRACE_MS = 120_000
 
 /**
+ * The only JWT readiness state a certified boundary may keep serving through.
+ *
+ * Supabase drops the canonical token for an instant while it rotates it, which
+ * is indistinguishable from "not ready" to a synchronous inspection. Every
+ * other code is a definite contract violation — a subject, issuer or audience
+ * mismatch, an unsupported algorithm, a malformed or expired token — and those
+ * must still fail closed at once: a subject mismatch in particular means the
+ * token belongs to a different person, which is precisely what this gate
+ * exists to stop from reaching a wallet.
+ */
+const TRANSIENT_JWT_READINESS_CODES = new Set<PrivyCustomAuthReadinessCode>([
+  'canonical-token-missing',
+])
+
+/**
  * Decides what the readiness boundary renders for a given certification state.
  *
  * Serving is what keeps the wallet — and any Privy ceremony running inside it —
@@ -35,11 +52,13 @@ export function readinessGateVerdict(params: {
   state: ServerReadinessState | null
   requestKey: string
   jwtReady: boolean
+  jwtCode: PrivyCustomAuthReadinessCode
 }): ReadinessGateVerdict {
-  const { state, requestKey, jwtReady } = params
+  const { state, requestKey, jwtReady, jwtCode } = params
   const certified = state?.status === 'ready' && state.key === requestKey
+  const rotating = TRANSIENT_JWT_READINESS_CODES.has(jwtCode)
 
-  if (!jwtReady && !certified) return 'jwt-blocked'
+  if (!jwtReady && !(certified && rotating)) return 'jwt-blocked'
   if (!state || state.key !== requestKey) return 'certifying'
   if (state.status === 'blocked' || state.status === 'error') return 'server-blocked'
   return 'serve'

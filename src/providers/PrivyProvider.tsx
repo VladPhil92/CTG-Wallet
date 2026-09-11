@@ -385,6 +385,7 @@ function PrivyCustomAuthReadinessBoundary({ children }: PrivyProviderProps) {
     state: serverReadiness,
     requestKey,
     jwtReady: jwtReadiness.ready,
+    jwtCode: jwtReadiness.code,
   })
 
   if (verdict === 'jwt-blocked') {

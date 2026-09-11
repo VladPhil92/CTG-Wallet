@@ -23,27 +23,53 @@ function certified(overrides: Partial<Extract<ServerReadinessState, { status: 'r
 describe('readinessGateVerdict', () => {
   it('serves the wallet once the boundary is certified for this user', () => {
     expect(
-      readinessGateVerdict({ state: certified(), requestKey: USER, jwtReady: true }),
+      readinessGateVerdict({ state: certified(), requestKey: USER, jwtReady: true, jwtCode: 'ready' }),
     ).toBe('serve')
   })
 
   it('keeps serving while the canonical access token is mid-rotation', () => {
-    // Supabase drops the token briefly when it rotates it. Re-blocking here
-    // would unmount an in-flight Privy OTP ceremony and restart verification.
+    // Supabase drops the token for an instant when it rotates it. Re-blocking
+    // here would unmount an in-flight Privy OTP ceremony and restart it.
     expect(
-      readinessGateVerdict({ state: certified(), requestKey: USER, jwtReady: false }),
+      readinessGateVerdict({
+        state: certified(),
+        requestKey: USER,
+        jwtReady: false,
+        jwtCode: 'canonical-token-missing',
+      }),
     ).toBe('serve')
   })
 
-  it('blocks on an unusable token when nothing has been certified yet', () => {
+  it.each([
+    'jwt-subject-mismatch',
+    'jwt-issuer-mismatch',
+    'jwt-audience-mismatch',
+    'jwt-alg-unsupported',
+    'jwt-malformed',
+    'jwt-expired',
+  ] as const)('fails closed on %s even when already certified', (jwtCode) => {
+    // These are contract violations, not rotation. A subject mismatch means the
+    // token belongs to someone else, so serving it would be the exact failure
+    // this gate exists to prevent.
     expect(
-      readinessGateVerdict({ state: null, requestKey: USER, jwtReady: false }),
+      readinessGateVerdict({ state: certified(), requestKey: USER, jwtReady: false, jwtCode }),
+    ).toBe('jwt-blocked')
+  })
+
+  it('blocks a mid-rotation token when nothing has been certified yet', () => {
+    expect(
+      readinessGateVerdict({
+        state: null,
+        requestKey: USER,
+        jwtReady: false,
+        jwtCode: 'canonical-token-missing',
+      }),
     ).toBe('jwt-blocked')
   })
 
   it('certifies before serving anything on a cold boundary', () => {
     expect(
-      readinessGateVerdict({ state: null, requestKey: USER, jwtReady: true }),
+      readinessGateVerdict({ state: null, requestKey: USER, jwtReady: true, jwtCode: 'ready' }),
     ).toBe('certifying')
   })
 
@@ -53,8 +79,20 @@ describe('readinessGateVerdict', () => {
         state: certified({ key: 'ctg-user-2' }),
         requestKey: USER,
         jwtReady: true,
+        jwtCode: 'ready',
       }),
     ).toBe('certifying')
+  })
+
+  it('does not let a stale certification for another user survive a rotation', () => {
+    expect(
+      readinessGateVerdict({
+        state: certified({ key: 'ctg-user-2' }),
+        requestKey: USER,
+        jwtReady: false,
+        jwtCode: 'canonical-token-missing',
+      }),
+    ).toBe('jwt-blocked')
   })
 
   it('fails closed on a definite blocked verdict', () => {
@@ -63,6 +101,7 @@ describe('readinessGateVerdict', () => {
         state: { key: USER, status: 'blocked', code: 'IDENTITY_CONVERGENCE_CANARY_ADMIN_ONLY' },
         requestKey: USER,
         jwtReady: true,
+        jwtCode: 'ready',
       }),
     ).toBe('server-blocked')
   })
@@ -73,6 +112,7 @@ describe('readinessGateVerdict', () => {
         state: { key: USER, status: 'error', code: 'IDENTITY_READINESS_UNAVAILABLE' },
         requestKey: USER,
         jwtReady: true,
+        jwtCode: 'ready',
       }),
     ).toBe('server-blocked')
   })
