@@ -36,6 +36,7 @@ type ServerReadinessState =
 
 const CANARY_READINESS_TTL_MS = 10_000
 const CANARY_REFRESH_LEAD_MS = 2_000
+const TRANSIENT_READINESS_RETRY_DELAY_MS = 1_500
 
 /**
  * Identifies which in-flight/last-settled readiness certification a render
@@ -258,7 +259,7 @@ function PrivyCustomAuthReadinessBoundary({ children }: PrivyProviderProps) {
 
     const controller = new AbortController()
 
-    async function certifyServerBoundary() {
+    async function certifyServerBoundaryOnce() {
       const readiness = await getCanonicalIdentityReadiness(accessToken, controller.signal)
       const blocker = firstCanonicalIdentityReadinessBlocker(readiness)
       if (blocker) {
@@ -285,6 +286,27 @@ function PrivyCustomAuthReadinessBoundary({ children }: PrivyProviderProps) {
         status: 'ready',
         expiresAt: Date.now() + CANARY_READINESS_TTL_MS,
       })
+    }
+
+    // The CTG One origin is a single-instance service, so a routine deploy
+    // there (unrelated to identity) has a brief window where this fetch can
+    // fail outright rather than return a real blocked/ready state. Absorb one
+    // such transient failure before flipping the whole app to the fail-closed
+    // screen, so a passing deploy blip does not read as a flashing error.
+    async function certifyServerBoundary(attempt = 0): Promise<void> {
+      try {
+        await certifyServerBoundaryOnce()
+      } catch (error) {
+        if (controller.signal.aborted || attempt > 0) throw error
+        await new Promise<void>((resolve, reject) => {
+          const timeoutId = window.setTimeout(resolve, TRANSIENT_READINESS_RETRY_DELAY_MS)
+          controller.signal.addEventListener('abort', () => {
+            window.clearTimeout(timeoutId)
+            reject(error)
+          }, { once: true })
+        })
+        return certifyServerBoundary(attempt + 1)
+      }
     }
 
     void certifyServerBoundary().catch((error: unknown) => {
