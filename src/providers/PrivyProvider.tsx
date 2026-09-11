@@ -19,6 +19,12 @@ import { CanonicalWalletApiError } from '@/services/canonicalWalletApi'
 import { inspectCanonicalSupabaseJwtForPrivy } from '@/services/privyCustomAuthReadiness'
 import { useCanonicalAuth } from './CanonicalAuthProvider'
 import { polygonAmoy, polygonMainnet } from './chains'
+import {
+  CANARY_CERTIFICATION_GRACE_MS,
+  hasCertificationLapsed,
+  readinessGateVerdict,
+  type ServerReadinessState,
+} from './readinessGate'
 
 interface PrivyProviderProps {
   children: ReactNode
@@ -30,12 +36,8 @@ type ReadinessIssue = {
   detail: string
 }
 
-type ServerReadinessState =
-  | { key: string; status: 'ready'; expiresAt: number }
-  | { key: string; status: 'blocked' | 'error'; code: string }
-
-const CANARY_READINESS_TTL_MS = 10_000
-const CANARY_REFRESH_LEAD_MS = 2_000
+const CANARY_READINESS_TTL_MS = 30_000
+const CANARY_REFRESH_LEAD_MS = 10_000
 const TRANSIENT_READINESS_RETRY_DELAY_MS = 1_500
 
 /**
@@ -284,6 +286,7 @@ function PrivyCustomAuthReadinessBoundary({ children }: PrivyProviderProps) {
       setServerReadiness({
         key: requestKey,
         status: 'ready',
+        certifiedAt: Date.now(),
         expiresAt: Date.now() + CANARY_READINESS_TTL_MS,
       })
     }
@@ -338,22 +341,27 @@ function PrivyCustomAuthReadinessBoundary({ children }: PrivyProviderProps) {
       0,
       serverReadiness.expiresAt - now - CANARY_REFRESH_LEAD_MS,
     )
-    const expiryDelay = Math.max(0, serverReadiness.expiresAt - now)
+    const graceDelay = Math.max(
+      0,
+      serverReadiness.certifiedAt + CANARY_CERTIFICATION_GRACE_MS - now,
+    )
 
     const refreshTimer = window.setTimeout(() => {
       setReadinessEpoch((value) => value + 1)
     }, refreshDelay)
-    const expiryTimer = window.setTimeout(() => {
+    // Staleness alone never reopens the gate: a re-certification that is merely
+    // slow must not blank a ceremony that is already under way. Only a verdict
+    // (blocked/error, handled by the certification effect) or a certification
+    // this old gives up on the previously certified boundary.
+    const graceTimer = window.setTimeout(() => {
       setServerReadiness((current) => (
-        current?.status === 'ready' && current.expiresAt <= Date.now()
-          ? null
-          : current
+        hasCertificationLapsed(current, Date.now()) ? null : current
       ))
-    }, expiryDelay)
+    }, graceDelay)
 
     return () => {
       window.clearTimeout(refreshTimer)
-      window.clearTimeout(expiryTimer)
+      window.clearTimeout(graceTimer)
     }
   }, [serverReadiness])
 
@@ -373,11 +381,17 @@ function PrivyCustomAuthReadinessBoundary({ children }: PrivyProviderProps) {
     )
   }
 
-  if (!jwtReadiness.ready) {
+  const verdict = readinessGateVerdict({
+    state: serverReadiness,
+    requestKey,
+    jwtReady: jwtReadiness.ready,
+  })
+
+  if (verdict === 'jwt-blocked') {
     return <ReadinessBlock issue={issueForJwtReadiness(jwtReadiness.code)} />
   }
 
-  if (!serverReadiness || serverReadiness.key !== requestKey) {
+  if (verdict === 'certifying') {
     return (
       <ReadinessBlock
         issue={{
@@ -389,7 +403,7 @@ function PrivyCustomAuthReadinessBoundary({ children }: PrivyProviderProps) {
     )
   }
 
-  if (serverReadiness.status === 'blocked' || serverReadiness.status === 'error') {
+  if (verdict === 'server-blocked' && serverReadiness && serverReadiness.status !== 'ready') {
     return <ReadinessBlock issue={issueForServerReadiness(serverReadiness.code)} />
   }
 
