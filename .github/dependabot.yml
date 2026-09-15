@@ -1,13 +1,15 @@
 version: 2
 updates:
-  # Enable version updates for npm
+  # Dependabot version-update PRs are intentionally paused to reduce
+  # GitHub Actions usage and unnecessary CI spend. Set this limit above
+  # zero when automated dependency PRs are needed again.
   - package-ecosystem: "npm"
     directory: "/"
     schedule:
       interval: "weekly"
       day: "monday"
       time: "09:00"
-    open-pull-requests-limit: 10
+    open-pull-requests-limit: 0
     reviewers:
       - "ctg-one/dev-team"
     assignees:
@@ -27,12 +29,13 @@ updates:
         versions:
           - ">=7.0.0 <8.0.0"
 
-  # GitHub Actions updates
+  # GitHub Actions dependency PRs are paused for the same cost-control reason.
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "weekly"
       day: "monday"
+    open-pull-requests-limit: 0
     commit-message:
       prefix: "chore(ci)"
     labels:
