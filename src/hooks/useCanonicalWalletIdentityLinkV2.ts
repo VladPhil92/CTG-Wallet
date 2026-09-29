@@ -73,6 +73,13 @@ export function useCanonicalWalletIdentityLink() {
   const { ready: privyReady, authenticated: privyAuthenticated } = usePrivy()
   const { state: jwtLinkState } = useLinkJwtAccount()
   const base = useCanonicalWalletIdentityLinkV1()
+  const {
+    error: baseError,
+    featureEnabled,
+    isPending,
+    mutate,
+    phase,
+  } = base
   const autoResumeAttemptedRef = useRef<string | null>(null)
 
   const providerDiagnosticCode = useMemo(
@@ -83,14 +90,14 @@ export function useCanonicalWalletIdentityLink() {
   useEffect(() => {
     const canonicalUserId = canonical.user?.id ?? null
     if (
-      !base.featureEnabled
+      !featureEnabled
       || !canonical.isAuthenticated
       || !canonicalUserId
       || !privyReady
       || !privyAuthenticated
-      || base.isPending
-      || base.phase !== 'idle'
-      || base.error
+      || isPending
+      || phase !== 'idle'
+      || baseError
       || providerDiagnosticCode
     ) {
       return
@@ -102,30 +109,30 @@ export function useCanonicalWalletIdentityLink() {
     void hasValidLegacyIdentityCheckpoint(canonicalUserId).then((valid) => {
       if (cancelled || !valid) return
 
-      // Mark before mutating. A provider/server conflict settles into base.error
+      // Mark before mutating. A provider/server conflict settles into baseError
       // and providerDiagnosticCode, so this mounted tree cannot create a loop.
       autoResumeAttemptedRef.current = canonicalUserId
-      base.mutate('legacy_preserve')
+      mutate('legacy_preserve')
     })
 
     return () => {
       cancelled = true
     }
   }, [
-    base.error,
-    base.featureEnabled,
-    base.isPending,
-    base.mutate,
-    base.phase,
+    baseError,
     canonical.isAuthenticated,
     canonical.user?.id,
+    featureEnabled,
+    isPending,
+    mutate,
+    phase,
     privyAuthenticated,
     privyReady,
     providerDiagnosticCode,
   ])
 
   const observedError = useMemo(() => {
-    const baseCode = errorCode(base.error)
+    const baseCode = errorCode(baseError)
 
     // Provider-side custom-auth errors are not retryable from the browser.
     // Collapse them into the existing operator-review gate so the UI cannot
@@ -144,8 +151,8 @@ export function useCanonicalWalletIdentityLink() {
       return new CanonicalWalletApiError('LEGACY_PROVIDER_IDENTITY_MISMATCH', 409)
     }
 
-    return base.error
-  }, [base.error, providerDiagnosticCode])
+    return baseError
+  }, [baseError, providerDiagnosticCode])
 
   return {
     ...base,
