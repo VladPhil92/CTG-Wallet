@@ -17,14 +17,14 @@ const tsconfig = JSON.parse(read('tsconfig.json'))
 assert(
   facade.includes('hasValidLegacyIdentityCheckpoint')
     && facade.includes('privyAuthenticated')
-    && facade.includes("base.mutate('legacy_preserve')")
+    && facade.includes("mutate('legacy_preserve')")
     && facade.includes('autoResumeAttemptedRef.current = canonicalUserId'),
   'Facade must resume a verified historical Privy session after an OTP-triggered remount.',
 )
 assert(
-  facade.includes('base.isPending')
-    && facade.includes("base.phase !== 'idle'")
-    && facade.includes('base.error')
+  facade.includes('isPending')
+    && facade.includes("phase !== 'idle'")
+    && facade.includes('baseError')
     && facade.includes('providerDiagnosticCode'),
   'Auto-resume must remain one-shot and blocked by active, failed, or provider-conflict states.',
 )
