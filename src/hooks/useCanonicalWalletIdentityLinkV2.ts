@@ -1,5 +1,7 @@
-import { useMemo } from 'react'
-import { useLinkJwtAccount } from '@privy-io/react-auth'
+import { useEffect, useMemo, useRef } from 'react'
+import { useLinkJwtAccount, usePrivy } from '@privy-io/react-auth'
+import { useCanonicalAuth } from '@/providers/CanonicalAuthProvider'
+import { hasValidLegacyIdentityCheckpoint } from '@/services/legacyIdentityContinuity'
 import { CanonicalWalletApiError } from '@/services/canonicalWalletApi'
 import {
   useCanonicalWalletIdentityLink as useCanonicalWalletIdentityLinkV1,
@@ -55,26 +57,72 @@ function providerFailureCode(state: unknown): string | null {
 }
 
 /**
- * Fail-closed diagnostic facade for canonical wallet identity linking.
+ * Resumable, fail-closed orchestration facade for legacy wallet convergence.
  *
- * The previous V2 implementation automatically re-entered `legacy_preserve`
- * after an OTP-triggered React remount. That recovery was safe with respect to
- * wallet authority, but it could repeatedly revisit an unresolved Privy account
- * ownership conflict and produce a user-visible loop.
+ * If the Privy modal authenticates successfully but React/Privy remounts before
+ * the original mutation receives `onComplete`, the privacy-safe checkpoint from
+ * the explicit ceremony survives in sessionStorage. Once Privy restores that
+ * existing authenticated session, this facade resumes `legacy_preserve` exactly
+ * once per mounted canonical user. The base hook then verifies the historical
+ * embedded wallet and CTG One provider ownership before any custom-auth link.
  *
- * This facade deliberately performs NO automatic mutation. A historical Privy
- * login or custom-auth failure must settle into a terminal, observable state.
- * The only path that may mutate identity is the explicit user-initiated V1
- * ceremony, and server-side CTG One verification remains the authority boundary.
+ * Provider ownership conflicts remain terminal and are never auto-retried.
  */
 export function useCanonicalWalletIdentityLink() {
+  const canonical = useCanonicalAuth()
+  const { ready: privyReady, authenticated: privyAuthenticated } = usePrivy()
   const { state: jwtLinkState } = useLinkJwtAccount()
   const base = useCanonicalWalletIdentityLinkV1()
+  const autoResumeAttemptedRef = useRef<string | null>(null)
 
   const providerDiagnosticCode = useMemo(
     () => providerFailureCode(jwtLinkState),
     [jwtLinkState],
   )
+
+  useEffect(() => {
+    const canonicalUserId = canonical.user?.id ?? null
+    if (
+      !base.featureEnabled
+      || !canonical.isAuthenticated
+      || !canonicalUserId
+      || !privyReady
+      || !privyAuthenticated
+      || base.isPending
+      || base.phase !== 'idle'
+      || base.error
+      || providerDiagnosticCode
+    ) {
+      return
+    }
+
+    if (autoResumeAttemptedRef.current === canonicalUserId) return
+
+    let cancelled = false
+    void hasValidLegacyIdentityCheckpoint(canonicalUserId).then((valid) => {
+      if (cancelled || !valid) return
+
+      // Mark before mutating. A provider/server conflict settles into base.error
+      // and providerDiagnosticCode, so this mounted tree cannot create a loop.
+      autoResumeAttemptedRef.current = canonicalUserId
+      base.mutate('legacy_preserve')
+    })
+
+    return () => {
+      cancelled = true
+    }
+  }, [
+    base.error,
+    base.featureEnabled,
+    base.isPending,
+    base.mutate,
+    base.phase,
+    canonical.isAuthenticated,
+    canonical.user?.id,
+    privyAuthenticated,
+    privyReady,
+    providerDiagnosticCode,
+  ])
 
   const observedError = useMemo(() => {
     const baseCode = errorCode(base.error)
