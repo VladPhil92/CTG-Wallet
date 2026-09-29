@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   getIdentityToken,
@@ -25,6 +25,7 @@ import { CANONICAL_WALLET_QUERY_KEY } from './useCanonicalWalletOverview'
 
 const LEGACY_PRIVY_LOGIN_TIMEOUT_MS = 5 * 60 * 1000
 const PRIVY_CUSTOM_AUTH_LINK_TIMEOUT_MS = 20 * 1000
+const PRIVY_AUTHENTICATED_RECOVERY_DELAYS_MS = [0, 1_000, 2_000, 3_000] as const
 const EVM_ADDRESS = /^0x[0-9a-fA-F]{40}$/
 
 type LegacyLoginCompletion = {
@@ -77,6 +78,11 @@ async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, timeoutCod
   } finally {
     if (timeoutId) clearTimeout(timeoutId)
   }
+}
+
+function wait(ms: number): Promise<void> {
+  if (ms <= 0) return Promise.resolve()
+  return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -211,11 +217,11 @@ function snapshotFromUser(user: unknown): HistoricalProviderSnapshot | null {
 /**
  * Explicit trusted identity-link mutation for CTG One Wallet.
  *
- * Legacy convergence is intentionally linear: authenticate the historical Privy
- * principal once, verify server-side ownership before any custom-auth link, link
- * at most once when the registry proves the custom-auth id is free, refresh the
- * signed identity once, then persist through CTG One. There is no automatic
- * provider retry/resume loop in this hook.
+ * Legacy convergence is resumable across both a lost Privy onComplete callback
+ * and a React/PWA remount. The historical embedded wallet remains the invariant:
+ * recovery only proceeds after Privy reports an authenticated existing session,
+ * CTG One verifies provider ownership, and the signed Privy identity token proves
+ * the canonical custom-auth relationship. No recovery path creates a new wallet.
  */
 export function useCanonicalWalletIdentityLink() {
   const canonical = useCanonicalAuth()
@@ -231,7 +237,7 @@ export function useCanonicalWalletIdentityLink() {
   const pendingLegacyLoginRef = useRef<PendingLegacyLogin | null>(null)
   const [phase, setPhase] = useState<CanonicalWalletIdentityLinkPhase>('idle')
 
-  const settleLegacyLogin = (result: { value?: LegacyLoginCompletion; error?: Error }) => {
+  const settleLegacyLogin = useCallback((result: { value?: LegacyLoginCompletion; error?: Error }) => {
     const pending = pendingLegacyLoginRef.current
     if (!pending) return
 
@@ -239,7 +245,7 @@ export function useCanonicalWalletIdentityLink() {
     pendingLegacyLoginRef.current = null
     if (result.error) pending.reject(result.error)
     else if (result.value) pending.resolve(result.value)
-  }
+  }, [])
 
   const { login } = useLogin({
     onComplete: ({ user, isNewUser }) => {
@@ -257,6 +263,62 @@ export function useCanonicalWalletIdentityLink() {
       })
     },
   })
+
+  // Privy can establish the authenticated session even when its modal callback
+  // is lost during a provider/React remount. Recover from the authoritative
+  // authenticated provider state instead of leaving the mutation waiting five
+  // minutes or asking the user for another OTP. This only runs while an explicit
+  // legacy ceremony is already pending in this mounted tree.
+  useEffect(() => {
+    if (
+      phase !== 'authenticating_privy'
+      || !privyReady
+      || !privyAuthenticated
+      || !pendingLegacyLoginRef.current
+    ) {
+      return
+    }
+
+    let cancelled = false
+
+    const recoverAuthenticatedSession = async () => {
+      for (const delayMs of PRIVY_AUTHENTICATED_RECOVERY_DELAYS_MS) {
+        if (cancelled || !pendingLegacyLoginRef.current) return
+        await wait(delayMs)
+        if (cancelled || !pendingLegacyLoginRef.current) return
+
+        try {
+          const refreshedUser = await refreshUser()
+          const snapshot = snapshotFromUser(refreshedUser)
+          if (!snapshot) continue
+
+          settleLegacyLogin({
+            value: {
+              privyUserId: snapshot.privyUserId,
+              isNewUser: false,
+            },
+          })
+          return
+        } catch (error) {
+          if (error instanceof CanonicalWalletApiError) {
+            settleLegacyLogin({ error })
+            return
+          }
+        }
+      }
+
+      if (!cancelled && pendingLegacyLoginRef.current) {
+        settleLegacyLogin({
+          error: new CanonicalWalletApiError('PRIVY_IDENTITY_REFRESH_FAILED', 409),
+        })
+      }
+    }
+
+    void recoverAuthenticatedSession()
+    return () => {
+      cancelled = true
+    }
+  }, [phase, privyAuthenticated, privyReady, refreshUser, settleLegacyLogin])
 
   const featureEnabled =
     import.meta.env.VITE_CANONICAL_WALLET_IDENTITY_LINK_ENABLED === 'true' &&
@@ -428,14 +490,19 @@ export function useCanonicalWalletIdentityLink() {
 
           const continuityValid = await hasValidLegacyIdentityCheckpoint(canonical.user.id)
           if (continuityValid) {
+            // A valid checkpoint means this authenticated Privy session belongs
+            // to an already-started explicit ceremony. Never log it out and open
+            // another OTP just because one refresh is imperfect; fail closed and
+            // let the resumable boundary try again from provider state.
             try {
               historicalUser = await refreshUser()
             } catch {
-              historicalUser = null
+              throw new CanonicalWalletApiError('PRIVY_IDENTITY_REFRESH_FAILED', 409)
             }
-          }
-
-          if (!historicalUser) {
+            if (!historicalUser) {
+              throw new CanonicalWalletApiError('LEGACY_EMBEDDED_WALLET_NOT_FOUND', 409)
+            }
+          } else {
             clearLegacyIdentityCheckpoint()
             await logout()
           }
