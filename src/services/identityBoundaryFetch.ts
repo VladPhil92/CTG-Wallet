@@ -73,7 +73,7 @@ export async function fetchIdentityBoundary(
       }
 
       return response
-    } catch (error) {
+    } catch {
       if (options.signal?.aborted) {
         throw new IdentityBoundaryFetchError('aborted')
       }
