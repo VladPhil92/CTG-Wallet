@@ -81,17 +81,21 @@ for (const forbidden of [
   }
 }
 
+// The mutating historical-link path must prove server ownership before invoking
+// Privy custom-auth. Resume paths can bootstrap without another preflight only
+// after the provider relationship is already cryptographically matched; the
+// backend bootstrap independently verifies the signed identity token again.
 const ownershipIndex = hook.indexOf('await inspectCanonicalPrivyOwnership(')
 const linkIndex = hook.indexOf('linkWithCustomJwt(accessToken)')
-const convergenceIndex = hook.indexOf('await getConvergedIdentityToken(')
-const bootstrapIndex = hook.indexOf('await bootstrapCanonicalLegacyWalletIdentity(')
+const convergenceAfterLinkIndex = hook.indexOf('await getConvergedIdentityToken(', linkIndex)
+const bootstrapAfterLinkIndex = hook.indexOf('await bootstrapCanonicalLegacyWalletIdentity(', convergenceAfterLinkIndex)
 if (!(
   ownershipIndex >= 0
   && linkIndex > ownershipIndex
-  && convergenceIndex > linkIndex
-  && bootstrapIndex > convergenceIndex
+  && convergenceAfterLinkIndex > linkIndex
+  && bootstrapAfterLinkIndex > convergenceAfterLinkIndex
 )) {
-  throw new Error('identity ceremony must preflight ownership before custom-auth mutation, converge signed identity, then persist canonically')
+  throw new Error('mutating legacy ceremony must preflight ownership before custom-auth, then converge signed identity before canonical persistence')
 }
 
 const platformGate = String(pkg.scripts?.['test:platform'] ?? '')
