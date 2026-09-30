@@ -7,6 +7,7 @@ const files = {
   ownership: path.join(root, 'src/services/canonicalPrivyOwnershipApi.ts'),
   bootstrap: path.join(root, 'src/services/canonicalLegacyWalletClaimApi.ts'),
   consistency: path.join(root, 'src/services/canonicalIdentityConsistency.ts'),
+  observability: path.join(root, 'src/services/walletIdentityObservability.ts'),
   hook: path.join(root, 'src/hooks/useCanonicalWalletIdentityLink.ts'),
   packageJson: path.join(root, 'package.json'),
 }
@@ -21,6 +22,7 @@ const transport = fs.readFileSync(files.transport, 'utf8')
 const ownership = fs.readFileSync(files.ownership, 'utf8')
 const bootstrap = fs.readFileSync(files.bootstrap, 'utf8')
 const consistency = fs.readFileSync(files.consistency, 'utf8')
+const observability = fs.readFileSync(files.observability, 'utf8')
 const hook = fs.readFileSync(files.hook, 'utf8')
 const pkg = JSON.parse(fs.readFileSync(files.packageJson, 'utf8'))
 
@@ -99,6 +101,12 @@ requireFragments(consistency, 'canonical final consistency boundary', [
   'account.legacyPreserved',
   "'LEGACY_WALLET_PRESERVATION_FAILED'",
   'POSTCONDITION_CONVERGENCE_DELAYS_MS',
+])
+
+requireFragments(observability, 'canonical verification observability', [
+  "export type WalletIdentityObservedPhase =",
+  "| 'verifying_canonical_identity'",
+  "scope.setTag('ctg.wallet.identity_stage', stage)",
 ])
 
 // The mutating historical-link path must prove server ownership before invoking

@@ -8,6 +8,7 @@ export type WalletIdentityObservedPhase =
   | 'linking_custom_auth'
   | 'refreshing_privy_identity'
   | 'persisting_canonical_identity'
+  | 'verifying_canonical_identity'
   | 'refreshing_canonical_read_model'
   | 'complete'
 
