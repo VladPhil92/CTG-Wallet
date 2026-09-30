@@ -59,14 +59,10 @@ function providerFailureCode(state: unknown): string | null {
 /**
  * Resumable, fail-closed orchestration facade for legacy wallet convergence.
  *
- * If the Privy modal authenticates successfully but React/Privy remounts before
- * the original mutation receives `onComplete`, the privacy-safe checkpoint from
- * the explicit ceremony survives in sessionStorage. Once Privy restores that
- * existing authenticated session, this facade resumes `legacy_preserve` exactly
- * once per mounted canonical user. The base hook then verifies the historical
- * embedded wallet and CTG One provider ownership before any custom-auth link.
- *
- * Provider ownership conflicts remain terminal and are never auto-retried.
+ * Provider ownership conflict is the only provider-side diagnostic promoted to
+ * the terminal operator-review gate. Timeout, refresh and propagation failures
+ * remain resumable so a valid continuity checkpoint can continue the existing
+ * authenticated Privy ceremony without asking for another OTP.
  */
 export function useCanonicalWalletIdentityLink() {
   const canonical = useCanonicalAuth()
@@ -109,8 +105,6 @@ export function useCanonicalWalletIdentityLink() {
     void hasValidLegacyIdentityCheckpoint(canonicalUserId).then((valid) => {
       if (cancelled || !valid) return
 
-      // Mark before mutating. A provider/server conflict settles into baseError
-      // and providerDiagnosticCode, so this mounted tree cannot create a loop.
       autoResumeAttemptedRef.current = canonicalUserId
       mutate('legacy_preserve')
     })
@@ -134,24 +128,22 @@ export function useCanonicalWalletIdentityLink() {
   const observedError = useMemo(() => {
     const baseCode = errorCode(baseError)
 
-    // Provider-side custom-auth errors are not retryable from the browser.
-    // Collapse them into the existing operator-review gate so the UI cannot
-    // offer another OTP/relink action. Keep the sanitized provider code as a
-    // separate diagnostic field for observability and future server reconciliation.
-    if (providerDiagnosticCode) {
-      return new CanonicalWalletApiError('LEGACY_PROVIDER_IDENTITY_MISMATCH', 409)
-    }
-
     if (
-      baseCode === 'PRIVY_CUSTOM_AUTH_LINK_FAILED'
-      || baseCode === 'PRIVY_CUSTOM_AUTH_LINK_TIMEOUT'
-      || baseCode === 'PRIVY_IDENTITY_RELATIONSHIP_PENDING'
-      || baseCode === 'PRIVY_IDENTITY_REFRESH_FAILED'
+      providerDiagnosticCode === 'PRIVY_IDENTITY_OWNERSHIP_CONFLICT'
+      || baseCode === 'LEGACY_PROVIDER_IDENTITY_MISMATCH'
     ) {
       return new CanonicalWalletApiError('LEGACY_PROVIDER_IDENTITY_MISMATCH', 409)
     }
 
-    return baseError
+    // Preserve the base hook's resumable convergence codes. The gate already
+    // presents these as “Reanudar sin reiniciar el OTP”.
+    if (baseError) return baseError
+
+    if (providerDiagnosticCode) {
+      return new CanonicalWalletApiError(providerDiagnosticCode, 409)
+    }
+
+    return null
   }, [baseError, providerDiagnosticCode])
 
   return {
