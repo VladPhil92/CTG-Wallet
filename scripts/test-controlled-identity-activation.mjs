@@ -167,7 +167,7 @@ assert.ok(
   'Successful canonical persistence must clear the short-lived OTP continuity checkpoint.',
 )
 
-const readyToLinkIndex = identityLink.indexOf("if (ownership.state === 'ready_to_link')")
+const readyToLinkIndex = identityLink.indexOf("ownership.state === 'ready_to_link'")
 assert.ok(
   readyToLinkIndex > ownershipIndex && customAuthLinkIndex > readyToLinkIndex,
   'Exactly one custom-auth link is permitted only when the server proves the canonical custom-auth identifier is free.',
