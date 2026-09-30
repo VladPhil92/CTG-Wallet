@@ -9,6 +9,10 @@ import {
   useUser,
 } from '@privy-io/react-auth'
 import { useCanonicalAuth } from '@/providers/CanonicalAuthProvider'
+import {
+  requireFreshCanonicalAccessToken,
+  verifyLegacyCanonicalIdentityPostcondition,
+} from '@/services/canonicalIdentityConsistency'
 import { bootstrapCanonicalLegacyWalletIdentity } from '@/services/canonicalLegacyWalletClaimApi'
 import { inspectCanonicalPrivyOwnership } from '@/services/canonicalPrivyOwnershipApi'
 import {
@@ -55,6 +59,7 @@ export type CanonicalWalletIdentityLinkPhase =
   | 'linking_custom_auth'
   | 'refreshing_privy_identity'
   | 'persisting_canonical_identity'
+  | 'verifying_canonical_identity'
   | 'refreshing_canonical_read_model'
   | 'complete'
 
@@ -64,6 +69,7 @@ const PHASE_LABELS: Record<CanonicalWalletIdentityLinkPhase, string> = {
   linking_custom_auth: 'Vinculando identidad CTG One…',
   refreshing_privy_identity: 'Actualizando identidad segura…',
   persisting_canonical_identity: 'Registrando wallet canónica…',
+  verifying_canonical_identity: 'Verificando persistencia canónica…',
   refreshing_canonical_read_model: 'Comprobando paridad Web ↔ PWA…',
   complete: 'Wallet vinculada correctamente',
 }
@@ -444,7 +450,6 @@ export function useCanonicalWalletIdentityLink() {
 
   const resumeAuthenticatedLegacySession = async (
     canonicalUserId: string,
-    accessToken: string,
   ): Promise<boolean> => {
     if (!privyAuthenticated) return false
 
@@ -472,7 +477,23 @@ export function useCanonicalWalletIdentityLink() {
     )
 
     setPhase('persisting_canonical_identity')
+    let accessToken = await requireFreshCanonicalAccessToken(
+      canonical.getAccessToken,
+      canonicalUserId,
+    )
     await bootstrapCanonicalLegacyWalletIdentity(accessToken, refreshedIdentityToken)
+
+    setPhase('verifying_canonical_identity')
+    accessToken = await requireFreshCanonicalAccessToken(
+      canonical.getAccessToken,
+      canonicalUserId,
+    )
+    await verifyLegacyCanonicalIdentityPostcondition(accessToken, {
+      canonicalUserId,
+      historicalPrivyUserId: snapshot.privyUserId,
+      historicalWalletAddress: snapshot.walletAddress,
+    })
+
     clearLegacyIdentityCheckpoint()
     return true
   }
@@ -489,10 +510,11 @@ export function useCanonicalWalletIdentityLink() {
         throw new CanonicalWalletApiError('PRIVY_SESSION_REQUIRED', 401)
       }
 
-      const accessToken = await canonical.getAccessToken()
-      if (!accessToken) {
-        throw new CanonicalWalletApiError('CANONICAL_SESSION_REQUIRED', 401)
-      }
+      const canonicalUserId = canonical.user.id
+      let accessToken = await requireFreshCanonicalAccessToken(
+        canonical.getAccessToken,
+        canonicalUserId,
+      )
 
       if (linkMode === 'legacy_preserve') {
         let historicalUser: unknown | null = null
@@ -501,7 +523,6 @@ export function useCanonicalWalletIdentityLink() {
         if (privyAuthenticated) {
           const resumed = await resumeAuthenticatedLegacySession(
             canonical.user.id,
-            accessToken,
           )
           if (resumed) return
 
@@ -546,6 +567,10 @@ export function useCanonicalWalletIdentityLink() {
 
         let ownership
         try {
+          accessToken = await requireFreshCanonicalAccessToken(
+            canonical.getAccessToken,
+            canonicalUserId,
+          )
           ownership = await inspectCanonicalPrivyOwnership(
             accessToken,
             snapshot.privyUserId,
@@ -555,6 +580,7 @@ export function useCanonicalWalletIdentityLink() {
           if (error instanceof CanonicalWalletApiError && error.status === 409) {
             clearLegacyIdentityCheckpoint()
             await logout()
+            if (error.code === 'CANONICAL_SESSION_CHANGED') throw error
             throw new CanonicalWalletApiError('LEGACY_PROVIDER_IDENTITY_MISMATCH', 409)
           }
           throw error
@@ -581,6 +607,10 @@ export function useCanonicalWalletIdentityLink() {
 
           let linkedUser: unknown | null = null
           try {
+            accessToken = await requireFreshCanonicalAccessToken(
+              canonical.getAccessToken,
+              canonicalUserId,
+            )
             const result = await withTimeout(
               linkWithCustomJwt(accessToken),
               PRIVY_CUSTOM_AUTH_LINK_TIMEOUT_MS,
@@ -589,12 +619,23 @@ export function useCanonicalWalletIdentityLink() {
             linkedUser = result.user
             await armLegacyIdentityCheckpoint(canonical.user.id)
           } catch (linkError) {
+            if (
+              linkError instanceof CanonicalWalletApiError
+              && (linkError.code === 'CANONICAL_SESSION_CHANGED' || linkError.status === 401)
+            ) {
+              throw linkError
+            }
+
             // A provider timeout is ambiguous: Privy may have committed the link
             // after the browser stopped waiting. Re-query CTG One before deciding.
             await armLegacyIdentityCheckpoint(canonical.user.id)
 
             let recoveryOwnership
             try {
+              accessToken = await requireFreshCanonicalAccessToken(
+                canonical.getAccessToken,
+                canonicalUserId,
+              )
               recoveryOwnership = await inspectCanonicalPrivyOwnership(
                 accessToken,
                 historicalUserId,
@@ -604,6 +645,7 @@ export function useCanonicalWalletIdentityLink() {
               if (recoveryError instanceof CanonicalWalletApiError && recoveryError.status === 409) {
                 clearLegacyIdentityCheckpoint()
                 await logout()
+                if (recoveryError.code === 'CANONICAL_SESSION_CHANGED') throw recoveryError
                 throw new CanonicalWalletApiError('LEGACY_PROVIDER_IDENTITY_MISMATCH', 409)
               }
               throw recoveryError
@@ -654,10 +696,26 @@ export function useCanonicalWalletIdentityLink() {
         )
 
         setPhase('persisting_canonical_identity')
+        accessToken = await requireFreshCanonicalAccessToken(
+          canonical.getAccessToken,
+          canonicalUserId,
+        )
         await bootstrapCanonicalLegacyWalletIdentity(
           accessToken,
           refreshedIdentityToken,
         )
+
+        setPhase('verifying_canonical_identity')
+        accessToken = await requireFreshCanonicalAccessToken(
+          canonical.getAccessToken,
+          canonicalUserId,
+        )
+        await verifyLegacyCanonicalIdentityPostcondition(accessToken, {
+          canonicalUserId,
+          historicalPrivyUserId: historicalUserId,
+          historicalWalletAddress,
+        })
+
         clearLegacyIdentityCheckpoint()
         return
       }
@@ -669,6 +727,10 @@ export function useCanonicalWalletIdentityLink() {
         throw new CanonicalWalletApiError('PRIVY_IDENTITY_TOKEN_REQUIRED', 401)
       }
 
+      accessToken = await requireFreshCanonicalAccessToken(
+        canonical.getAccessToken,
+        canonicalUserId,
+      )
       await linkCanonicalWalletIdentity(
         accessToken,
         identityToken,
