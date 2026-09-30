@@ -13,6 +13,13 @@ type LegacyIdentityExpectation = {
   historicalWalletAddress: string
 }
 
+const POSTCONDITION_CONVERGENCE_DELAYS_MS = [0, 300, 700, 1_500, 2_500] as const
+
+function wait(ms: number): Promise<void> {
+  if (ms <= 0) return Promise.resolve()
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' && !Array.isArray(value)
     ? value as Record<string, unknown>
@@ -103,22 +110,48 @@ export function assertLegacyCanonicalIdentityPostcondition(
   }
 }
 
+function isRetryablePostconditionError(error: unknown): boolean {
+  return error instanceof CanonicalWalletApiError
+    && (
+      error.code === 'CANONICAL_IDENTITY_POSTCONDITION_FAILED'
+      || error.code === 'LEGACY_WALLET_PRESERVATION_FAILED'
+    )
+}
+
 /**
- * Read-after-write certification for the legacy convergence ceremony.
+ * Bounded read-after-write certification for the legacy convergence ceremony.
  * Success is not inferred from HTTP 200 alone: CTG One must prove that the
  * historical Privy principal owns the expected wallet and its canonical read
  * model must expose that exact wallet as the single verified primary legacy
- * embedded account for the same CTG One user.
+ * embedded account for the same CTG One user. A short bounded convergence
+ * window tolerates normal read-model propagation without hiding conflicts.
  */
 export async function verifyLegacyCanonicalIdentityPostcondition(
   accessToken: string,
   expected: LegacyIdentityExpectation,
 ): Promise<void> {
-  const ownership = await inspectCanonicalPrivyOwnership(
-    accessToken,
-    expected.historicalPrivyUserId,
-    expected.historicalWalletAddress,
+  let lastError: unknown = new CanonicalWalletApiError(
+    'CANONICAL_IDENTITY_POSTCONDITION_FAILED',
+    409,
   )
-  const overview = await fetchCanonicalWalletOverview(accessToken)
-  assertLegacyCanonicalIdentityPostcondition(overview, ownership, expected)
+
+  for (const delayMs of POSTCONDITION_CONVERGENCE_DELAYS_MS) {
+    await wait(delayMs)
+
+    try {
+      const ownership = await inspectCanonicalPrivyOwnership(
+        accessToken,
+        expected.historicalPrivyUserId,
+        expected.historicalWalletAddress,
+      )
+      const overview = await fetchCanonicalWalletOverview(accessToken)
+      assertLegacyCanonicalIdentityPostcondition(overview, ownership, expected)
+      return
+    } catch (error) {
+      if (!isRetryablePostconditionError(error)) throw error
+      lastError = error
+    }
+  }
+
+  throw lastError
 }
