@@ -1,0 +1,109 @@
+import fs from 'node:fs'
+import path from 'node:path'
+
+const root = process.cwd()
+const files = {
+  transport: path.join(root, 'src/services/identityBoundaryFetch.ts'),
+  ownership: path.join(root, 'src/services/canonicalPrivyOwnershipApi.ts'),
+  bootstrap: path.join(root, 'src/services/canonicalLegacyWalletClaimApi.ts'),
+  hook: path.join(root, 'src/hooks/useCanonicalWalletIdentityLink.ts'),
+  packageJson: path.join(root, 'package.json'),
+}
+
+for (const [label, file] of Object.entries(files)) {
+  if (!fs.existsSync(file)) {
+    throw new Error(`identity network boundary ${label} file missing: ${path.relative(root, file)}`)
+  }
+}
+
+const transport = fs.readFileSync(files.transport, 'utf8')
+const ownership = fs.readFileSync(files.ownership, 'utf8')
+const bootstrap = fs.readFileSync(files.bootstrap, 'utf8')
+const hook = fs.readFileSync(files.hook, 'utf8')
+const pkg = JSON.parse(fs.readFileSync(files.packageJson, 'utf8'))
+
+function requireFragments(source, label, fragments) {
+  for (const fragment of fragments) {
+    if (!source.includes(fragment)) {
+      throw new Error(`${label} missing invariant fragment: ${fragment}`)
+    }
+  }
+}
+
+requireFragments(transport, 'bounded identity transport', [
+  "type IdentityBoundaryFailureKind = 'timeout' | 'network' | 'aborted'",
+  'const controller = new AbortController()',
+  'setTimeout(() => {',
+  'controller.abort(',
+  "throw new IdentityBoundaryFetchError('timeout')",
+  "throw new IdentityBoundaryFetchError('network')",
+  "throw new IdentityBoundaryFetchError('aborted')",
+  'retryStatuses.has(response.status)',
+  'attempt + 1 < maxAttempts',
+])
+
+requireFragments(ownership, 'ownership preflight boundary', [
+  "from '@/services/identityBoundaryFetch'",
+  'const OWNERSHIP_PREFLIGHT_TIMEOUT_MS = 12_000',
+  'const OWNERSHIP_PREFLIGHT_TRANSIENT_STATUSES = new Set([502, 503, 504])',
+  'fetchIdentityBoundary(',
+  'maxAttempts: 2',
+  "'PRIVY_OWNERSHIP_PREFLIGHT_TIMEOUT'",
+  "'PRIVY_OWNERSHIP_PREFLIGHT_UNAVAILABLE'",
+  "response.status === 409",
+  "'PRIVY_IDENTITY_OWNERSHIP_CONFLICT'",
+  "credentials: 'omit'",
+])
+
+requireFragments(bootstrap, 'legacy bootstrap boundary', [
+  "from '@/services/identityBoundaryFetch'",
+  'const LEGACY_BOOTSTRAP_TIMEOUT_MS = 15_000',
+  'const LEGACY_BOOTSTRAP_TRANSIENT_STATUSES = new Set([502, 503, 504])',
+  'fetchIdentityBoundary(',
+  'maxAttempts: 2',
+  "'LEGACY_WALLET_CLAIM_TIMEOUT'",
+  "'LEGACY_WALLET_CLAIM_ABORTED'",
+  "'LEGACY_WALLET_CLAIM_UNAVAILABLE'",
+  "'Privy-ID-Token': identityToken",
+  'body: JSON.stringify({})',
+  "credentials: 'omit'",
+])
+
+for (const forbidden of [
+  'historicalWalletAddress:',
+  'historicalPrivyUserId:',
+  'walletAddress:',
+  'providerUserId:',
+  'privyUserId:',
+]) {
+  if (bootstrap.includes(forbidden)) {
+    throw new Error(`legacy bootstrap must not send browser identity provenance: ${forbidden}`)
+  }
+}
+
+// The mutating historical-link path must prove server ownership before invoking
+// Privy custom-auth. Resume paths can bootstrap without another preflight only
+// after the provider relationship is already cryptographically matched; the
+// backend bootstrap independently verifies the signed identity token again.
+const ownershipIndex = hook.indexOf('await inspectCanonicalPrivyOwnership(')
+const linkIndex = hook.indexOf('linkWithCustomJwt(accessToken)')
+const convergenceAfterLinkIndex = hook.indexOf('await getConvergedIdentityToken(', linkIndex)
+const bootstrapAfterLinkIndex = hook.indexOf('await bootstrapCanonicalLegacyWalletIdentity(', convergenceAfterLinkIndex)
+if (!(
+  ownershipIndex >= 0
+  && linkIndex > ownershipIndex
+  && convergenceAfterLinkIndex > linkIndex
+  && bootstrapAfterLinkIndex > convergenceAfterLinkIndex
+)) {
+  throw new Error('mutating legacy ceremony must preflight ownership before custom-auth, then converge signed identity before canonical persistence')
+}
+
+const platformGate = String(pkg.scripts?.['test:platform'] ?? '')
+if (!platformGate.includes('test:identity-network-boundary')) {
+  throw new Error('identity network boundary gate must run in test:platform')
+}
+if (!String(pkg.scripts?.['build:vercel'] ?? '').includes('test-identity-network-boundary.mjs')) {
+  throw new Error('identity network boundary gate must block Vercel production builds')
+}
+
+console.log('Identity decisive network boundary audit: PASS')

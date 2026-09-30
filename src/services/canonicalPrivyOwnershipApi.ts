@@ -1,5 +1,9 @@
 import { getCanonicalWalletProviderOwnershipUrl } from '@/config/ctgOne'
 import { CanonicalWalletApiError } from '@/services/canonicalWalletApi'
+import {
+  fetchIdentityBoundary,
+  IdentityBoundaryFetchError,
+} from '@/services/identityBoundaryFetch'
 
 export type CanonicalPrivyOwnershipState =
   | 'ready_to_link'
@@ -12,6 +16,10 @@ export type CanonicalPrivyOwnershipPreflight = {
   conflictingPrincipalHasEmbeddedWallet?: boolean
   conflictingPrincipalLinkedAccountCount?: number
 }
+
+const OWNERSHIP_PREFLIGHT_TIMEOUT_MS = 12_000
+const OWNERSHIP_PREFLIGHT_RETRY_DELAY_MS = 400
+const OWNERSHIP_PREFLIGHT_TRANSIENT_STATUSES = new Set([502, 503, 504])
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value)
@@ -35,6 +43,10 @@ async function readApiError(response: Response): Promise<CanonicalWalletApiError
  * Read-only server ownership inventory. Browser values are lookup coordinates,
  * never authority: CTG One independently asks Privy who owns the address/custom
  * auth id, and final persistence still requires the signed Privy identity token.
+ *
+ * This decisive boundary is time-bounded. Only pre-mutation transport failures
+ * and explicit gateway/service-unavailable responses are replayed once; 4xx
+ * ownership/authentication decisions are terminal and never retried.
  */
 export async function inspectCanonicalPrivyOwnership(
   accessToken: string,
@@ -44,17 +56,39 @@ export async function inspectCanonicalPrivyOwnership(
   const token = accessToken.trim()
   if (!token) throw new CanonicalWalletApiError('CANONICAL_SESSION_REQUIRED', 401)
 
-  const response = await fetch(getCanonicalWalletProviderOwnershipUrl(), {
-    method: 'POST',
-    headers: {
-      Accept: 'application/json',
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ historicalPrivyUserId, historicalWalletAddress }),
-    cache: 'no-store',
-    credentials: 'omit',
-  })
+  let response: Response
+  try {
+    response = await fetchIdentityBoundary(
+      getCanonicalWalletProviderOwnershipUrl(),
+      {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ historicalPrivyUserId, historicalWalletAddress }),
+        cache: 'no-store',
+        credentials: 'omit',
+      },
+      {
+        timeoutMs: OWNERSHIP_PREFLIGHT_TIMEOUT_MS,
+        maxAttempts: 2,
+        retryDelayMs: OWNERSHIP_PREFLIGHT_RETRY_DELAY_MS,
+        retryStatuses: OWNERSHIP_PREFLIGHT_TRANSIENT_STATUSES,
+      },
+    )
+  } catch (error) {
+    if (error instanceof IdentityBoundaryFetchError) {
+      throw new CanonicalWalletApiError(
+        error.kind === 'timeout'
+          ? 'PRIVY_OWNERSHIP_PREFLIGHT_TIMEOUT'
+          : 'PRIVY_OWNERSHIP_PREFLIGHT_UNAVAILABLE',
+        error.kind === 'timeout' ? 504 : 503,
+      )
+    }
+    throw error
+  }
 
   if (!response.ok) throw await readApiError(response)
 
