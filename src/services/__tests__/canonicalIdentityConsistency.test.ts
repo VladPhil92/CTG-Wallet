@@ -23,7 +23,7 @@ function tokenFor(subject: string) {
 
 function canonicalOverview(address = WALLET): CanonicalWalletOverview {
   return {
-    version: 'ctg-wallet-overview-v1',
+    version: 'ctg-wallet-overview-v2',
     asOf: '2026-09-30T17:00:00.000Z',
     user: {
       id: CANONICAL_USER_ID,
@@ -33,7 +33,7 @@ function canonicalOverview(address = WALLET): CanonicalWalletOverview {
       accountId: 'cop-account',
       currency: 'COP',
       availableBalanceCents: 0,
-      authority: 'ledger',
+      authority: 'ctg_ledger_v2',
       journalPostingEnabled: false,
       updatedAt: '2026-09-30T17:00:00.000Z',
     },
