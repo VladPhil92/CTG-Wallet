@@ -94,7 +94,8 @@ if (!(
   throw new Error('identity ceremony must preflight ownership before custom-auth mutation, converge signed identity, then persist canonically')
 }
 
-if (!String(pkg.scripts?.['test:platform'] ?? '').includes('test-identity-network-boundary.mjs')) {
+const platformGate = String(pkg.scripts?.['test:platform'] ?? '')
+if (!platformGate.includes('test:identity-network-boundary')) {
   throw new Error('identity network boundary gate must run in test:platform')
 }
 if (!String(pkg.scripts?.['build:vercel'] ?? '').includes('test-identity-network-boundary.mjs')) {
