@@ -7,6 +7,8 @@ const [
   packageRaw,
   main,
   observability,
+  identityObservability,
+  identityFacade,
   sendExecution,
   envExample,
   stagingWorkflow,
@@ -18,6 +20,8 @@ const [
   read('package.json'),
   read('src/main.tsx'),
   read('src/services/walletObservability.ts'),
+  read('src/services/walletIdentityObservability.ts'),
+  read('src/hooks/useCanonicalWalletIdentityLinkV2.ts'),
   read('src/services/walletSendExecution.ts'),
   read('.env.example'),
   read('.github/workflows/deploy-staging.yml'),
@@ -107,6 +111,53 @@ for (const forbidden of [
 }
 
 for (const fragment of [
+  "| 'provider_ownership'",
+  "| 'identity_link'",
+  "| 'legacy_bootstrap'",
+  "| 'overview_refresh'",
+  "category: 'ctg.wallet.identity'",
+  "category: 'ctg.wallet.identity.http'",
+  "op: 'ctg.wallet.identity'",
+  "scope.setTag('ctg.wallet.operation', 'identity_convergence')",
+  "captureMessage(\n      'CTG Wallet identity convergence failure'",
+  "url.pathname === '/api/wallet/identity/provider-ownership'",
+  "url.pathname === '/api/wallet/identity/link'",
+  "url.pathname === '/api/wallet/identity/legacy-bootstrap'",
+  "url.pathname === '/api/wallet/overview'",
+  'originalFetch(input, init)',
+]) {
+  assert.ok(identityObservability.includes(fragment), `Identity observability missing invariant: ${fragment}`)
+}
+
+for (const forbidden of [
+  'response.json(',
+  'response.text(',
+  '.headers',
+  'Authorization',
+  'accessToken',
+  'canonicalUserId',
+  'privyUserId',
+  'walletAddress',
+  'identityToken',
+  'destinationAddress',
+  'amountBaseUnits',
+  'txHash',
+]) {
+  assert.ok(!identityObservability.includes(forbidden), `Identity telemetry must not inspect/capture sensitive data: ${forbidden}`)
+}
+
+for (const fragment of [
+  "import {\n  installWalletIdentityFetchObservability,",
+  'observeWalletIdentityAutoResume()',
+  'observeWalletIdentityState({',
+  'lastObservedStateRef',
+  "privyAuthenticated ? 'privy-authenticated' : 'privy-not-authenticated'",
+  "observedErrorCode ?? 'no-error'",
+]) {
+  assert.ok(identityFacade.includes(fragment), `Identity facade missing observability invariant: ${fragment}`)
+}
+
+for (const fragment of [
   "import { observeWalletLocalStage } from '@/services/walletObservability'",
   "return observeWalletLocalStage('broadcast'",
   "'WALLET_BROADCAST_FAILED', authorization.intent.id)",
@@ -160,4 +211,4 @@ for (const fragment of [
   assert.ok(correlationDoc.includes(fragment), `Correlation runbook missing invariant: ${fragment}`)
 }
 
-console.log('CTG One Wallet Production Observability + Correlation V1 invariants: PASS')
+console.log('CTG One Wallet Production Observability + Identity Convergence + Correlation V2 invariants: PASS')
