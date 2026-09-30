@@ -45,18 +45,44 @@ assert(
 )
 assert(
   base.includes('inspectCanonicalPrivyOwnership(')
-    && base.includes("if (ownership.state === 'ready_to_link')")
-    && base.indexOf('inspectCanonicalPrivyOwnership(') < base.indexOf("if (ownership.state === 'ready_to_link')"),
+    && base.includes("ownership.state === 'ready_to_link'")
+    && base.indexOf('inspectCanonicalPrivyOwnership(') < base.indexOf("ownership.state === 'ready_to_link'"),
   'Resumed convergence must still pass CTG One provider-ownership preflight before custom-auth linking.',
+)
+assert(
+  base.includes('PRIVY_IDENTITY_CONVERGENCE_DELAYS_MS')
+    && base.includes('for (const delayMs of PRIVY_IDENTITY_CONVERGENCE_DELAYS_MS)')
+    && base.includes("'PRIVY_IDENTITY_RELATIONSHIP_PENDING'"),
+  'Privy relationship and signed identity-token propagation must use a bounded convergence window.',
+)
+assert(
+  base.includes('await armLegacyIdentityCheckpoint(canonical.user.id)')
+    && base.includes('recoveryOwnership = await inspectCanonicalPrivyOwnership(')
+    && base.includes("recoveryOwnership.state !== 'already_same_principal'")
+    && base.includes("'PRIVY_CUSTOM_AUTH_LINK_TIMEOUT'"),
+  'Custom-auth link timeout must preserve continuity and re-check server ownership before failing.',
+)
+assert(
+  base.includes('linkedRelationship === \'conflict\'')
+    && base.includes("throw new CanonicalWalletApiError('LEGACY_PROVIDER_IDENTITY_MISMATCH', 409)")
+    && base.includes('clearLegacyIdentityCheckpoint()'),
+  'Explicit provider conflicts must remain terminal and clear the continuity checkpoint.',
+)
+assert(
+  base.includes('await bootstrapCanonicalLegacyWalletIdentity(')
+    && base.includes('clearLegacyIdentityCheckpoint()'),
+  'A successful legacy bootstrap must clear the continuity checkpoint.',
+)
+assert(
+  facade.includes("providerDiagnosticCode === 'PRIVY_IDENTITY_OWNERSHIP_CONFLICT'")
+    && facade.includes('if (baseError) return baseError')
+    && !facade.includes("baseCode === 'PRIVY_CUSTOM_AUTH_LINK_TIMEOUT'"),
+  'Only ownership conflict may be promoted to terminal mismatch; transient convergence errors must remain resumable.',
 )
 assert(
   facade.includes("raw.includes('linked_to_another_user')")
     && facade.includes('PRIVY_IDENTITY_OWNERSHIP_CONFLICT'),
   'Facade must detect the Privy ownership-conflict signal explicitly.',
-)
-assert(
-  facade.includes("new CanonicalWalletApiError('LEGACY_PROVIDER_IDENTITY_MISMATCH', 409)"),
-  'Provider-side linking failures must collapse into the operator-review gate instead of another OTP action.',
 )
 assert(
   facade.includes("record.status === 'not-enabled'") && facade.includes("record.status !== 'error'"),
@@ -73,6 +99,10 @@ assert(
   'Vercel production builds must execute the production-integrity gate before compiling.',
 )
 assert(
+  packageJson.includes('node scripts/test-privy-legacy-convergence-resume-v2.mjs'),
+  'The resumable Privy convergence contract must run in the platform quality gate.',
+)
+assert(
   vite.includes('useCanonicalWalletIdentityLinkV2.ts')
     && vite.includes('/^@\\/hooks\\/useCanonicalWalletIdentityLink$/'),
   'Vite must route the canonical link import through the resumable fail-closed facade.',
@@ -83,4 +113,4 @@ assert(
   'TypeScript must resolve the canonical link import to the resumable fail-closed facade.',
 )
 
-console.log('Privy legacy convergence resumable OTP handoff v3 contract: PASS')
+console.log('Privy legacy convergence durable post-link handoff v4 contract: PASS')
