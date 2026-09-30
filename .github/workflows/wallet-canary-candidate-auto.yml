@@ -1,0 +1,67 @@
+name: Auto-dispatch Polygon Canary Candidate
+
+on:
+  push:
+    branches:
+      - master
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: wallet-polygon-canary-candidate-auto-master
+  cancel-in-progress: true
+
+jobs:
+  dispatch-candidate:
+    name: Dispatch non-broadcast candidate for current master
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+
+    steps:
+      - name: Require exact current master HEAD
+        id: head
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = 'refs/heads/master'
+          current_master="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/master" --jq '.object.sha')"
+          if [ "$current_master" != "$GITHUB_SHA" ]; then
+            echo "Master advanced from $GITHUB_SHA to $current_master; the newer push will dispatch its own candidate."
+            echo "dispatch=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "dispatch=true" >> "$GITHUB_OUTPUT"
+
+      - name: Dispatch reviewed candidate workflow
+        if: steps.head.outputs.dispatch == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh workflow run wallet-canary-candidate.yml \
+            --repo "$GITHUB_REPOSITORY" \
+            --ref master
+
+      - name: Confirm exact-SHA candidate run was created
+        if: steps.head.outputs.dispatch == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 12); do
+            run_id="$(
+              gh api "repos/${GITHUB_REPOSITORY}/actions/runs?event=workflow_dispatch&branch=master&per_page=50" \
+                --jq ".workflow_runs[] | select(.name == \"Build Polygon Canary Candidate\" and .head_sha == \"${GITHUB_SHA}\") | .id" \
+                | head -n 1
+            )"
+            if [ -n "$run_id" ]; then
+              echo "Candidate run $run_id created for exact SHA $GITHUB_SHA."
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "No workflow_dispatch candidate run appeared for exact SHA $GITHUB_SHA." >&2
+          exit 1
