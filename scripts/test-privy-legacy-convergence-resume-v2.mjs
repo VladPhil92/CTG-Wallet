@@ -94,9 +94,14 @@ assert(
     && facade.includes('PRIVY_CUSTOM_AUTH_PROVIDER_REJECTED'),
   'Provider failures must be normalized into safe, non-token diagnostic codes.',
 )
+const productionIntegrityIndex = packageJson.indexOf('npm run test:production-integrity')
+const identityNetworkGateIndex = packageJson.indexOf('node scripts/test-identity-network-boundary.mjs')
+const runtimeManifestIndex = packageJson.indexOf('node scripts/write-runtime-manifest.mjs')
 assert(
-  packageJson.includes('npm run test:production-integrity && node scripts/write-runtime-manifest.mjs'),
-  'Vercel production builds must execute the production-integrity gate before compiling.',
+  productionIntegrityIndex >= 0
+    && identityNetworkGateIndex > productionIntegrityIndex
+    && runtimeManifestIndex > identityNetworkGateIndex,
+  'Vercel production builds must run production-integrity and decisive identity-network gates before compiling.',
 )
 assert(
   packageJson.includes('node scripts/test-privy-legacy-convergence-resume-v2.mjs'),
