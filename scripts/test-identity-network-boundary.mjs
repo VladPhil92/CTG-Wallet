@@ -6,6 +6,7 @@ const files = {
   transport: path.join(root, 'src/services/identityBoundaryFetch.ts'),
   ownership: path.join(root, 'src/services/canonicalPrivyOwnershipApi.ts'),
   bootstrap: path.join(root, 'src/services/canonicalLegacyWalletClaimApi.ts'),
+  consistency: path.join(root, 'src/services/canonicalIdentityConsistency.ts'),
   hook: path.join(root, 'src/hooks/useCanonicalWalletIdentityLink.ts'),
   packageJson: path.join(root, 'package.json'),
 }
@@ -19,6 +20,7 @@ for (const [label, file] of Object.entries(files)) {
 const transport = fs.readFileSync(files.transport, 'utf8')
 const ownership = fs.readFileSync(files.ownership, 'utf8')
 const bootstrap = fs.readFileSync(files.bootstrap, 'utf8')
+const consistency = fs.readFileSync(files.consistency, 'utf8')
 const hook = fs.readFileSync(files.hook, 'utf8')
 const pkg = JSON.parse(fs.readFileSync(files.packageJson, 'utf8'))
 
@@ -50,7 +52,7 @@ requireFragments(ownership, 'ownership preflight boundary', [
   'maxAttempts: 2',
   "'PRIVY_OWNERSHIP_PREFLIGHT_TIMEOUT'",
   "'PRIVY_OWNERSHIP_PREFLIGHT_UNAVAILABLE'",
-  "response.status === 409",
+  'response.status === 409',
   "'PRIVY_IDENTITY_OWNERSHIP_CONFLICT'",
   "credentials: 'omit'",
 ])
@@ -81,6 +83,24 @@ for (const forbidden of [
   }
 }
 
+requireFragments(consistency, 'canonical final consistency boundary', [
+  'export async function requireFreshCanonicalAccessToken(',
+  "'CANONICAL_SESSION_EXPIRED'",
+  "'CANONICAL_SESSION_INVALID'",
+  "'CANONICAL_SESSION_CHANGED'",
+  'export async function verifyLegacyCanonicalIdentityPostcondition(',
+  "ownership.state !== 'already_same_principal'",
+  'ownership.historicalWalletOwnerVerified !== true',
+  "overview.identity?.provider !== 'privy'",
+  "overview.identity.status !== 'verified'",
+  "overview.identity.linkMode !== 'legacy_preserve'",
+  "account.accountKind === 'embedded'",
+  'account.isPrimary',
+  'account.legacyPreserved',
+  "'LEGACY_WALLET_PRESERVATION_FAILED'",
+  'POSTCONDITION_CONVERGENCE_DELAYS_MS',
+])
+
 // The mutating historical-link path must prove server ownership before invoking
 // Privy custom-auth. Resume paths can bootstrap without another preflight only
 // after the provider relationship is already cryptographically matched; the
@@ -89,14 +109,33 @@ const ownershipIndex = hook.indexOf('await inspectCanonicalPrivyOwnership(')
 const linkIndex = hook.indexOf('linkWithCustomJwt(accessToken)')
 const convergenceAfterLinkIndex = hook.indexOf('await getConvergedIdentityToken(', linkIndex)
 const bootstrapAfterLinkIndex = hook.indexOf('await bootstrapCanonicalLegacyWalletIdentity(', convergenceAfterLinkIndex)
+const verifyAfterBootstrapIndex = hook.indexOf('await verifyLegacyCanonicalIdentityPostcondition(', bootstrapAfterLinkIndex)
 if (!(
   ownershipIndex >= 0
   && linkIndex > ownershipIndex
   && convergenceAfterLinkIndex > linkIndex
   && bootstrapAfterLinkIndex > convergenceAfterLinkIndex
+  && verifyAfterBootstrapIndex > bootstrapAfterLinkIndex
 )) {
-  throw new Error('mutating legacy ceremony must preflight ownership before custom-auth, then converge signed identity before canonical persistence')
+  throw new Error('mutating legacy ceremony must preflight ownership, link custom auth, converge signed identity, persist canonically, then certify read-after-write state')
 }
+
+const freshTokenBoundaryCount = hook.split('requireFreshCanonicalAccessToken(').length - 1
+if (freshTokenBoundaryCount < 6) {
+  throw new Error(`legacy ceremony must reacquire CTG One auth across decisive boundaries; found ${freshTokenBoundaryCount}`)
+}
+
+const checkpointClearAfterVerifyIndex = hook.indexOf('clearLegacyIdentityCheckpoint()', verifyAfterBootstrapIndex)
+if (checkpointClearAfterVerifyIndex < verifyAfterBootstrapIndex) {
+  throw new Error('legacy continuity checkpoint must remain armed until canonical postcondition verification succeeds')
+}
+
+requireFragments(hook, 'canonical ceremony subject pinning', [
+  'const canonicalUserId = canonical.user.id',
+  "setPhase('verifying_canonical_identity')",
+  'canonical.getAccessToken,',
+  'canonicalUserId,',
+])
 
 const platformGate = String(pkg.scripts?.['test:platform'] ?? '')
 if (!platformGate.includes('test:identity-network-boundary')) {
@@ -106,4 +145,4 @@ if (!String(pkg.scripts?.['build:vercel'] ?? '').includes('test-identity-network
   throw new Error('identity network boundary gate must block Vercel production builds')
 }
 
-console.log('Identity decisive network boundary audit: PASS')
+console.log('Identity decisive network + final consistency boundary audit: PASS')
