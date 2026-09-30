@@ -4,6 +4,11 @@ import { useCanonicalAuth } from '@/providers/CanonicalAuthProvider'
 import { hasValidLegacyIdentityCheckpoint } from '@/services/legacyIdentityContinuity'
 import { CanonicalWalletApiError } from '@/services/canonicalWalletApi'
 import {
+  installWalletIdentityFetchObservability,
+  observeWalletIdentityAutoResume,
+  observeWalletIdentityState,
+} from '@/services/walletIdentityObservability'
+import {
   useCanonicalWalletIdentityLink as useCanonicalWalletIdentityLinkV1,
 } from './useCanonicalWalletIdentityLink'
 
@@ -77,11 +82,16 @@ export function useCanonicalWalletIdentityLink() {
     phase,
   } = base
   const autoResumeAttemptedRef = useRef<string | null>(null)
+  const lastObservedStateRef = useRef<string | null>(null)
 
   const providerDiagnosticCode = useMemo(
     () => providerFailureCode(jwtLinkState),
     [jwtLinkState],
   )
+
+  useEffect(() => {
+    installWalletIdentityFetchObservability()
+  }, [])
 
   useEffect(() => {
     const canonicalUserId = canonical.user?.id ?? null
@@ -106,6 +116,7 @@ export function useCanonicalWalletIdentityLink() {
       if (cancelled || !valid) return
 
       autoResumeAttemptedRef.current = canonicalUserId
+      observeWalletIdentityAutoResume()
       mutate('legacy_preserve')
     })
 
@@ -145,6 +156,40 @@ export function useCanonicalWalletIdentityLink() {
 
     return null
   }, [baseError, providerDiagnosticCode])
+
+  useEffect(() => {
+    const observedErrorCode = errorCode(observedError)
+    const providerStatus = typeof jwtLinkState.status === 'string'
+      ? jwtLinkState.status
+      : null
+    const stateKey = [
+      phase,
+      isPending ? 'pending' : 'settled',
+      privyReady ? 'privy-ready' : 'privy-not-ready',
+      privyAuthenticated ? 'privy-authenticated' : 'privy-not-authenticated',
+      providerStatus ?? 'provider-unknown',
+      observedErrorCode ?? 'no-error',
+    ].join('|')
+
+    if (lastObservedStateRef.current === stateKey) return
+    lastObservedStateRef.current = stateKey
+
+    observeWalletIdentityState({
+      phase,
+      isPending,
+      privyReady,
+      privyAuthenticated,
+      providerStatus,
+      errorCode: observedErrorCode,
+    })
+  }, [
+    isPending,
+    jwtLinkState.status,
+    observedError,
+    phase,
+    privyAuthenticated,
+    privyReady,
+  ])
 
   return {
     ...base,
