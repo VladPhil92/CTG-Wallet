@@ -84,7 +84,11 @@ export default defineConfig({
     alias: [
       {
         find: /^@\/hooks\/useCanonicalWalletIdentityLink$/,
-        replacement: fileURLToPath(new URL('./src/hooks/useCanonicalWalletIdentityLinkV2.ts', import.meta.url)),
+        replacement: fileURLToPath(new URL('./src/hooks/useCanonicalWalletIdentityLinkV3.ts', import.meta.url)),
+      },
+      {
+        find: /^@\/components\/CanonicalWalletIdentityGate$/,
+        replacement: fileURLToPath(new URL('./src/components/CanonicalWalletIdentityGateV2.tsx', import.meta.url)),
       },
       {
         find: '@',
