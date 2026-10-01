@@ -34,8 +34,8 @@ for (const [screen, route] of expectedRoutes) {
 }
 
 const requiredInvariants = [
-  ['navigation v2 record', "ctg-wallet-navigation-v2"],
-  ['legacy v1 migration', "ctg.wallet.navigation.v1"],
+  ['navigation v2 record', 'ctg-wallet-navigation-v2'],
+  ['legacy v1 migration', 'ctg.wallet.navigation.v1'],
   ['path parser', 'walletScreenFromPathname'],
   ['path serializer', 'walletPathForScreen'],
   ['pathname source of truth', 'window.location.pathname'],
@@ -58,10 +58,16 @@ if (hook.includes("pushState(nextState, '', window.location.href)")) {
   throw new Error('Semantic router invariant failed: navigation still pushes the current URL instead of a route URL')
 }
 
-const hasSpaRewrite = Array.isArray(vercel.rewrites)
-  && vercel.rewrites.some(rule => rule?.source === '/(.*)' && rule?.destination === '/index.html')
-if (!hasSpaRewrite) {
-  throw new Error('Semantic router invariant failed: Vercel SPA deep-link rewrite is missing')
+const rewrites = Array.isArray(vercel.rewrites) ? vercel.rewrites : []
+if (rewrites.some(rule => rule?.source === '/(.*)' && rule?.destination === '/index.html')) {
+  throw new Error('Semantic router invariant failed: catch-all SPA rewrite would turn missing asset chunks into index.html')
+}
+
+for (const route of [...expectedRoutes.values()].filter(route => route !== '/')) {
+  const hasExplicitDeepLink = rewrites.some(rule => rule?.source === route && rule?.destination === '/index.html')
+  if (!hasExplicitDeepLink) {
+    throw new Error(`Semantic router invariant failed: explicit Vercel deep-link rewrite missing for ${route}`)
+  }
 }
 
 const buildVercel = String(pkg.scripts?.['build:vercel'] ?? '')
