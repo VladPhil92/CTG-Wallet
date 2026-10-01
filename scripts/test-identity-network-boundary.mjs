@@ -9,6 +9,7 @@ const files = {
   consistency: path.join(root, 'src/services/canonicalIdentityConsistency.ts'),
   observability: path.join(root, 'src/services/walletIdentityObservability.ts'),
   hook: path.join(root, 'src/hooks/useCanonicalWalletIdentityLink.ts'),
+  hookV2: path.join(root, 'src/hooks/useCanonicalWalletIdentityLinkV2.ts'),
   packageJson: path.join(root, 'package.json'),
 }
 
@@ -24,6 +25,7 @@ const bootstrap = fs.readFileSync(files.bootstrap, 'utf8')
 const consistency = fs.readFileSync(files.consistency, 'utf8')
 const observability = fs.readFileSync(files.observability, 'utf8')
 const hook = fs.readFileSync(files.hook, 'utf8')
+const hookV2 = fs.readFileSync(files.hookV2, 'utf8')
 const pkg = JSON.parse(fs.readFileSync(files.packageJson, 'utf8'))
 
 function requireFragments(source, label, fragments) {
@@ -109,6 +111,41 @@ requireFragments(observability, 'canonical verification observability', [
   "scope.setTag('ctg.wallet.identity_stage', stage)",
 ])
 
+requireFragments(hookV2, 'privacy-safe Privy root-cause diagnostics', [
+  'export type PrivyRootCauseCategory =',
+  "| 'ownership_conflict'",
+  "| 'privy_configuration'",
+  "| 'provider_propagation'",
+  "| 'provider_transport'",
+  "'PRIVY_CUSTOM_AUTH_NOT_ENABLED'",
+  "'PRIVY_CUSTOM_AUTH_ISSUER_REJECTED'",
+  "'PRIVY_CUSTOM_AUTH_AUDIENCE_REJECTED'",
+  "'PRIVY_CUSTOM_AUTH_VERIFICATION_KEY_REJECTED'",
+  "'PRIVY_CUSTOM_AUTH_ALGORITHM_REJECTED'",
+  "'PRIVY_CUSTOM_AUTH_SUBJECT_REJECTED'",
+  "'PRIVY_CUSTOM_AUTH_JWT_EXPIRED'",
+  "'PRIVY_CUSTOM_AUTH_JWT_REJECTED'",
+  "'PRIVY_IDENTITY_OWNERSHIP_CONFLICT'",
+  "'PRIVY_CUSTOM_AUTH_LINK_NOT_MATERIALIZED'",
+  "'PRIVY_CUSTOM_AUTH_RELATIONSHIP_NOT_SIGNED'",
+  'function normalizedProviderSignal(state: unknown): string',
+  'function refineIdentityFailure(',
+  'const identityRootCauseCode = errorCode(observedError)',
+  'const identityRootCauseCategory = rootCauseCategory(identityRootCauseCode)',
+  'errorCode: identityRootCauseCode,',
+])
+
+for (const forbiddenTelemetryFragment of [
+  'canonicalUserId,\n      errorCode:',
+  'walletAddress,\n      errorCode:',
+  'privyUserId,\n      errorCode:',
+  'normalizedProviderSignal(jwtLinkState)',
+]) {
+  if (hookV2.includes(forbiddenTelemetryFragment)) {
+    throw new Error(`Privy root-cause diagnostics must not emit dynamic identity data: ${forbiddenTelemetryFragment}`)
+  }
+}
+
 // The mutating historical-link path must prove server ownership before invoking
 // Privy custom-auth. Resume paths can bootstrap without another preflight only
 // after the provider relationship is already cryptographically matched; the
@@ -153,4 +190,4 @@ if (!String(pkg.scripts?.['build:vercel'] ?? '').includes('test-identity-network
   throw new Error('identity network boundary gate must block Vercel production builds')
 }
 
-console.log('Identity decisive network + final consistency boundary audit: PASS')
+console.log('Identity decisive network + final consistency + Privy root-cause diagnostics audit: PASS')
