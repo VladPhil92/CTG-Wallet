@@ -5,6 +5,10 @@ import { useWalletStore } from '@/store/walletStore'
 import { useWalletDataSync } from '@/hooks'
 import { useCanonicalWalletOverview } from '@/hooks/useCanonicalWalletOverview'
 import {
+  usePersistentWalletNavigation,
+  type WalletNavigationScreen as ScreenId,
+} from '@/hooks/usePersistentWalletNavigation'
+import {
   authenticateWithBiometric,
   clearBiometricCredential,
   clearPin,
@@ -141,8 +145,6 @@ const PhoneShell: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   </div>
 )
 
-type ScreenId = TabId | 'send' | 'receive' | 'onboarding' | 'notifications' | 'history' | 'ecosystem' | 'buy' | 'security' | 'alerts' | 'fiataccounts'
-
 const PinEnrollmentGate: React.FC<{ onComplete: () => void }> = ({ onComplete }) => {
   const [candidate, setCandidate] = React.useState<string | null>(null)
 
@@ -261,8 +263,12 @@ const WalletApp: React.FC = () => {
   const unreadCount = useWalletStore(state => state.unreadCount)
 
   const { isAuthenticated, isLoading: authLoading, user: canonicalUser } = useAuth()
+  const { screen, navigate } = usePersistentWalletNavigation({
+    authenticated: isAuthenticated,
+    authLoading,
+    canonicalUserId: canonicalUser?.id ?? null,
+  })
 
-  const [screen, setScreen] = React.useState<ScreenId>('home')
   const [onboarded, setOnboarded] = React.useState(() => !!localStorage.getItem('ctg_onboarded'))
   const [pinConfigured, setPinConfigured] = React.useState(() => hasPin())
   const [recoveringPin, setRecoveringPin] = React.useState(false)
@@ -276,7 +282,6 @@ const WalletApp: React.FC = () => {
 
   const navTabs: TabId[] = ['home','portfolio','swap','offramp','profile']
   const activeTab = navTabs.includes(screen as TabId) ? screen as TabId : 'home'
-  const navigate = (nextScreen: ScreenId) => setScreen(nextScreen)
 
   if (authLoading) {
     return (
