@@ -71,7 +71,7 @@ export function resolveCanonicalSpendBalance(
 export function canonicalAmountWithinBalance(
   amount: string,
   balance: CanonicalSpendBalance | null,
-): boolean {
+): balance is CanonicalSpendBalance {
   if (!balance || !amount.trim()) return false
 
   try {
