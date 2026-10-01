@@ -32,6 +32,7 @@ interface UsePersistentWalletNavigationInput {
 const STORAGE_KEY = 'ctg.wallet.navigation.v1'
 const HISTORY_STATE_KEY = 'ctgWalletScreen'
 const HISTORY_OWNER_KEY = 'ctgWalletOwner'
+const HISTORY_UPDATED_AT_KEY = 'ctgWalletUpdatedAt'
 const RECORD_VERSION: NavigationRecordV1['version'] = 'ctg-wallet-navigation-v1'
 const RECORD_MAX_AGE_MS = 8 * 60 * 60 * 1000
 
@@ -56,6 +57,13 @@ function isWalletNavigationScreen(value: unknown): value is WalletNavigationScre
   return typeof value === 'string' && VALID_SCREENS.has(value as WalletNavigationScreen)
 }
 
+function isFreshTimestamp(value: unknown, now = Date.now()) {
+  return typeof value === 'number'
+    && Number.isFinite(value)
+    && value <= now
+    && now - value <= RECORD_MAX_AGE_MS
+}
+
 function readHistoryState(): Record<string, unknown> {
   if (typeof window === 'undefined') return {}
   const value = window.history.state
@@ -75,10 +83,7 @@ function readSessionRecord(now = Date.now()): NavigationRecordV1 | null {
       || typeof parsed.ownerId !== 'string'
       || !parsed.ownerId
       || !isWalletNavigationScreen(parsed.screen)
-      || typeof parsed.updatedAt !== 'number'
-      || !Number.isFinite(parsed.updatedAt)
-      || parsed.updatedAt > now
-      || now - parsed.updatedAt > RECORD_MAX_AGE_MS
+      || !isFreshTimestamp(parsed.updatedAt, now)
     ) {
       window.sessionStorage.removeItem(STORAGE_KEY)
       return null
@@ -89,22 +94,26 @@ function readSessionRecord(now = Date.now()): NavigationRecordV1 | null {
   }
 }
 
-function readInitialScreen(): WalletNavigationScreen {
+function readHistoryScreen(ownerId?: string, now = Date.now()): WalletNavigationScreen | null {
   const history = readHistoryState()
-  if (isWalletNavigationScreen(history[HISTORY_STATE_KEY])) {
-    return history[HISTORY_STATE_KEY] as WalletNavigationScreen
-  }
-  return readSessionRecord()?.screen ?? 'home'
+  if (!isWalletNavigationScreen(history[HISTORY_STATE_KEY])) return null
+  if (!isFreshTimestamp(history[HISTORY_UPDATED_AT_KEY], now)) return null
+  if (ownerId !== undefined && history[HISTORY_OWNER_KEY] !== ownerId) return null
+  return history[HISTORY_STATE_KEY] as WalletNavigationScreen
 }
 
-function writeSessionRecord(ownerId: string, screen: WalletNavigationScreen) {
+function readInitialScreen(): WalletNavigationScreen {
+  return readHistoryScreen() ?? readSessionRecord()?.screen ?? 'home'
+}
+
+function writeSessionRecord(ownerId: string, screen: WalletNavigationScreen, updatedAt = Date.now()) {
   if (typeof window === 'undefined') return
   try {
     const record: NavigationRecordV1 = {
       version: RECORD_VERSION,
       ownerId,
       screen,
-      updatedAt: Date.now(),
+      updatedAt,
     }
     window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(record))
   } catch {
@@ -116,6 +125,7 @@ function writeHistoryState(
   ownerId: string,
   screen: WalletNavigationScreen,
   mode: 'push' | 'replace',
+  updatedAt = Date.now(),
 ) {
   if (typeof window === 'undefined') return
   const current = readHistoryState()
@@ -123,6 +133,7 @@ function writeHistoryState(
     ...current,
     [HISTORY_STATE_KEY]: screen,
     [HISTORY_OWNER_KEY]: ownerId,
+    [HISTORY_UPDATED_AT_KEY]: updatedAt,
   }
   try {
     if (mode === 'push') window.history.pushState(nextState, '', window.location.href)
@@ -144,6 +155,7 @@ function clearPersistedNavigation() {
   const nextState = { ...current }
   delete nextState[HISTORY_STATE_KEY]
   delete nextState[HISTORY_OWNER_KEY]
+  delete nextState[HISTORY_UPDATED_AT_KEY]
   try {
     window.history.replaceState(nextState, '', window.location.href)
   } catch {
@@ -152,23 +164,24 @@ function clearPersistedNavigation() {
 }
 
 function restoreForOwner(ownerId: string): WalletNavigationScreen {
-  const history = readHistoryState()
-  const historyScreen = history[HISTORY_STATE_KEY]
-  const historyOwner = history[HISTORY_OWNER_KEY]
-  if (historyOwner === ownerId && isWalletNavigationScreen(historyScreen)) {
-    writeSessionRecord(ownerId, historyScreen)
+  const historyScreen = readHistoryScreen(ownerId)
+  if (historyScreen) {
+    const updatedAt = Date.now()
+    writeSessionRecord(ownerId, historyScreen, updatedAt)
+    writeHistoryState(ownerId, historyScreen, 'replace', updatedAt)
     return historyScreen
   }
 
   const record = readSessionRecord()
   if (record?.ownerId === ownerId) {
-    writeHistoryState(ownerId, record.screen, 'replace')
+    writeHistoryState(ownerId, record.screen, 'replace', record.updatedAt)
     return record.screen
   }
 
   clearPersistedNavigation()
-  writeHistoryState(ownerId, 'home', 'replace')
-  writeSessionRecord(ownerId, 'home')
+  const updatedAt = Date.now()
+  writeHistoryState(ownerId, 'home', 'replace', updatedAt)
+  writeSessionRecord(ownerId, 'home', updatedAt)
   return 'home'
 }
 
@@ -197,18 +210,14 @@ export function usePersistentWalletNavigation({
   React.useEffect(() => {
     if (typeof window === 'undefined') return
 
-    const onPopState = (event: PopStateEvent) => {
+    const onPopState = () => {
       const ownerId = ownerRef.current
       if (!ownerId) return
-      const state = event.state && typeof event.state === 'object' && !Array.isArray(event.state)
-        ? event.state as Record<string, unknown>
-        : {}
-      const nextScreen = state[HISTORY_OWNER_KEY] === ownerId
-        && isWalletNavigationScreen(state[HISTORY_STATE_KEY])
-        ? state[HISTORY_STATE_KEY] as WalletNavigationScreen
-        : 'home'
+      const nextScreen = readHistoryScreen(ownerId) ?? 'home'
       setScreen(nextScreen)
-      writeSessionRecord(ownerId, nextScreen)
+      const updatedAt = Date.now()
+      writeSessionRecord(ownerId, nextScreen, updatedAt)
+      writeHistoryState(ownerId, nextScreen, 'replace', updatedAt)
     }
 
     window.addEventListener('popstate', onPopState)
@@ -221,8 +230,9 @@ export function usePersistentWalletNavigation({
     setScreen(current => {
       if (current === nextScreen) return current
       if (ownerId) {
-        writeSessionRecord(ownerId, nextScreen)
-        writeHistoryState(ownerId, nextScreen, 'push')
+        const updatedAt = Date.now()
+        writeSessionRecord(ownerId, nextScreen, updatedAt)
+        writeHistoryState(ownerId, nextScreen, 'push', updatedAt)
       }
       return nextScreen
     })
