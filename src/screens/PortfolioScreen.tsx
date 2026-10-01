@@ -29,6 +29,21 @@ function PositionIcon({ symbol }: { symbol: string }) {
   )
 }
 
+function blockchainReasonLabel(reason: string | null | undefined): string | null {
+  if (!reason) return null
+  const labels: Record<string, string> = {
+    NO_VERIFIED_EVM_ACCOUNT: 'No existe una wallet EVM primaria verificada.',
+    INVALID_VERIFIED_EVM_ACCOUNT: 'La dirección EVM canónica no supera la validación del servidor.',
+    RPC_NOT_CONFIGURED: 'CTG One no tiene configurado un proveedor RPC de Polygon.',
+    RPC_READ_FAILED: 'El proveedor RPC de Polygon no respondió correctamente.',
+    RPC_CHAIN_MISMATCH: 'El RPC configurado no está conectado a Polygon Mainnet (chain 137).',
+    CTG_TOKEN_CONFIG_INVALID: 'La configuración del contrato CTG Token es inválida.',
+    CTG_TOKEN_READ_FAILED: 'No fue posible leer el balance de CTG Token.',
+    TOKEN_READ_PARTIAL_FAILURE: 'Polygon respondió, pero uno o más tokens del portafolio no pudieron leerse.',
+  }
+  return labels[reason] ?? `Diagnóstico blockchain: ${reason}`
+}
+
 /**
  * Canonical portfolio surface.
  *
@@ -39,6 +54,7 @@ function PositionIcon({ symbol }: { symbol: string }) {
 export default function PortfolioScreen({ onNavigate }: Props) {
   const overview = useCanonicalWalletOverview()
   const data = overview.data
+  const blockchainReason = blockchainReasonLabel(data?.blockchain?.reason)
 
   return (
     <div style={{ flex:1, overflowY:'auto' }}>
@@ -64,13 +80,26 @@ export default function PortfolioScreen({ onNavigate }: Props) {
               <p style={{ fontSize:10, color:T.w25, margin:'7px 0 0' }}>Autoridad: {data.balance.authority}</p>
             </section>
 
+            {blockchainReason && data.blockchain?.status !== 'available' && (
+              <InfoBox color={data.blockchain?.status === 'degraded' ? T.gold : T.red}>
+                {blockchainReason}
+              </InfoBox>
+            )}
+
             <section style={{ border:`1px solid ${T.brd}`, borderRadius:16, background:T.bg2, overflow:'hidden' }}>
               <div style={{ padding:16, borderBottom:`1px solid ${T.brd}` }}>
                 <p style={{ margin:0, color:T.w25, fontSize:8, letterSpacing:'.18em', textTransform:'uppercase' }}>Blockchain · Polygon / 137</p>
                 <div style={{ display:'flex', justifyContent:'space-between', alignItems:'baseline', gap:12, marginTop:5 }}>
                   <h2 style={{ margin:0, color:T.w, fontSize:17 }}>Activos digitales</h2>
-                  <span style={{ color:T.w40, fontSize:10 }}>{data.blockchain?.status ?? 'unavailable'}</span>
+                  <span style={{ color:data.blockchain?.status === 'available' ? T.green : T.w40, fontSize:10 }}>
+                    {data.blockchain?.status ?? 'unavailable'}
+                  </span>
                 </div>
+                {data.blockchain?.accountAddress && (
+                  <p style={{ margin:'8px 0 0', color:T.w25, fontSize:8, fontFamily:'monospace', overflowWrap:'anywhere' }}>
+                    {data.blockchain.accountAddress}
+                  </p>
+                )}
               </div>
 
               <div style={{ padding:'4px 16px 12px' }}>
@@ -97,7 +126,7 @@ export default function PortfolioScreen({ onNavigate }: Props) {
             </section>
 
             <p style={{ margin:'14px 2px 0', color:T.w25, fontSize:9, lineHeight:1.6 }}>
-              Este portafolio no calcula un “total” mezclando el ledger COP con precios del navegador. Las autoridades se presentan por separado para evitar doble contabilidad y valores simulados.
+              El portafolio Polygon canónico consulta POL, CTG, USDC, USDT, WETH y WBTC directamente desde la wallet EVM verificada. No se mezclan saldos locales del navegador ni precios simulados.
             </p>
           </>
         )}
