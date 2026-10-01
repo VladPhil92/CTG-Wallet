@@ -11,19 +11,22 @@ interface Props {
   balances: Record<string, { balance: string; balanceUSD: number } | undefined>
   prices: Record<string, number>
   exclude?: AssetSymbol
+  allowedSymbols?: readonly AssetSymbol[]
   onSelect: (sym: AssetSymbol) => void
   onClose: () => void
 }
 
 export function AssetSelectModal({
-  title, selected, balances, prices, exclude, onSelect, onClose,
+  title, selected, balances, prices, exclude, allowedSymbols, onSelect, onClose,
 }: Props) {
   const [query, setQuery] = useState('')
 
   const list = useMemo(() => {
     const q = query.toLowerCase()
+    const allowed = allowedSymbols ? new Set(allowedSymbols) : null
     return ASSET_SYMBOLS
       .filter(s => s !== exclude)
+      .filter(s => !allowed || allowed.has(s))
       .filter(s =>
         s.toLowerCase().includes(q) ||
         ASSETS[s].name.toLowerCase().includes(q)
@@ -33,7 +36,7 @@ export function AssetSelectModal({
         const usdB = balances[b]?.balanceUSD ?? 0
         return usdB - usdA // mayor balance primero
       })
-  }, [query, exclude, balances])
+  }, [query, exclude, balances, allowedSymbols])
 
   return (
     // Backdrop
@@ -130,7 +133,7 @@ export function AssetSelectModal({
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 2 }}>
                     <span style={{ fontSize: 10, color: T.w40 }}>{asset.name}</span>
                     <span style={{ fontSize: 10, color: T.w40 }}>
-                      {bal?.balanceUSD ? `$${bal.balanceUSD.toFixed(2)}` : `$${price.toFixed(2)}`}
+                      {bal?.balanceUSD ? `$${bal.balanceUSD.toFixed(2)}` : price ? `$${price.toFixed(2)}` : '—'}
                     </span>
                   </div>
                 </div>
