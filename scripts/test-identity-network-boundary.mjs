@@ -10,6 +10,11 @@ const files = {
   observability: path.join(root, 'src/services/walletIdentityObservability.ts'),
   hook: path.join(root, 'src/hooks/useCanonicalWalletIdentityLink.ts'),
   hookV2: path.join(root, 'src/hooks/useCanonicalWalletIdentityLinkV2.ts'),
+  hookV3: path.join(root, 'src/hooks/useCanonicalWalletIdentityLinkV3.ts'),
+  hookV4: path.join(root, 'src/hooks/useCanonicalWalletIdentityLinkV4.ts'),
+  gateV2: path.join(root, 'src/components/CanonicalWalletIdentityGateV2.tsx'),
+  viteConfig: path.join(root, 'vite.config.ts'),
+  tsconfig: path.join(root, 'tsconfig.json'),
   packageJson: path.join(root, 'package.json'),
 }
 
@@ -26,6 +31,11 @@ const consistency = fs.readFileSync(files.consistency, 'utf8')
 const observability = fs.readFileSync(files.observability, 'utf8')
 const hook = fs.readFileSync(files.hook, 'utf8')
 const hookV2 = fs.readFileSync(files.hookV2, 'utf8')
+const hookV3 = fs.readFileSync(files.hookV3, 'utf8')
+const hookV4 = fs.readFileSync(files.hookV4, 'utf8')
+const gateV2 = fs.readFileSync(files.gateV2, 'utf8')
+const viteConfig = fs.readFileSync(files.viteConfig, 'utf8')
+const tsconfig = fs.readFileSync(files.tsconfig, 'utf8')
 const pkg = JSON.parse(fs.readFileSync(files.packageJson, 'utf8'))
 
 function requireFragments(source, label, fragments) {
@@ -146,6 +156,63 @@ for (const forbiddenTelemetryFragment of [
   }
 }
 
+requireFragments(hookV3, 'authenticated snapshot recovery facade', [
+  'useCanonicalWalletIdentityLinkV2()',
+  'recoverFromAuthenticatedSnapshot',
+  'snapshotRecoveryAvailable: canUseSnapshotRecovery',
+  'const effectiveError = recoveryError ?? base.error',
+])
+
+requireFragments(hookV4, 'active runtime root-cause and retry policy facade', [
+  'useCanonicalWalletIdentityLinkV3()',
+  'export type IdentityRetryPolicy =',
+  "| 'safe_resume'",
+  "| 'operator_review'",
+  "| 'reauthenticate'",
+  "| 'hold'",
+  'const CUSTOM_AUTH_BOUNDARY_CODES = new Set([',
+  'function resolveRuntimeRootCauseCode(',
+  'function classifyRootCauseCategory(',
+  'function retryPolicyFor(',
+  "providerCode === 'PRIVY_IDENTITY_OWNERSHIP_CONFLICT'",
+  "code === 'PRIVY_CUSTOM_AUTH_PROVIDER_REJECTED'",
+  "code === 'PRIVY_IDENTITY_REFRESH_FAILED'",
+  'const effectiveErrorCode = errorCode(base.error)',
+  'base.providerDiagnosticCode,',
+  'identityRootCauseCode,',
+  'identityRootCauseCategory,',
+  'identityRetryPolicy,',
+])
+
+requireFragments(gateV2, 'operator-safe identity read-only gate', [
+  'const code = identityLink.identityRootCauseCode ?? errorCode(identityLink.error)',
+  'const category = identityLink.identityRootCauseCategory',
+  'const retryPolicy = identityLink.identityRetryPolicy',
+  "const resumeAllowed = retryPolicy === 'safe_resume'",
+  'if (!resumeAllowed) return',
+  'data-ctg-wallet-identity-root-cause={code ?? \'pending\'}',
+  'data-ctg-wallet-identity-root-category={category}',
+  'data-ctg-wallet-identity-retry-policy={retryPolicy}',
+  "category === 'privy_configuration'",
+  "category === 'canonical_session'",
+  'No repitas el OTP',
+])
+
+requireFragments(viteConfig, 'Vite active identity facade', [
+  "find: /^@\\/hooks\\/useCanonicalWalletIdentityLink$/",
+  "./src/hooks/useCanonicalWalletIdentityLinkV4.ts",
+])
+requireFragments(tsconfig, 'TypeScript active identity facade', [
+  '"@/hooks/useCanonicalWalletIdentityLink": ["./src/hooks/useCanonicalWalletIdentityLinkV4.ts"]',
+])
+
+if (viteConfig.includes('useCanonicalWalletIdentityLinkV3.ts')) {
+  throw new Error('Vite must not bypass the V4 runtime root-cause facade')
+}
+if (tsconfig.includes('useCanonicalWalletIdentityLinkV2.ts')) {
+  throw new Error('TypeScript must type-check the same V4 identity facade used at runtime')
+}
+
 // The mutating historical-link path must prove server ownership before invoking
 // Privy custom-auth. Resume paths can bootstrap without another preflight only
 // after the provider relationship is already cryptographically matched; the
@@ -190,4 +257,4 @@ if (!String(pkg.scripts?.['build:vercel'] ?? '').includes('test-identity-network
   throw new Error('identity network boundary gate must block Vercel production builds')
 }
 
-console.log('Identity decisive network + final consistency + Privy root-cause diagnostics audit: PASS')
+console.log('Identity network + consistency + root-cause + active runtime parity audit: PASS')
