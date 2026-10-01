@@ -145,9 +145,9 @@ function errorCode(error: unknown): string | null {
 
 /**
  * Recovery facade for the specific state where Privy already reports an
- * authenticated historical user but refreshUser() is unavailable. The active
- * provider snapshot is not trusted as authority: CTG One independently proves
- * ownership, the signed Privy identity token must bind the same custom-auth
+ * authenticated historical user but its legacy refresh path is unavailable.
+ * The active provider snapshot is not trusted as authority: CTG One independently
+ * proves ownership, the signed Privy identity token must bind the same custom-auth
  * subject, and final canonical persistence is verified read-after-write.
  */
 export function useCanonicalWalletIdentityLink() {
