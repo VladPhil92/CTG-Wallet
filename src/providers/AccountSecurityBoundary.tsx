@@ -205,7 +205,14 @@ export function AccountSecurityBoundary({ children }: Props) {
 
   if (isPasswordRecovery) return <PasswordRecoveryGate />
   if (!isAuthenticated) return <>{children}</>
-  if (accountSecurityLoading) return <SecurityLoading />
+
+  // Supabase refreshes access tokens in the background. Re-checking AAL/factors
+  // must not unmount the entire wallet after a security snapshot has already
+  // been verified, because WalletApp owns the current navigation surface. The
+  // first security check remains blocking/fail-closed; later successful token
+  // maintenance is non-disruptive and preserves the mounted application.
+  const hasVerifiedSecuritySnapshot = currentAal !== null || nextAal !== null || mfaFactors.length > 0
+  if (accountSecurityLoading && !hasVerifiedSecuritySnapshot) return <SecurityLoading />
   if (accountSecurityError) return <SecurityFailure onRetry={refreshAccountSecurity} />
 
   if (nextAal === 'aal2' && currentAal !== 'aal2') {
