@@ -125,6 +125,82 @@ jobs:
           set -euo pipefail
           test -n "$PRIVY_APP_ID"
 
+      - name: Generate exact-master non-broadcast runtime attestation
+        run: node scripts/write-runtime-manifest.mjs
+        env:
+          VERCEL: '1'
+          CTG_WALLET_BUILD_SHA: ${{ github.sha }}
+          CTG_WALLET_BUILD_REF: master
+          CTG_WALLET_BUILD_ENV: production
+          VITE_CTG_ONE_BASE_URL: ${{ env.CANONICAL_CTG_ONE_BASE_URL }}
+          VITE_PRIVY_JWT_AUTH_ENABLED: 'true'
+          VITE_CANONICAL_WALLET_IDENTITY_LINK_ENABLED: 'true'
+          VITE_CANONICAL_WALLET_CANARY_BUILD: 'true'
+          VITE_CANONICAL_WALLET_BROADCAST_ENABLED: 'false'
+          WALLET_RUNTIME_MANIFEST_PATH: candidate-evidence/wallet-runtime-candidate.json
+
+      - name: Verify exact-master runtime attestation
+        run: |
+          node <<'NODE'
+          const crypto = require('crypto')
+          const fs = require('fs')
+          const runtime = JSON.parse(fs.readFileSync('candidate-evidence/wallet-runtime-candidate.json', 'utf8'))
+          const fail = (message) => {
+            console.error(`Wallet candidate runtime attestation failed: ${message}`)
+            process.exit(1)
+          }
+          const expectedFiles = [
+            'scripts/validate-vercel-env.mjs',
+            'scripts/vercel-build-policy.mjs',
+            'scripts/write-runtime-manifest.mjs',
+            'src/screens/SendScreen.tsx',
+            'src/services/canonicalIdentity.ts',
+            'src/services/walletExecutionRevalidation.ts',
+            'src/services/walletSendExecution.ts',
+            'src/services/walletSendExecutionReadiness.ts',
+            'src/services/walletSubmissionRecovery.ts',
+          ]
+          const sha256 = (input) => crypto.createHash('sha256').update(input).digest('hex')
+          const sha256Re = /^[0-9a-f]{64}$/i
+
+          if (runtime.version !== 'ctg-wallet-runtime-v1') fail('runtime manifest version mismatch')
+          if (runtime.gitCommitSha !== process.env.GITHUB_SHA.toLowerCase()) fail('runtime commit is not the exact candidate SHA')
+          if (runtime.gitBranch !== 'master') fail('runtime attestation is not bound to master')
+          if (runtime.vercelEnvironment !== 'production') fail('runtime attestation environment is not production')
+          if (runtime.ctgOneOrigin !== process.env.CANONICAL_CTG_ONE_BASE_URL) fail('runtime CTG One origin mismatch')
+          if (runtime.capabilityGates?.privyJwtAuth !== true) fail('Privy JWT gate is not enabled')
+          if (runtime.capabilityGates?.canonicalIdentityLink !== true) fail('canonical identity link gate is not enabled')
+          if (runtime.capabilityGates?.canaryBuild !== true) fail('candidate is not a canary build')
+          if (runtime.capabilityGates?.broadcast !== false) fail('candidate runtime must remain non-broadcast')
+          if (runtime.attestation?.version !== 'ctg-wallet-runtime-attestation-v1') fail('runtime attestation version mismatch')
+          if (runtime.attestation?.exactGitShaRequired !== true) fail('exact Git SHA is not required')
+          if (runtime.attestation?.executionProfile !== 'production-non-broadcast') fail('unexpected execution profile')
+          if (runtime.attestation?.realMoneyCapable !== false) fail('candidate runtime must not be real-money capable')
+          if (!sha256Re.test(runtime.attestation?.criticalSourceAggregateSha256 ?? '')) fail('critical source aggregate digest is invalid')
+          if (!sha256Re.test(runtime.attestation?.digestSha256 ?? '')) fail('runtime attestation digest is invalid')
+          if (JSON.stringify(Object.keys(runtime.attestation?.criticalSourceFiles ?? {})) !== JSON.stringify(expectedFiles)) {
+            fail('critical source inventory changed or is incomplete')
+          }
+
+          const expectedAggregate = sha256(
+            expectedFiles.map((file) => `${file}:${runtime.attestation.criticalSourceFiles[file]}\n`).join(''),
+          )
+          if (runtime.attestation.criticalSourceAggregateSha256 !== expectedAggregate) fail('critical source aggregate digest mismatch')
+
+          const expectedDigest = sha256(JSON.stringify({
+            gitCommitSha: runtime.gitCommitSha,
+            gitBranch: runtime.gitBranch,
+            vercelEnvironment: runtime.vercelEnvironment,
+            ctgOneOrigin: runtime.ctgOneOrigin,
+            capabilityGates: runtime.capabilityGates,
+            executionProfile: runtime.attestation.executionProfile,
+            realMoneyCapable: runtime.attestation.realMoneyCapable,
+            criticalSourceFiles: runtime.attestation.criticalSourceFiles,
+            criticalSourceAggregateSha256: runtime.attestation.criticalSourceAggregateSha256,
+          }))
+          if (runtime.attestation.digestSha256 !== expectedDigest) fail('runtime attestation digest mismatch')
+          NODE
+
       - name: Build canary candidate with broadcast impossible
         run: npm run build
         env:
@@ -148,16 +224,19 @@ jobs:
         run: |
           grep -R --binary-files=without-match --fixed-strings "$EXPECTED_COMMIT" dist/ >/dev/null
 
-      - name: Attach canonical CTG One runtime evidence
+      - name: Attach canonical runtime evidence
         run: |
           cp candidate-evidence/ctg-one-health.json dist/ctg-one-health.json
+          cp candidate-evidence/wallet-runtime-candidate.json dist/wallet-runtime-candidate.json
           test -s dist/ctg-one-health.json
+          test -s dist/wallet-runtime-candidate.json
 
       - name: Write candidate manifest
         run: |
           node <<'NODE'
           const fs = require('fs')
           const health = JSON.parse(fs.readFileSync('dist/ctg-one-health.json', 'utf8'))
+          const walletRuntime = JSON.parse(fs.readFileSync('dist/wallet-runtime-candidate.json', 'utf8'))
           const manifest = {
             kind: 'ctg-wallet-polygon-canary-candidate-v3',
             repository: process.env.GITHUB_REPOSITORY,
@@ -200,6 +279,20 @@ jobs:
               schemaObservedLatestMigrationName: health.schema?.observedLatestMigrationName ?? null,
               walletCanaryRuntime: health.walletCanary,
             },
+            clientRuntimeAttestation: {
+              file: 'wallet-runtime-candidate.json',
+              version: walletRuntime.version,
+              attestationVersion: walletRuntime.attestation?.version ?? null,
+              gitCommitSha: walletRuntime.gitCommitSha,
+              gitBranch: walletRuntime.gitBranch,
+              vercelEnvironment: walletRuntime.vercelEnvironment,
+              executionProfile: walletRuntime.attestation?.executionProfile ?? null,
+              realMoneyCapable: walletRuntime.attestation?.realMoneyCapable ?? null,
+              canaryBuild: walletRuntime.capabilityGates?.canaryBuild === true,
+              broadcast: walletRuntime.capabilityGates?.broadcast === true,
+              criticalSourceAggregateSha256: walletRuntime.attestation?.criticalSourceAggregateSha256 ?? null,
+              digestSha256: walletRuntime.attestation?.digestSha256 ?? null,
+            },
             requiredServerMigration: process.env.REQUIRED_SERVER_MIGRATION,
             requiredServerMigrationCount: Number(process.env.REQUIRED_SERVER_MIGRATION_COUNT),
             canonicalIdentityRequired: true,
@@ -216,7 +309,7 @@ jobs:
           }
           fs.writeFileSync('dist/canary-candidate-manifest.json', `${JSON.stringify(manifest, null, 2)}\n`)
           NODE
-          node -e "const m=JSON.parse(require('fs').readFileSync('dist/canary-candidate-manifest.json','utf8')); if(m.kind!=='ctg-wallet-polygon-canary-candidate-v3'||m.ctgOneBaseUrl!=='https://ctgone.com'||m.requiredServerMigration!=='0091'||m.requiredServerMigrationCount!==91||m.liveServerEvidence?.walletCanaryRuntime?.version!=='ctg-wallet-canary-runtime-v1'||m.canonicalIdentityRequired!==true||m.serverCanaryGuardrailsRequired!==true||m.authenticatedExecutionPreflightStillRequired!==true||m.runtimeContractAttestationRequired!==true||m.runtimeFreezeRequiredAtPromotion!==true||m.liveServerEvidence?.databaseSchemaCompatible!==true||m.liveServerEvidence?.schemaCompatible!==true||m.broadcastBuildGate!==false||m.realMoneyCapable!==false||m.promotionRequired!==true||m.automaticDeployment!==false) process.exit(1)"
+          node -e "const m=JSON.parse(require('fs').readFileSync('dist/canary-candidate-manifest.json','utf8')); if(m.kind!=='ctg-wallet-polygon-canary-candidate-v3'||m.commit!==process.env.GITHUB_SHA||m.sourceRef!=='refs/heads/master'||m.ctgOneBaseUrl!=='https://ctgone.com'||m.requiredServerMigration!=='0091'||m.requiredServerMigrationCount!==91||m.liveServerEvidence?.walletCanaryRuntime?.version!=='ctg-wallet-canary-runtime-v1'||m.clientRuntimeAttestation?.file!=='wallet-runtime-candidate.json'||m.clientRuntimeAttestation?.version!=='ctg-wallet-runtime-v1'||m.clientRuntimeAttestation?.attestationVersion!=='ctg-wallet-runtime-attestation-v1'||m.clientRuntimeAttestation?.gitCommitSha!==process.env.GITHUB_SHA.toLowerCase()||m.clientRuntimeAttestation?.gitBranch!=='master'||m.clientRuntimeAttestation?.vercelEnvironment!=='production'||m.clientRuntimeAttestation?.executionProfile!=='production-non-broadcast'||m.clientRuntimeAttestation?.realMoneyCapable!==false||m.clientRuntimeAttestation?.canaryBuild!==true||m.clientRuntimeAttestation?.broadcast!==false||!/^[0-9a-f]{64}$/i.test(m.clientRuntimeAttestation?.criticalSourceAggregateSha256??'')||!/^[0-9a-f]{64}$/i.test(m.clientRuntimeAttestation?.digestSha256??'')||m.canonicalIdentityRequired!==true||m.serverCanaryGuardrailsRequired!==true||m.authenticatedExecutionPreflightStillRequired!==true||m.runtimeContractAttestationRequired!==true||m.runtimeFreezeRequiredAtPromotion!==true||m.liveServerEvidence?.databaseSchemaCompatible!==true||m.liveServerEvidence?.schemaCompatible!==true||m.broadcastBuildGate!==false||m.realMoneyCapable!==false||m.promotionRequired!==true||m.automaticDeployment!==false) process.exit(1)"
 
       - name: Write immutable candidate digest inventory
         run: |
@@ -228,6 +321,7 @@ jobs:
           )
           test -s dist/canary-candidate-files.sha256
           grep --fixed-strings './ctg-one-health.json' dist/canary-candidate-files.sha256 >/dev/null
+          grep --fixed-strings './wallet-runtime-candidate.json' dist/canary-candidate-files.sha256 >/dev/null
           grep --fixed-strings './canary-candidate-manifest.json' dist/canary-candidate-files.sha256 >/dev/null
 
       - name: Upload non-broadcast candidate only
