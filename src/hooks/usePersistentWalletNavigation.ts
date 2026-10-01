@@ -214,6 +214,15 @@ function writeHistoryState(
   }
 }
 
+function replaceAnonymousPath(screen: WalletNavigationScreen) {
+  if (typeof window === 'undefined') return
+  try {
+    window.history.replaceState(readHistoryState(), '', routeUrl(screen))
+  } catch {
+    // A failed cosmetic URL reset must not block logout or authentication.
+  }
+}
+
 function clearPersistedNavigation() {
   if (typeof window === 'undefined') return
   try {
@@ -298,9 +307,15 @@ export function usePersistentWalletNavigation({
     if (authLoading) return
 
     if (!authenticated || !canonicalUserId) {
+      const wasAuthenticated = ownerRef.current !== null
       ownerRef.current = null
       clearPersistedNavigation()
-      setScreen(readPathScreen() ?? 'home')
+      if (wasAuthenticated) {
+        replaceAnonymousPath('home')
+        setScreen('home')
+      } else {
+        setScreen(readPathScreen() ?? 'home')
+      }
       return
     }
 
