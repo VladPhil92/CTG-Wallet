@@ -18,7 +18,22 @@
     }
   },
   "rewrites": [
-    { "source": "/(.*)", "destination": "/index.html" }
+    { "source": "/portfolio", "destination": "/index.html" },
+    { "source": "/swap", "destination": "/index.html" },
+    { "source": "/withdraw", "destination": "/index.html" },
+    { "source": "/profile", "destination": "/index.html" },
+    { "source": "/send", "destination": "/index.html" },
+    { "source": "/receive", "destination": "/index.html" },
+    { "source": "/notifications", "destination": "/index.html" },
+    { "source": "/history", "destination": "/index.html" },
+    { "source": "/ecosystem", "destination": "/index.html" },
+    { "source": "/buy", "destination": "/index.html" },
+    { "source": "/security", "destination": "/index.html" },
+    { "source": "/price-alerts", "destination": "/index.html" },
+    { "source": "/bank-accounts", "destination": "/index.html" },
+    { "source": "/offramp", "destination": "/index.html" },
+    { "source": "/alerts", "destination": "/index.html" },
+    { "source": "/fiataccounts", "destination": "/index.html" }
   ],
   "headers": [
     {
