@@ -89,6 +89,14 @@ function readSessionRecord(now = Date.now()): NavigationRecordV1 | null {
   }
 }
 
+function readInitialScreen(): WalletNavigationScreen {
+  const history = readHistoryState()
+  if (isWalletNavigationScreen(history[HISTORY_STATE_KEY])) {
+    return history[HISTORY_STATE_KEY] as WalletNavigationScreen
+  }
+  return readSessionRecord()?.screen ?? 'home'
+}
+
 function writeSessionRecord(ownerId: string, screen: WalletNavigationScreen) {
   if (typeof window === 'undefined') return
   try {
@@ -169,7 +177,7 @@ export function usePersistentWalletNavigation({
   authLoading,
   canonicalUserId,
 }: UsePersistentWalletNavigationInput) {
-  const [screen, setScreen] = React.useState<WalletNavigationScreen>('home')
+  const [screen, setScreen] = React.useState<WalletNavigationScreen>(readInitialScreen)
   const ownerRef = React.useRef<string | null>(null)
 
   React.useEffect(() => {
