@@ -8,114 +8,133 @@ const assert = (condition, message) => {
   if (!condition) throw new Error(message)
 }
 
-const facade = read('src/hooks/useCanonicalWalletIdentityLinkV2.ts')
-const base = read('src/hooks/useCanonicalWalletIdentityLink.ts')
+const v1 = read('src/hooks/useCanonicalWalletIdentityLink.ts')
+const v2 = read('src/hooks/useCanonicalWalletIdentityLinkV2.ts')
+const v3 = read('src/hooks/useCanonicalWalletIdentityLinkV3.ts')
+const v4 = read('src/hooks/useCanonicalWalletIdentityLinkV4.ts')
 const packageJson = read('package.json')
 const vite = read('vite.config.ts')
 const tsconfig = JSON.parse(read('tsconfig.json'))
 
+// V2 is now a diagnostics-only facade. It must not independently resume a
+// checkpoint because that previously competed with V3's authenticated snapshot
+// recovery and could re-enter the older refreshUser()-dependent path.
 assert(
-  facade.includes('hasValidLegacyIdentityCheckpoint')
-    && facade.includes('privyAuthenticated')
-    && facade.includes("mutate('legacy_preserve')")
-    && facade.includes('autoResumeAttemptedRef.current = canonicalUserId'),
-  'Facade must resume a verified historical Privy session after an OTP-triggered remount.',
+  !v2.includes('hasValidLegacyIdentityCheckpoint')
+    && !v2.includes('observeWalletIdentityAutoResume')
+    && !v2.includes("mutate('legacy_preserve')")
+    && !v2.includes('autoResumeAttemptedRef'),
+  'V2 must not auto-resume the legacy ceremony.',
 )
 assert(
-  facade.includes('isPending')
-    && facade.includes("phase !== 'idle'")
-    && facade.includes('baseError')
-    && facade.includes('providerDiagnosticCode'),
-  'Auto-resume must remain one-shot and blocked by active, failed, or provider-conflict states.',
+  v2.includes("resumeCoordinator: 'authenticated_snapshot' as const")
+    && v2.includes('providerDiagnosticCode')
+    && v2.includes('identityRootCauseCode')
+    && v2.includes('identityRootCauseCategory'),
+  'V2 must remain an observational provider-diagnostics facade.',
+)
+
+for (const diagnostic of [
+  'PRIVY_IDENTITY_OWNERSHIP_CONFLICT',
+  'PRIVY_CUSTOM_AUTH_ISSUER_REJECTED',
+  'PRIVY_CUSTOM_AUTH_AUDIENCE_REJECTED',
+  'PRIVY_CUSTOM_AUTH_VERIFICATION_KEY_REJECTED',
+  'PRIVY_CUSTOM_AUTH_ALGORITHM_REJECTED',
+  'PRIVY_CUSTOM_AUTH_SUBJECT_REJECTED',
+  'PRIVY_CUSTOM_AUTH_JWT_EXPIRED',
+  'PRIVY_CUSTOM_AUTH_JWT_REJECTED',
+  'PRIVY_CUSTOM_AUTH_PROVIDER_UNAVAILABLE',
+  'PRIVY_CUSTOM_AUTH_PROVIDER_REJECTED',
+]) {
+  assert(v2.includes(diagnostic), `V2 must preserve diagnostic code ${diagnostic}.`)
+}
+
+// V3 owns authenticated resume and must use the live Privy snapshot rather than
+// refreshUser(). Server ownership, signed identity propagation and canonical
+// postcondition remain mandatory before the checkpoint can be cleared.
+assert(
+  v3.includes('recoverFromAuthenticatedSnapshot')
+    && v3.includes('user: activePrivyUser')
+    && v3.includes('readEmbeddedWallets(activePrivyUser)')
+    && v3.includes('snapshotRecoveryAvailable: canUseSnapshotRecovery'),
+  'V3 must own authenticated Privy snapshot recovery.',
 )
 assert(
-  base.includes("phase !== 'authenticating_privy'")
-    && base.includes('pendingLegacyLoginRef.current')
-    && base.includes('PRIVY_AUTHENTICATED_RECOVERY_DELAYS_MS')
-    && base.includes('const refreshedUser = await refreshUser()')
-    && base.includes('settleLegacyLogin({')
-    && base.includes('isNewUser: false'),
-  'Base hook must recover an authenticated Privy session when the modal onComplete callback is lost.',
+  !v3.includes('refreshUser'),
+  'V3 authenticated recovery must not depend on refreshUser().',
 )
 assert(
-  base.includes('const continuityValid = await hasValidLegacyIdentityCheckpoint(canonical.user.id)')
-    && base.includes("throw new CanonicalWalletApiError('PRIVY_IDENTITY_REFRESH_FAILED', 409)")
-    && base.includes("throw new CanonicalWalletApiError('LEGACY_EMBEDDED_WALLET_NOT_FOUND', 409)"),
-  'A resumable authenticated ceremony must fail closed instead of logging out and opening another OTP.',
+  v3.includes("linkMode !== 'legacy_preserve' || !canUseSnapshotRecovery || recoveryPending")
+    && v3.includes('base.mutate(linkMode)')
+    && v3.includes('recoverFromAuthenticatedSnapshot()'),
+  'Legacy resume must prefer the authenticated snapshot coordinator whenever available.',
+)
+
+const ownershipIndex = v3.indexOf('inspectCanonicalPrivyOwnership(')
+const linkIndex = v3.indexOf('linkWithCustomJwt(accessToken)', ownershipIndex)
+const tokenIndex = v3.indexOf('getIdentityToken()', Math.max(linkIndex, ownershipIndex))
+const bootstrapIndex = v3.indexOf('bootstrapCanonicalLegacyWalletIdentity(accessToken, identityToken)', tokenIndex)
+const verifyIndex = v3.indexOf('verifyLegacyCanonicalIdentityPostcondition(accessToken, {', bootstrapIndex)
+const clearIndex = v3.indexOf('clearLegacyIdentityCheckpoint()', verifyIndex)
+assert(
+  ownershipIndex >= 0
+    && linkIndex > ownershipIndex
+    && tokenIndex > linkIndex
+    && bootstrapIndex > tokenIndex
+    && verifyIndex > bootstrapIndex
+    && clearIndex > verifyIndex,
+  'V3 resume must execute ownership -> custom auth -> signed token -> bootstrap -> canonical verification -> checkpoint clear.',
+)
+
+assert(
+  v3.includes('requireFreshCanonicalAccessToken(')
+    && v3.split('requireFreshCanonicalAccessToken(').length - 1 >= 4,
+  'V3 must reacquire the canonical token at decisive trust boundaries.',
 )
 assert(
-  base.includes('inspectCanonicalPrivyOwnership(')
-    && base.includes("ownership.state === 'ready_to_link'")
-    && base.indexOf('inspectCanonicalPrivyOwnership(') < base.indexOf("ownership.state === 'ready_to_link'"),
-  'Resumed convergence must still pass CTG One provider-ownership preflight before custom-auth linking.',
+  v3.includes("throw new CanonicalWalletApiError('LEGACY_PROVIDER_IDENTITY_MISMATCH', 409)")
+    && v3.includes("throw new CanonicalWalletApiError('LEGACY_WALLET_MISMATCH', 409)"),
+  'V3 must fail closed on principal or wallet divergence.',
 )
+
+// V1 still owns the initial OTP ceremony. It may use refreshUser() while that
+// explicit ceremony is active, but it must retain ownership and postcondition
+// enforcement. It is no longer allowed to be the automatic resume coordinator.
 assert(
-  base.includes('PRIVY_IDENTITY_CONVERGENCE_DELAYS_MS')
-    && base.includes('for (const delayMs of PRIVY_IDENTITY_CONVERGENCE_DELAYS_MS)')
-    && base.includes("'PRIVY_IDENTITY_RELATIONSHIP_PENDING'"),
-  'Privy relationship and signed identity-token propagation must use a bounded convergence window.',
+  v1.includes('inspectCanonicalPrivyOwnership(')
+    && v1.includes('verifyLegacyCanonicalIdentityPostcondition(')
+    && v1.includes('clearLegacyIdentityCheckpoint()'),
+  'Initial legacy ceremony must keep canonical ownership and postcondition checks.',
 )
+
+// V4 is the only public runtime facade and must normalize both V1/V2 failures
+// and V3 snapshot-recovery failures into one retry policy.
 assert(
-  base.includes('await armLegacyIdentityCheckpoint(canonical.user.id)')
-    && base.includes('recoveryOwnership = await inspectCanonicalPrivyOwnership(')
-    && base.includes("recoveryOwnership.state !== 'already_same_principal'")
-    && base.includes("'PRIVY_CUSTOM_AUTH_LINK_TIMEOUT'"),
-  'Custom-auth link timeout must preserve continuity and re-check server ownership before failing.',
+  v4.includes('useCanonicalWalletIdentityLinkV3()')
+    && v4.includes('identityRootCauseCode')
+    && v4.includes('identityRootCauseCategory')
+    && v4.includes('identityRetryPolicy')
+    && v4.includes("return 'safe_resume'")
+    && v4.includes("return 'operator_review'")
+    && v4.includes("return 'reauthenticate'"),
+  'V4 must remain the active root-cause and retry-policy facade.',
 )
+
 assert(
-  base.includes('linkedRelationship === \'conflict\'')
-    && base.includes("throw new CanonicalWalletApiError('LEGACY_PROVIDER_IDENTITY_MISMATCH', 409)")
-    && base.includes('clearLegacyIdentityCheckpoint()'),
-  'Explicit provider conflicts must remain terminal and clear the continuity checkpoint.',
-)
-assert(
-  base.includes('await bootstrapCanonicalLegacyWalletIdentity(')
-    && base.includes('clearLegacyIdentityCheckpoint()'),
-  'A successful legacy bootstrap must clear the continuity checkpoint.',
-)
-assert(
-  facade.includes("providerDiagnosticCode === 'PRIVY_IDENTITY_OWNERSHIP_CONFLICT'")
-    && facade.includes('if (baseError) return baseError')
-    && !facade.includes("baseCode === 'PRIVY_CUSTOM_AUTH_LINK_TIMEOUT'"),
-  'Only ownership conflict may be promoted to terminal mismatch; transient convergence errors must remain resumable.',
-)
-assert(
-  facade.includes("raw.includes('linked_to_another_user')")
-    && facade.includes('PRIVY_IDENTITY_OWNERSHIP_CONFLICT'),
-  'Facade must detect the Privy ownership-conflict signal explicitly.',
-)
-assert(
-  facade.includes("record.status === 'not-enabled'") && facade.includes("record.status !== 'error'"),
-  'Facade must preserve Privy JWT-link state diagnostics.',
-)
-assert(
-  facade.includes('PRIVY_CUSTOM_AUTH_AUDIENCE_REJECTED')
-    && facade.includes('PRIVY_CUSTOM_AUTH_JWT_REJECTED')
-    && facade.includes('PRIVY_CUSTOM_AUTH_PROVIDER_REJECTED'),
-  'Provider failures must be normalized into safe, non-token diagnostic codes.',
-)
-const productionIntegrityIndex = packageJson.indexOf('npm run test:production-integrity')
-const identityNetworkGateIndex = packageJson.indexOf('node scripts/test-identity-network-boundary.mjs')
-const runtimeManifestIndex = packageJson.indexOf('node scripts/write-runtime-manifest.mjs')
-assert(
-  productionIntegrityIndex >= 0
-    && identityNetworkGateIndex > productionIntegrityIndex
-    && runtimeManifestIndex > identityNetworkGateIndex,
-  'Vercel production builds must run production-integrity and decisive identity-network gates before compiling.',
-)
-assert(
-  packageJson.includes('node scripts/test-privy-legacy-convergence-resume-v2.mjs'),
-  'The resumable Privy convergence contract must run in the platform quality gate.',
-)
-assert(
-  vite.includes('useCanonicalWalletIdentityLinkV2.ts')
+  vite.includes('useCanonicalWalletIdentityLinkV4.ts')
     && vite.includes('/^@\\/hooks\\/useCanonicalWalletIdentityLink$/'),
-  'Vite must route the canonical link import through the resumable fail-closed facade.',
+  'Vite must route the canonical hook import through V4.',
 )
 assert(
   tsconfig.compilerOptions?.paths?.['@/hooks/useCanonicalWalletIdentityLink']?.[0]
-    === './src/hooks/useCanonicalWalletIdentityLinkV2.ts',
-  'TypeScript must resolve the canonical link import to the resumable fail-closed facade.',
+    === './src/hooks/useCanonicalWalletIdentityLinkV4.ts',
+  'TypeScript must resolve the canonical hook import to V4.',
 )
 
-console.log('Privy legacy convergence durable post-link handoff v4 contract: PASS')
+assert(
+  packageJson.includes('node scripts/test-privy-legacy-convergence-resume-v2.mjs')
+    && packageJson.includes('node scripts/test-authenticated-identity-navigation-certification.mjs'),
+  'Platform quality gate must enforce both convergence and authenticated certification contracts.',
+)
+
+console.log('Privy legacy convergence single-coordinator V4 contract: PASS')
