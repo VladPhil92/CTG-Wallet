@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -23,6 +24,35 @@ const CRITICAL_SOURCE_FILES = [
 ]
 
 const runWriter = (env) => spawnSync(process.execPath, [writerPath], { env, encoding: 'utf8' })
+const sha256 = (input) => createHash('sha256').update(input).digest('hex')
+
+const verifyAttestationDigest = (manifest) => {
+  const expectedAggregate = sha256(
+    CRITICAL_SOURCE_FILES.map((file) => `${file}:${manifest.attestation.criticalSourceFiles[file]}\n`).join(''),
+  )
+  assert.equal(
+    manifest.attestation.criticalSourceAggregateSha256,
+    expectedAggregate,
+    'aggregate digest must be derived from the ordered critical source inventory',
+  )
+
+  const expectedDigest = sha256(JSON.stringify({
+    gitCommitSha: manifest.gitCommitSha,
+    gitBranch: manifest.gitBranch,
+    vercelEnvironment: manifest.vercelEnvironment,
+    ctgOneOrigin: manifest.ctgOneOrigin,
+    capabilityGates: manifest.capabilityGates,
+    executionProfile: manifest.attestation.executionProfile,
+    realMoneyCapable: manifest.attestation.realMoneyCapable,
+    criticalSourceFiles: manifest.attestation.criticalSourceFiles,
+    criticalSourceAggregateSha256: manifest.attestation.criticalSourceAggregateSha256,
+  }))
+  assert.equal(
+    manifest.attestation.digestSha256,
+    expectedDigest,
+    'runtime attestation digest must bind provenance, capability gates and critical source inventory',
+  )
+}
 
 try {
   const env = {
@@ -74,6 +104,7 @@ try {
     CRITICAL_SOURCE_FILES,
     'critical execution surface must be explicit, ordered and complete',
   )
+  verifyAttestationDigest(manifest)
 
   const explicitCiEnv = {
     ...env,
@@ -90,7 +121,7 @@ try {
   assert.equal(explicitCiManifest.gitCommitSha, sha)
   assert.equal(explicitCiManifest.gitBranch, 'master')
   assert.equal(explicitCiManifest.vercelEnvironment, 'production')
-  assert.match(explicitCiManifest.attestation.digestSha256, SHA256_RE)
+  verifyAttestationDigest(explicitCiManifest)
 
   const previewEnv = {
     ...env,
@@ -106,6 +137,7 @@ try {
   assert.equal(previewManifest.attestation.realMoneyCapable, false)
   assert.equal(previewManifest.capabilityGates.canaryBuild, true)
   assert.equal(previewManifest.capabilityGates.broadcast, false)
+  verifyAttestationDigest(previewManifest)
 
   const unsafePreview = runWriter({
     ...previewEnv,
