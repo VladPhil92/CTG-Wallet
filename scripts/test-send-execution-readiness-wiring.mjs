@@ -12,6 +12,10 @@ function requirePattern(source, pattern, message) {
   if (!pattern.test(source)) throw new Error(message)
 }
 
+function forbidPattern(source, pattern, message) {
+  if (pattern.test(source)) throw new Error(message)
+}
+
 function requireOrderedIndexes(entries) {
   let previous = -1
   for (const [label, index] of entries) {
@@ -31,6 +35,36 @@ requirePattern(
   /assertCanonicalWalletSendExecutionReady/,
   'SendScreen must consume the final execution readiness assertion',
 )
+requirePattern(
+  send,
+  /wallets\.filter\(wallet => wallet\.walletClientType === 'privy'\)/,
+  'SendScreen must enumerate all Privy embedded wallets before preparation or execution',
+)
+requirePattern(
+  send,
+  /PRIVY_EMBEDDED_WALLET_AMBIGUOUS/,
+  'SendScreen must fail closed when more than one Privy embedded wallet is active',
+)
+requirePattern(
+  send,
+  /embeddedWalletAddresses: embeddedWallets\.map\(wallet => wallet\.address\)/,
+  'SendScreen must preserve the complete embedded-wallet address set for readiness certification',
+)
+requirePattern(
+  send,
+  /preflight,\s*embeddedWalletAddresses,\s*\)/,
+  'Final send readiness must receive the complete embedded-wallet address set',
+)
+forbidPattern(
+  send,
+  /wallets\.find\(wallet => wallet\.walletClientType === 'privy'\)/,
+  'SendScreen must never silently select the first Privy embedded wallet',
+)
+
+const walletContextCalls = send.match(/getPrivyEmbeddedWalletContext\(\)/g) ?? []
+if (walletContextCalls.length < 2) {
+  throw new Error('Unique embedded-wallet resolution must protect both preparation and broadcast paths')
+}
 
 const revalidationIndex = send.indexOf('const executionAuthorization = await revalidateCanonicalWalletExecution(')
 const finalOverviewIndex = send.indexOf('const finalOverviewResult = await overview.refetch()', revalidationIndex)
@@ -55,4 +89,4 @@ if (!platform.includes('test-send-execution-readiness-wiring.mjs')) {
   throw new Error('test:platform must enforce final send execution readiness wiring')
 }
 
-console.log('Final send execution readiness wiring gate passed')
+console.log('Final send execution readiness + unique Privy wallet wiring gate passed')
