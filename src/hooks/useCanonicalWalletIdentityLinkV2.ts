@@ -1,11 +1,8 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useLinkJwtAccount, usePrivy } from '@privy-io/react-auth'
-import { useCanonicalAuth } from '@/providers/CanonicalAuthProvider'
-import { hasValidLegacyIdentityCheckpoint } from '@/services/legacyIdentityContinuity'
 import { CanonicalWalletApiError } from '@/services/canonicalWalletApi'
 import {
   installWalletIdentityFetchObservability,
-  observeWalletIdentityAutoResume,
   observeWalletIdentityState,
 } from '@/services/walletIdentityObservability'
 import {
@@ -208,25 +205,23 @@ function rootCauseCategory(code: string | null): PrivyRootCauseCategory {
 }
 
 /**
- * Resumable, fail-closed orchestration facade for legacy wallet convergence.
+ * Diagnostic facade for legacy wallet convergence.
  *
- * V2 is also the diagnostic boundary: it preserves V1's trusted mutation flow
- * while promoting stable Privy SDK failures into privacy-safe root-cause codes.
- * No diagnostic path creates, replaces or reassigns a wallet.
+ * V2 deliberately does not resume identity mutations on mount. Authenticated
+ * resume ownership belongs to V3, which can use the active Privy snapshot and
+ * re-prove ownership before any custom-auth mutation. Keeping V2 observational
+ * removes the historical race where V1 refreshUser()-based recovery and V3
+ * snapshot recovery could run at the same time.
  */
 export function useCanonicalWalletIdentityLink() {
-  const canonical = useCanonicalAuth()
   const { ready: privyReady, authenticated: privyAuthenticated } = usePrivy()
   const { state: jwtLinkState } = useLinkJwtAccount()
   const base = useCanonicalWalletIdentityLinkV1()
   const {
     error: baseError,
-    featureEnabled,
     isPending,
-    mutate,
     phase,
   } = base
-  const autoResumeAttemptedRef = useRef<string | null>(null)
   const lastObservedStateRef = useRef<string | null>(null)
 
   const providerDiagnosticCode = useMemo(
@@ -237,49 +232,6 @@ export function useCanonicalWalletIdentityLink() {
   useEffect(() => {
     installWalletIdentityFetchObservability()
   }, [])
-
-  useEffect(() => {
-    const canonicalUserId = canonical.user?.id ?? null
-    if (
-      !featureEnabled
-      || !canonical.isAuthenticated
-      || !canonicalUserId
-      || !privyReady
-      || !privyAuthenticated
-      || isPending
-      || phase !== 'idle'
-      || baseError
-      || providerDiagnosticCode
-    ) {
-      return
-    }
-
-    if (autoResumeAttemptedRef.current === canonicalUserId) return
-
-    let cancelled = false
-    void hasValidLegacyIdentityCheckpoint(canonicalUserId).then((valid) => {
-      if (cancelled || !valid) return
-
-      autoResumeAttemptedRef.current = canonicalUserId
-      observeWalletIdentityAutoResume()
-      mutate('legacy_preserve')
-    })
-
-    return () => {
-      cancelled = true
-    }
-  }, [
-    baseError,
-    canonical.isAuthenticated,
-    canonical.user?.id,
-    featureEnabled,
-    isPending,
-    mutate,
-    phase,
-    privyAuthenticated,
-    privyReady,
-    providerDiagnosticCode,
-  ])
 
   const observedError = useMemo(() => {
     const refinedCode = refineIdentityFailure(errorCode(baseError), providerDiagnosticCode)
@@ -345,5 +297,6 @@ export function useCanonicalWalletIdentityLink() {
     providerDiagnosticCode,
     identityRootCauseCode,
     identityRootCauseCategory,
+    resumeCoordinator: 'authenticated_snapshot' as const,
   }
 }
