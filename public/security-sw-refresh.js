@@ -1,16 +1,18 @@
 /*
- * Security-critical PWA refresh bridge.
+ * Security-critical PWA update bridge.
  *
- * This script executes inside the replacement service worker itself, so it can
- * refresh tabs that are still running an older application bundle. It only
- * navigates existing clients when this service worker is replacing an already
- * active worker; the first installation does not force a reload.
+ * Replacement workers claim open CTG Wallet tabs so the newest worker controls
+ * them immediately, but they never force-navigate a live wallet session. A
+ * service-worker activation can happen while the user is on Swap, Portfolio or
+ * in the middle of an identity/security ceremony; reloading that tab destroys
+ * in-memory navigation and makes a normal security update look like an app
+ * restart. The replacement worker therefore announces that an update is ready
+ * and lets the current session continue until the user's next natural reload.
  *
- * Identity linking is the one bounded exception: forcing navigation between an
- * OTP completion and Privy custom-auth/canonical persistence destroys the
- * in-memory handoff and can restart verification. The page marks that ceremony
- * with a privacy-safe expiry timestamp in its URL. No identity or wallet data is
- * disclosed, and a forged far-future value cannot suppress refresh indefinitely.
+ * Identity linking keeps its bounded privacy-safe hold marker so update notices
+ * are also deferred during the OTP/custom-auth persistence window. No identity
+ * or wallet data is disclosed, and a forged far-future value cannot suppress
+ * the notice indefinitely.
  */
 const ctgHadActiveWorkerAtInstall = Boolean(self.registration && self.registration.active)
 const CTG_IDENTITY_REFRESH_HOLD_QUERY_PARAM = 'ctg_identity_hold_until'
@@ -41,7 +43,10 @@ self.addEventListener('activate', (event) => {
         const clientUrl = new URL(client.url)
         if (clientUrl.origin !== self.location.origin) return
         if (ctgIdentityRefreshHoldActive(clientUrl)) return
-        await client.navigate(client.url)
+        client.postMessage({
+          type: 'CTG_WALLET_UPDATE_READY',
+          strategy: 'natural-reload',
+        })
       } catch {
         // A window can disappear while the replacement worker activates.
       }
