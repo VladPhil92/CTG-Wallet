@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useLinkJwtAccount, usePrivy } from '@privy-io/react-auth'
-import { useCanonicalAuth } from '@/providers/CanonicalAuthProvider'
 import { CanonicalWalletApiError } from '@/services/canonicalWalletApi'
 import {
   installWalletIdentityFetchObservability,
@@ -215,13 +214,11 @@ function rootCauseCategory(code: string | null): PrivyRootCauseCategory {
  * snapshot recovery could run at the same time.
  */
 export function useCanonicalWalletIdentityLink() {
-  const canonical = useCanonicalAuth()
   const { ready: privyReady, authenticated: privyAuthenticated } = usePrivy()
   const { state: jwtLinkState } = useLinkJwtAccount()
   const base = useCanonicalWalletIdentityLinkV1()
   const {
     error: baseError,
-    featureEnabled,
     isPending,
     phase,
   } = base
