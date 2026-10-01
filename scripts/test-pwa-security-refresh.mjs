@@ -26,31 +26,36 @@ for (const fragment of [
   'includeUncontrolled: true',
   "CTG_IDENTITY_REFRESH_HOLD_QUERY_PARAM = 'ctg_identity_hold_until'",
   'ctgIdentityRefreshHoldActive(clientUrl)',
-  'await client.navigate(client.url)',
+  "type: 'CTG_WALLET_UPDATE_READY'",
+  "strategy: 'natural-reload'",
 ]) {
-  assert.ok(refreshWorker.includes(fragment), `Activated worker refresh contract missing: ${fragment}`)
+  assert.ok(refreshWorker.includes(fragment), `Activated worker update contract missing: ${fragment}`)
 }
 
 assert.ok(
+  !refreshWorker.includes('client.navigate('),
+  'A replacement service worker must never force-navigate an active wallet session.',
+)
+assert.ok(
   refreshWorker.indexOf('ctgIdentityRefreshHoldActive(clientUrl)') <
-    refreshWorker.indexOf('await client.navigate(client.url)'),
-  'An active identity ceremony must be checked before a stale client is force-navigated.',
+    refreshWorker.indexOf("type: 'CTG_WALLET_UPDATE_READY'"),
+  'An active identity ceremony must be checked before announcing a replacement bundle.',
 )
 assert.ok(
   refreshWorker.includes('remaining > 0 && remaining <= CTG_IDENTITY_REFRESH_HOLD_MAX_MS'),
-  'A forged far-future URL value must not suppress security refresh indefinitely.',
+  'A forged far-future URL value must not suppress security update notice indefinitely.',
 )
 assert.ok(
   continuity.includes("LEGACY_IDENTITY_REFRESH_HOLD_QUERY_PARAM = 'ctg_identity_hold_until'"),
-  'Page and service worker must share the same privacy-safe identity reload-hold marker.',
+  'Page and service worker must share the same privacy-safe identity update-hold marker.',
 )
 assert.ok(
   continuity.includes('setBrowserRefreshHold(now)'),
-  'The identity checkpoint must arm the reload hold before the Privy login ceremony.',
+  'The identity checkpoint must arm the update hold before the Privy login ceremony.',
 )
 assert.ok(
   continuity.includes('clearBrowserRefreshHold()'),
-  'Completing or abandoning identity continuity must clear the reload hold.',
+  'Completing or abandoning identity continuity must clear the update hold.',
 )
 
 assert.ok(
@@ -63,7 +68,7 @@ assert.ok(
 )
 assert.ok(
   !main.includes("addEventListener('controllerchange'"),
-  'Stale-client recovery must not depend on controllerchange code in the page bundle.',
+  'Wallet continuity must not depend on controllerchange-triggered page reloads.',
 )
 
 const deployment = JSON.parse(vercel)
@@ -75,4 +80,4 @@ assert.ok(
   'The security refresh worker import must never be served from a stale HTTP cache.',
 )
 
-console.log('CTG Wallet PWA stale-client security refresh + identity transaction deferral contract: PASS')
+console.log('CTG Wallet non-disruptive PWA update + identity transaction deferral contract: PASS')

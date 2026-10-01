@@ -90,8 +90,8 @@ function issueForServerReadiness(code: string): ReadinessIssue {
   if (code === 'IDENTITY_CONVERGENCE_CANARY_ADMIN_ONLY') {
     return {
       code,
-      title: 'Convergencia limitada al primer canary administrativo',
-      detail: 'La persistencia real de identidad está abierta únicamente para la cuenta administrativa de prueba mientras se certifica la primera relación CTG One ↔ Privy ↔ wallet histórica. Esta cuenta no iniciará OTP ni podrá crear o reemplazar una wallet durante el canary.',
+      title: 'Verificación de identidad restringida',
+      detail: 'La persistencia real de identidad está limitada temporalmente a la cuenta administrativa autorizada mientras se valida la relación CTG One ↔ Privy ↔ wallet histórica. Esta cuenta no iniciará OTP ni podrá crear o reemplazar una wallet.',
     }
   }
 
@@ -103,7 +103,7 @@ function issueForServerReadiness(code: string): ReadinessIssue {
   ) {
     return {
       code,
-      title: 'Canary de identidad requiere revisión',
+      title: 'Relación de identidad requiere revisión',
       detail: 'CTG One encontró evidencia parcial, ambigua o inconsistente en la relación canónica. El flujo queda cerrado y no intentará reparar, sustituir ni volver a vincular la wallet automáticamente.',
     }
   }
@@ -114,8 +114,8 @@ function issueForServerReadiness(code: string): ReadinessIssue {
   ) {
     return {
       code,
-      title: 'Certificación del canary no disponible',
-      detail: 'CTG Wallet no pudo certificar el contrato de la primera convergencia real. La autenticación Privy se mantiene cerrada hasta recuperar evidencia server-side válida.',
+      title: 'Certificación de identidad no disponible',
+      detail: 'CTG Wallet no pudo certificar el contrato de convergencia de identidad. La autenticación Privy se mantiene cerrada hasta recuperar evidencia server-side válida.',
     }
   }
 
@@ -397,8 +397,8 @@ function PrivyCustomAuthReadinessBoundary({ children }: PrivyProviderProps) {
       <ReadinessBlock
         issue={{
           code: 'identity-readiness-checking',
-          title: 'Certificando infraestructura e identidad canary',
-          detail: 'CTG Wallet está comprobando con CTG One el JWKS de Supabase, el verificador Privy, el almacenamiento canónico y la elegibilidad del primer canary antes de permitir otra autenticación. Este chequeo no modifica ninguna cuenta.',
+          title: 'Verificando identidad y custodia segura',
+          detail: 'CTG Wallet está validando con CTG One la sesión, la firma de identidad, el estado de Privy y la persistencia canónica antes de habilitar la wallet. Este chequeo es automático y no modifica ninguna cuenta ni activo.',
         }}
       />
     )
