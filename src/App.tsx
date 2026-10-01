@@ -373,7 +373,7 @@ const WalletApp: React.FC = () => {
     <>
       <InstallBanner />
       <div style={{ flex:1, overflowY:'auto', overflowX:'hidden' }}>
-        <ErrorBoundary context={screen}>
+        <ErrorBoundary context={screen} resetKey={screen}>
           <React.Suspense fallback={<div style={{ flex:1, display:'flex', alignItems:'center', justifyContent:'center' }}><span className="spin" style={{ width:28, height:28, border:`2px solid ${T.gold}30`, borderTopColor:T.gold, borderRadius:'50%', display:'inline-block' }}/></div>}>
             {screen === 'home' && <HomeScreen {...screenProps}/>}
             {screen === 'portfolio' && <PortfolioScreen {...screenProps}/>}
