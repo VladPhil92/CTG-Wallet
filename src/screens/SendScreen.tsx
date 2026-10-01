@@ -35,6 +35,7 @@ import { assertCanonicalWalletCanaryReadyForProviderAccess } from '@/services/wa
 import { verifyPin } from '@/services/securityService'
 import { revalidateCanonicalWalletExecution } from '@/services/walletExecutionRevalidation'
 import { broadcastCanonicalWalletSend } from '@/services/walletSendExecution'
+import { assertCanonicalWalletSendExecutionReady } from '@/services/walletSendExecutionReadiness'
 import { summarizeWalletSendPreflight } from '@/services/walletSendPresentation'
 import {
   simulateCanonicalWalletSend,
@@ -365,6 +366,22 @@ export const SendScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
         accessToken,
         authorized,
         canonicalWallet.address,
+      )
+
+      // Re-read CTG One's canonical financial/identity projection after server
+      // revalidation. This closes the client-side stale-state window between
+      // preparation and signing: wallet identity, intent/preflight binding,
+      // asset registry and exact funded balance must still agree immediately
+      // before the Privy provider can be obtained.
+      const finalOverviewResult = await overview.refetch()
+      const finalOverview = finalOverviewResult.data
+      if (!finalOverview) throw new Error('WALLET_OVERVIEW_REQUIRED')
+
+      assertCanonicalWalletSendExecutionReady(
+        finalOverview,
+        executionAuthorization,
+        preflight,
+        [embeddedWallet.address],
       )
       setAuthorized(executionAuthorization)
 
