@@ -12,6 +12,12 @@ import { ASSETS } from '@/constants'
 import { useCanonicalWalletOverview } from '@/hooks/useCanonicalWalletOverview'
 import { useCanonicalAuth } from '@/providers/CanonicalAuthProvider'
 import {
+  canonicalAmountWithinBalance,
+  canonicalBalanceModalRecord,
+  listCanonicalPolygonSymbols,
+  resolveCanonicalSpendBalance,
+} from '@/services/canonicalAssetBalances'
+import {
   authorizeCanonicalCryptoSendIntent,
   createCanonicalCryptoSendIntent,
   reconcileCanonicalCryptoSendIntent,
@@ -65,7 +71,6 @@ function reconciliationLabel(result: CanonicalWalletChainReconciliationResult | 
 }
 
 export const SendScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
-  const balances = useWalletStore(s => s.balances)
   const prices = useWalletStore(s => s.prices)
   const canonical = useCanonicalAuth()
   const overview = useCanonicalWalletOverview()
@@ -100,17 +105,21 @@ export const SendScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
 
   useEffect(() => () => lifecycleAbortRef.current?.abort(), [])
 
+  const canonicalBalances = canonicalBalanceModalRecord(overview.data)
+  const canonicalSendSymbols = listCanonicalPolygonSymbols(overview.data)
+    .filter(symbol => SUPPORTED_SEND_ASSETS.has(symbol))
+  const canonicalBalance = resolveCanonicalSpendBalance(overview.data, asset)
+  const canonicalBalanceText = canonicalBalance?.formattedBalance ?? '0'
   const numAmt = Number.parseFloat(amount) || 0
-  const maxBal = Number.parseFloat(balances[asset]?.balance ?? '0')
-  const priceP = prices[asset] ?? ASSETS[asset].priceUSD
+  const priceP = prices[asset] ?? ASSETS[asset].priceUSD ?? 0
   const supportedAsset = SUPPORTED_SEND_ASSETS.has(asset)
+  const amountWithinCanonicalBalance = canonicalAmountWithinBalance(amount, canonicalBalance)
   const addrErr = to.length > 0 && !isValidAddress(to)
     ? 'Dirección Polygon inválida (debe empezar con 0x y tener 42 caracteres)'
     : undefined
   const canPrepare =
     supportedAsset
-    && numAmt > 0
-    && numAmt <= maxBal
+    && amountWithinCanonicalBalance
     && isValidAddress(to)
     && canonical.isAuthenticated
     && Boolean(overview.data)
@@ -148,12 +157,21 @@ export const SendScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
       if (!supportedAsset) throw new Error('WALLET_INTENT_ASSET_UNSUPPORTED')
       if (!isValidAddress(to)) throw new Error('WALLET_INTENT_DESTINATION_INVALID')
 
+      const spendBalance = resolveCanonicalSpendBalance(overview.data, asset)
+      if (!canonicalAmountWithinBalance(amount, spendBalance)) {
+        throw new Error('WALLET_CANONICAL_BALANCE_INSUFFICIENT')
+      }
+
       const embeddedWallet = wallets.find(wallet => wallet.walletClientType === 'privy') ?? null
       if (!embeddedWallet) throw new Error('PRIVY_EMBEDDED_WALLET_REQUIRED')
 
       const canonicalWallet = resolveVerifiedPrimaryPrivyEvmWallet(overview.data.externalAccounts)
+      if (spendBalance.accountAddress !== canonicalWallet.address.toLowerCase()) {
+        throw new Error('WALLET_CANONICAL_BALANCE_ACCOUNT_MISMATCH')
+      }
+
       const normalizedDestination = to.trim().toLowerCase()
-      const amountBaseUnits = parseUnits(amount, ASSETS[asset].decimals).toString()
+      const amountBaseUnits = parseUnits(amount, spendBalance.decimals).toString()
       if (amountBaseUnits === '0') throw new Error('WALLET_INTENT_AMOUNT_INVALID')
 
       const fingerprint = [asset, normalizedDestination, amountBaseUnits].join(':')
@@ -495,32 +513,42 @@ export const SendScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
       {showPin && <ConfirmTxModal title="Autorizar preparación" details={[
         { label:'Para', value: to || '—' },
         { label:'Cantidad', value:`${amount} ${asset}` },
+        { label:'Saldo canónico', value:`${canonicalBalance ? canonicalBalanceText : 'No disponible'} ${asset}` },
         { label:'Acción', value:'Crear intent + simular + autorizar' },
-      ]} notice="Este PIN no mueve fondos. El resumen de gas se calculará con una simulación read-only antes de la autorización server-side." onConfirm={confirmPreparation} onCancel={() => setShowPin(false)}/>}
+      ]} notice="Este PIN no mueve fondos. El saldo mostrado proviene del read model canónico de Polygon; CTG One volverá a validar el intent y la simulación antes de cualquier firma." onConfirm={confirmPreparation} onCancel={() => setShowPin(false)}/>}
 
       {showAsset && (
         <AssetSelectModal
           title="Seleccionar activo"
           selected={asset}
-          balances={balances}
+          balances={canonicalBalances}
           prices={prices}
-          onSelect={setAsset}
+          allowedSymbols={canonicalSendSymbols}
+          onSelect={symbol => {
+            setAsset(symbol)
+            setAmount('')
+          }}
           onClose={() => setShowAsset(false)}
         />
       )}
 
       <ScreenHeader title="Enviar" onBack={onBack}/>
       <div style={{ flex:1, padding:'16px 20px', overflowY:'auto' }}>
+        {overview.isLoading && <InfoBox color={T.gold}>Sincronizando el balance canónico de Polygon…</InfoBox>}
+        {overview.error && <InfoBox color={T.red}>No fue posible validar el balance con CTG One. Enviar permanece bloqueado; no se usa ningún saldo local como fallback.</InfoBox>}
+
         <label style={{ fontSize:fs.xs, fontWeight:700, color:T.w40, textTransform:'uppercase', letterSpacing:'0.1em', display:'block', marginBottom:8 }}>Activo</label>
         <button
           onClick={() => setShowAsset(true)}
-          style={{ width:'100%', display:'flex', alignItems:'center', gap:10, padding:'12px 16px', background:T.bg3, border:`1px solid ${T.brd}`, borderRadius:br.md, cursor:'pointer', marginBottom:14 }}
+          disabled={canonicalSendSymbols.length === 0}
+          style={{ width:'100%', display:'flex', alignItems:'center', gap:10, padding:'12px 16px', background:T.bg3, border:`1px solid ${T.brd}`, borderRadius:br.md, cursor:canonicalSendSymbols.length > 0 ? 'pointer' : 'not-allowed', marginBottom:14, opacity:canonicalSendSymbols.length > 0 ? 1 : 0.55 }}
         >
           <img src={`/icons/${asset.toLowerCase()}.png`} onError={e => { (e.target as HTMLImageElement).style.display='none' }} style={{ width:24, height:24, borderRadius:'50%' }} alt=""/>
-          <span style={{ flex:1, fontSize:fs.sm, fontWeight:700, color:T.w, textAlign:'left' }}>{ASSETS[asset].name} ({fmtCrypto(balances[asset]?.balance ?? '0', ASSETS[asset].decimals)} {asset})</span>
+          <span style={{ flex:1, fontSize:fs.sm, fontWeight:700, color:T.w, textAlign:'left' }}>{ASSETS[asset].name} ({canonicalBalance ? fmtCrypto(canonicalBalanceText, ASSETS[asset].decimals) : '—'} {asset})</span>
           <svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke={T.w40} strokeWidth={2} strokeLinecap="round"><path d="M6 9l6 6 6-6"/></svg>
         </button>
         {!supportedAsset && <p style={{ fontSize:fs.xs, color:T.amber, margin:'-6px 0 14px' }}>Este activo todavía no está habilitado en el contrato canónico de envío V1.</p>}
+        {!overview.isLoading && !overview.error && supportedAsset && !canonicalBalance && <p style={{ fontSize:fs.xs, color:T.red, margin:'-6px 0 14px' }}>CTG One no reporta un balance Polygon canónico para este activo. La preparación permanece bloqueada.</p>}
 
         <label style={{ fontSize:fs.xs, fontWeight:700, color:T.w40, textTransform:'uppercase', letterSpacing:'0.1em', display:'block', marginBottom:6 }}>Dirección Polygon</label>
         <input value={to} onChange={e => setTo(e.target.value)} placeholder="0x742d35Cc..." style={{ width:'100%', padding:'13px 16px', background:T.bg3, border:`1px solid ${addrErr ? T.red : T.brd}`, borderRadius:br.md, fontSize:13, color:T.w, outline:'none', boxSizing:'border-box' as const, fontFamily:'monospace', marginBottom:4 }}/>
@@ -529,13 +557,18 @@ export const SendScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
 
         <label style={{ fontSize:fs.xs, fontWeight:700, color:T.w40, textTransform:'uppercase', letterSpacing:'0.1em', display:'block', marginBottom:6 }}>Cantidad</label>
         <div style={{ position:'relative', marginBottom:8 }}>
-          <input value={amount} onChange={e => setAmount(e.target.value.replace(/[^0-9.]/g,''))} placeholder="0.00" style={{ width:'100%', padding:'13px 60px 13px 16px', background:T.bg3, border:`1px solid ${T.brd}`, borderRadius:br.md, fontSize:22, fontWeight:300, color:T.w, outline:'none', boxSizing:'border-box' as const, fontFamily:'inherit' }}/>
+          <input value={amount} disabled={!canonicalBalance} onChange={e => setAmount(e.target.value.replace(/[^0-9.]/g,''))} placeholder="0.00" style={{ width:'100%', padding:'13px 60px 13px 16px', background:T.bg3, border:`1px solid ${T.brd}`, borderRadius:br.md, fontSize:22, fontWeight:300, color:T.w, outline:'none', boxSizing:'border-box' as const, fontFamily:'inherit', opacity:canonicalBalance ? 1 : 0.55 }}/>
           <span style={{ position:'absolute', right:16, top:'50%', transform:'translateY(-50%)', fontSize:fs.base, fontWeight:700, color:T.gold }}>{asset}</span>
         </div>
-        <button onClick={() => setAmount(String(maxBal))} style={{ background:T.goldD, border:`1px solid ${T.brd}`, borderRadius:8, padding:'4px 10px', cursor:'pointer', fontSize:10, fontWeight:700, color:T.gold, marginBottom:14, fontFamily:'inherit' }}>MAX</button>
+        <button disabled={!canonicalBalance} onClick={() => canonicalBalance && setAmount(canonicalBalanceText)} style={{ background:T.goldD, border:`1px solid ${T.brd}`, borderRadius:8, padding:'4px 10px', cursor:canonicalBalance ? 'pointer' : 'not-allowed', fontSize:10, fontWeight:700, color:T.gold, marginBottom:14, fontFamily:'inherit', opacity:canonicalBalance ? 1 : 0.45 }}>MAX</button>
+        {amount && canonicalBalance && !amountWithinCanonicalBalance && <p style={{ fontSize:fs.xs, color:T.red, margin:'-6px 0 14px' }}>La cantidad excede el balance canónico o no tiene un formato válido.</p>}
 
-        {canPrepare && <div style={{ marginBottom:14 }}><Row label="Valor aproximado" value={`$${(numAmt*priceP).toFixed(2)} USD`}/><Row label="Siguiente paso" value="Preflight + autorización server-side"/></div>}
-        <InfoBox color={T.amber}>El PIN de preparación no mueve fondos. Primero se crea un intent durable; en builds canary, CTG One debe aprobar el preflight antes incluso de entregar el provider Privy. Después el cliente simula, muestra gas/reserva POL y CTG One ejecuta su propia simulación trusted antes de autorizar.</InfoBox>
+        {canPrepare && <div style={{ marginBottom:14 }}>
+          <Row label="Balance autorizado UI" value={`${fmtCrypto(canonicalBalanceText, ASSETS[asset].decimals)} ${asset} · CTG One/Polygon`}/>
+          {priceP > 0 && <Row label="Valor aproximado" value={`$${(numAmt*priceP).toFixed(2)} USD · precio indicativo`}/>} 
+          <Row label="Siguiente paso" value="Preflight + autorización server-side"/>
+        </div>}
+        <InfoBox color={T.amber}>El PIN de preparación no mueve fondos. La UI ya no consulta balances Zustand/localStorage para decidir disponibilidad: el monto debe caber exactamente en `blockchain.positions` de CTG One. Luego el servidor crea el intent, revalida identidad y ejecuta simulación trusted antes de autorizar.</InfoBox>
         <Button label={working ? 'Preparando…' : 'Simular y autorizar'} disabled={!canPrepare} onClick={() => setShowPin(true)} style={{ marginTop:14 }}/>
       </div>
     </div>
