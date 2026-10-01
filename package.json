@@ -19,6 +19,7 @@
     "test:ui": "vitest --ui",
     "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
+    "test:e2e:authenticated": "playwright test --config=playwright.authenticated.config.ts",
     "test:supply-chain": "node scripts/test-supply-chain-policy.mjs",
     "test:production-integrity": "node scripts/test-production-integrity.mjs",
     "test:identity-network-boundary": "node scripts/test-identity-network-boundary.mjs",
