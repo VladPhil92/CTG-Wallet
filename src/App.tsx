@@ -367,7 +367,7 @@ const WalletApp: React.FC = () => {
     )
   }
 
-  const screenProps = { onNavigate: navigate as (nextScreen: string) => void }
+  const screenProps = { onNavigate: (nextScreen: string) => navigate(nextScreen as ScreenId) }
 
   return (
     <>
@@ -388,7 +388,7 @@ const WalletApp: React.FC = () => {
             {screen === 'buy' && <BuyScreen onBack={() => navigate('home')}/>}
             {screen === 'security' && <SecurityScreen onBack={() => navigate('profile')}/>}
             {screen === 'alerts' && <PriceAlertsScreen onBack={() => navigate('profile')}/>}
-            {screen === 'fiataccounts' && <FiatAccountsScreen onBack={() => navigate('profile')} onNavigate={navigate as (nextScreen: string) => void}/>}
+            {screen === 'fiataccounts' && <FiatAccountsScreen onBack={() => navigate('profile')} onNavigate={(nextScreen: string) => navigate(nextScreen as ScreenId)}/>}
           </React.Suspense>
         </ErrorBoundary>
       </div>
