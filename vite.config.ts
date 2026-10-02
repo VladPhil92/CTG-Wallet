@@ -36,7 +36,7 @@ function manualChunkName(id: string): string | undefined {
 export default defineConfig({
   plugins: [
     react(),
-    VitePWA({
+    nativeReleaseBuild ? false : VitePWA({
       registerType: 'autoUpdate',
       injectRegister: 'auto',
       includeAssets: ['favicon.png', 'logo-ctg.png', 'icons/*.png'],
