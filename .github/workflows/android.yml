@@ -5,9 +5,13 @@ on:
     branches: [master]
     paths:
       - 'android/**'
+      - 'src/**'
+      - 'public/**'
       - 'capacitor.config.ts'
+      - 'vite.config.ts'
       - 'package.json'
       - 'package-lock.json'
+      - 'scripts/test-mobile-runtime-readiness.mjs'
       - '.github/workflows/android.yml'
   workflow_dispatch:
 
@@ -42,8 +46,11 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
-      - name: Build web app
-        run: npm run build
+      - name: Verify mobile runtime hardening
+        run: npm run test:mobile-readiness
+
+      - name: Build optimized native web bundle
+        run: CTG_NATIVE_RELEASE=true npm run build
 
       - name: Capacitor sync Android
         run: npm exec cap sync android
