@@ -63,6 +63,10 @@ installMobileLifecycleSecurity({
 })
 
 function installSecurityCriticalServiceWorkerRefresh() {
+  // Capacitor packages immutable local web assets. PWA service-worker lifecycle
+  // work adds no value inside the native shell and can create stale-cache or
+  // startup overhead, so it is intentionally web/PWA-only.
+  if (Capacitor.isNativePlatform()) return
   if (!('serviceWorker' in navigator)) return
 
   // The generated worker imports public/security-sw-refresh.js and performs the
