@@ -19,10 +19,13 @@ const vite = read('vite.config.ts')
 const capacitor = read('capacitor.config.ts')
 const androidWorkflow = read('.github/workflows/android.yml')
 const iosWorkflow = read('.github/workflows/ios.yml')
+const androidReleaseWorkflow = read('.github/workflows/android-release.yml')
+const iosReleaseWorkflow = read('.github/workflows/ios-release.yml')
 
 requireText(main, 'installMobileLifecycleSecurity', 'mobile lifecycle security must be installed before app render')
 requireText(main, 'startAutoLock', 'the existing inactivity lock must be active')
 requireText(main, 'useWalletStore.getState().lock()', 'lifecycle security must fail closed through wallet lock')
+requireText(main, 'if (Capacitor.isNativePlatform()) return', 'native runtime must skip PWA service-worker maintenance')
 
 requireText(lifecycle, 'Capacitor.isNativePlatform()', 'native runtime detection is required')
 requireText(lifecycle, "document.addEventListener('visibilitychange'", 'visibility background lock is required')
@@ -38,14 +41,20 @@ requireText(iosDelegate, 'applicationWillResignActive', 'iOS privacy cover must 
 requireText(iosDelegate, 'showPrivacyCover()', 'iOS privacy cover must be invoked during lifecycle transitions')
 
 requireText(vite, "process.env.CTG_NATIVE_RELEASE === 'true'", 'native release build mode must be explicit')
+requireText(vite, 'nativeReleaseBuild ? false : VitePWA(', 'native bundles must exclude the PWA service worker')
 requireText(vite, 'sourcemap: nativeReleaseBuild ? false : true', 'native bundles must not ship browser source maps')
 
 requireText(capacitor, "appId: 'com.ctgone.wallet'", 'canonical mobile application id must remain fixed')
 requireText(capacitor, "webDir: 'dist'", 'Capacitor must package the reviewed dist output')
 
-for (const [name, workflow] of [['Android', androidWorkflow], ['iOS', iosWorkflow]]) {
-  requireText(workflow, 'npm run test:mobile-readiness', `${name} workflow must run the mobile readiness contract`)
-  requireText(workflow, 'CTG_NATIVE_RELEASE=true npm run build', `${name} workflow must build the optimized native bundle`)
+for (const [name, workflow] of [
+  ['Android CI', androidWorkflow],
+  ['iOS CI', iosWorkflow],
+  ['Android release', androidReleaseWorkflow],
+  ['iOS release', iosReleaseWorkflow],
+]) {
+  requireText(workflow, 'npm run test:mobile-readiness', `${name} must run the mobile readiness contract`)
+  requireText(workflow, 'CTG_NATIVE_RELEASE=true npm run build', `${name} must build the optimized native bundle`)
 }
 
 console.log('Mobile runtime readiness contract: OK')
