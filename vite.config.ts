@@ -3,6 +3,8 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 
+const nativeReleaseBuild = process.env.CTG_NATIVE_RELEASE === 'true'
+
 function manualChunkName(id: string): string | undefined {
   if (!id.includes('node_modules')) return undefined
 
@@ -109,7 +111,10 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     target: 'es2022',
-    sourcemap: true,
+    // Native packages do not ship browser source maps. This reduces APK/IPA
+    // payload size and avoids bundling source-level implementation details into
+    // the installed application. Web/Vercel builds keep their existing maps.
+    sourcemap: nativeReleaseBuild ? false : true,
     chunkSizeWarningLimit: 650,
     rollupOptions: {
       output: {
