@@ -6,6 +6,9 @@ import './i18n' // i18next init — must run before App renders
 import App from './App'
 import { installWalletFetchObservability } from './services/walletObservability'
 import { isLegacyIdentityRefreshHoldActive } from './services/legacyIdentityContinuity'
+import { installMobileLifecycleSecurity } from './services/mobileLifecycle'
+import { startAutoLock } from './services/securityService'
+import { useWalletStore } from './store/walletStore'
 
 const configuredEnvironment = import.meta.env.VITE_SENTRY_ENVIRONMENT?.trim()
 const sentryEnvironment = configuredEnvironment || import.meta.env.MODE
@@ -47,6 +50,17 @@ Sentry.setTag('ctg.wallet.surface', deliverySurface)
 Sentry.setTag('ctg.wallet.canary_build', import.meta.env.VITE_CANONICAL_WALLET_CANARY_BUILD === 'true' ? 'true' : 'false')
 Sentry.setTag('ctg.wallet.broadcast_enabled', import.meta.env.VITE_CANONICAL_WALLET_BROADCAST_ENABLED === 'true' ? 'true' : 'false')
 installWalletFetchObservability()
+
+// Activate the existing inactivity boundary once for the lifetime of the app.
+// Wallet state is presentation-only; locking here cannot move funds or mutate
+// canonical CTG One identity/financial records.
+startAutoLock(() => useWalletStore.getState().lock())
+
+// Native Android/iOS shells and installed PWAs fail closed as soon as the OS
+// backgrounds/freezes the app. Foregrounding never auto-unlocks the wallet.
+installMobileLifecycleSecurity({
+  lock: () => useWalletStore.getState().lock(),
+})
 
 function installSecurityCriticalServiceWorkerRefresh() {
   if (!('serviceWorker' in navigator)) return
