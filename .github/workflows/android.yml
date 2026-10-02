@@ -13,6 +13,17 @@ on:
       - 'package-lock.json'
       - 'scripts/test-mobile-runtime-readiness.mjs'
       - '.github/workflows/android.yml'
+  pull_request:
+    paths:
+      - 'android/**'
+      - 'src/**'
+      - 'public/**'
+      - 'capacitor.config.ts'
+      - 'vite.config.ts'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'scripts/test-mobile-runtime-readiness.mjs'
+      - '.github/workflows/android.yml'
   workflow_dispatch:
 
 permissions:
