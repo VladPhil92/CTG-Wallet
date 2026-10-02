@@ -31,6 +31,38 @@ const readyCanary: CanonicalIdentityCanary = {
   },
 }
 
+const nonEligibleCanary: CanonicalIdentityCanary = {
+  version: 'ctg-wallet-identity-convergence-canary-v1',
+  eligible: false,
+  canConverge: false,
+  certified: false,
+  state: 'not_eligible',
+  code: 'IDENTITY_CONVERGENCE_CANARY_ADMIN_ONLY',
+  checks: {
+    adminCanary: false,
+    identityLink: false,
+    externalAccount: false,
+    legacyEvidence: false,
+    auditEvidence: false,
+  },
+}
+
+const conflictCanary: CanonicalIdentityCanary = {
+  version: 'ctg-wallet-identity-convergence-canary-v1',
+  eligible: true,
+  canConverge: false,
+  certified: false,
+  state: 'conflict',
+  code: 'IDENTITY_CONVERGENCE_CANARY_INCONSISTENT',
+  checks: {
+    adminCanary: true,
+    identityLink: true,
+    externalAccount: true,
+    legacyEvidence: true,
+    auditEvidence: false,
+  },
+}
+
 describe('runCanonicalIdentityPreflight', () => {
   it('starts readiness and canary GET contracts concurrently', async () => {
     let resolveReadiness!: (value: CanonicalIdentityReadiness) => void
@@ -100,20 +132,7 @@ describe('runCanonicalIdentityPreflight', () => {
   it('blocks a non-eligible canary after readiness passes', async () => {
     const result = await runCanonicalIdentityPreflight('token', undefined, {
       getReadiness: vi.fn(async () => readyReadiness),
-      getCanary: vi.fn(async () => ({
-        ...readyCanary,
-        eligible: false,
-        certified: false,
-        state: 'not_eligible',
-        code: 'IDENTITY_CONVERGENCE_CANARY_ADMIN_ONLY',
-        checks: {
-          adminCanary: false,
-          identityLink: false,
-          externalAccount: false,
-          legacyEvidence: false,
-          auditEvidence: false,
-        },
-      })),
+      getCanary: vi.fn(async () => nonEligibleCanary),
     })
 
     expect(result).toEqual({
@@ -125,12 +144,7 @@ describe('runCanonicalIdentityPreflight', () => {
   it('blocks an eligible canary conflict without changing the returned code', async () => {
     const result = await runCanonicalIdentityPreflight('token', undefined, {
       getReadiness: vi.fn(async () => readyReadiness),
-      getCanary: vi.fn(async () => ({
-        ...readyCanary,
-        certified: false,
-        state: 'conflict',
-        code: 'IDENTITY_CONVERGENCE_CANARY_INCONSISTENT',
-      })),
+      getCanary: vi.fn(async () => conflictCanary),
     })
 
     expect(result).toEqual({
