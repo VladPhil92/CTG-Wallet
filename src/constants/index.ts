@@ -67,10 +67,10 @@ export const ASSETS: Record<AssetSymbol, Asset> = {
     network:         'Polygon',
     chainId:         'polygon',
     contractAddress: '0xe4200d6beD0DB8E720Cbb840c572182676515132',
-    coingeckoId:     'ctg-one-token',
+    coingeckoId:     '', // intentionally blank until CTG is actually mapped by CoinGecko
     isStable:        false,
     phase:           1,
-    priceUSD:        0.12,
+    // No static fiat fallback: CTG must never display an invented market price.
   },
   USDC: {
     symbol:          'USDC',
