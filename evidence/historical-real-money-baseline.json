@@ -1,0 +1,17 @@
+{
+  "version": "ctg-wallet-historical-real-money-baseline-v1",
+  "chain": { "name": "polygon", "chainId": 137 },
+  "policy": {
+    "historicalEvidenceMayValidatePriorCapability": true,
+    "historicalEvidenceDoesNotReplaceExactShaCertification": true,
+    "walletSendValidationRequiresWalletSendEvidence": true,
+    "minimumConfirmationsForVerifiedWalletSend": 12
+  },
+  "claims": {
+    "historicalRealMoneyReported": true,
+    "historicalRealMoneyEvidenceAvailable": false,
+    "historicalCtgWalletSendValidated": false,
+    "currentReleaseValidatedByHistoricalEvidence": false
+  },
+  "records": []
+}
