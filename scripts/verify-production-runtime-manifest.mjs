@@ -1,3 +1,6 @@
+import { execFileSync } from 'node:child_process'
+import { validateProductionAttestation } from './runtime-attestation.mjs'
+
 const SHA_RE = /^[0-9a-f]{40}$/i
 const DEFAULT_RUNTIME_URL = 'https://ctg-one-wallet.vercel.app/wallet-runtime.json'
 const DEFAULT_ATTEMPTS = 20
@@ -14,7 +17,19 @@ if (!SHA_RE.test(expectedSha)) {
   process.exit(1)
 }
 
-function validateManifest(value) {
+let checkoutSha
+try {
+  checkoutSha = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim().toLowerCase()
+} catch {
+  console.error('Wallet production parity: reviewed Git checkout is unavailable.')
+  process.exit(1)
+}
+if (checkoutSha !== expectedSha) {
+  console.error('Wallet production parity: checkout does not match the expected revision.')
+  process.exit(1)
+}
+
+async function validateManifest(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return 'runtime manifest must be a JSON object'
   if (value.version !== 'ctg-wallet-runtime-v1') return 'runtime manifest version mismatch'
   if (!SHA_RE.test(String(value.gitCommitSha || ''))) return 'runtime manifest gitCommitSha is invalid'
@@ -33,7 +48,7 @@ function validateManifest(value) {
   for (const [key, expected] of Object.entries(expectedGates)) {
     if (gates[key] !== expected) return `production gate ${key} must be ${expected}`
   }
-  return null
+  return validateProductionAttestation(value)
 }
 
 let lastProblem = 'production manifest was not checked'
@@ -50,7 +65,7 @@ for (let attempt = 1; attempt <= attempts; attempt += 1) {
       lastProblem = `HTTP ${response.status}`
     } else {
       const manifest = await response.json()
-      const validationError = validateManifest(manifest)
+      const validationError = await validateManifest(manifest)
       if (validationError) {
         lastProblem = validationError
       } else if (manifest.gitCommitSha.toLowerCase() !== expectedSha) {
