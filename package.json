@@ -30,18 +30,19 @@
     "test:wallet-navigation": "node scripts/test-wallet-navigation-persistence.mjs && node scripts/test-wallet-semantic-router.mjs",
     "test:wallet-router": "node scripts/test-wallet-semantic-router.mjs",
     "test:runtime-recovery": "node scripts/test-runtime-screen-recovery.mjs",
-    "test:platform": "npm run test:ctg-price-authority && npm run test:production-integrity && npm run test:identity-network-boundary && node scripts/test-authenticated-identity-navigation-certification.mjs && node scripts/test-canonical-spend-balance-authority.mjs && node scripts/test-send-execution-readiness-wiring.mjs && node scripts/test-privy-legacy-convergence-resume-v2.mjs && node scripts/test-platform-contract.mjs && node scripts/test-canonical-financial-surface.mjs && node scripts/test-funded-wallet-preservation.mjs && node scripts/test-cop-topup-readiness.mjs && node scripts/test-wallet-responsive-shell.mjs && node scripts/test-wallet-navigation-persistence.mjs && node scripts/test-wallet-semantic-router.mjs && node scripts/test-runtime-screen-recovery.mjs && node scripts/test-wallet-intent-transport.mjs && node scripts/test-wallet-signing-boundary.mjs && node scripts/test-wallet-identity-proof-enforcement.mjs && node scripts/test-controlled-identity-activation.mjs && node scripts/test-wallet-signing-summary.mjs && node scripts/test-wallet-canary-readiness.mjs && node scripts/test-wallet-canary-candidate.mjs && node scripts/test-wallet-canary-promotion.mjs && node scripts/test-wallet-canary-lifecycle.mjs && node scripts/test-wallet-canary-evidence-client.mjs && node scripts/test-wallet-observability.mjs && node scripts/test-auth-regression-boundary.mjs && node scripts/test-account-security-boundary.mjs && node scripts/test-pwa-security-refresh.mjs && node scripts/test-identity-authorization-parity.mjs && node scripts/test-vercel-deployment-contract.mjs && node scripts/test-wallet-runtime-manifest.mjs && npm run test:supply-chain",
+    "test:platform": "npm run test:ctg-price-authority && npm run test:production-integrity && npm run test:identity-network-boundary && node scripts/test-authenticated-identity-navigation-certification.mjs && node scripts/test-canonical-spend-balance-authority.mjs && node scripts/test-send-execution-readiness-wiring.mjs && node scripts/test-privy-legacy-convergence-resume-v2.mjs && node scripts/test-platform-contract.mjs && node scripts/test-canonical-financial-surface.mjs && node scripts/test-funded-wallet-preservation.mjs && node scripts/test-cop-topup-readiness.mjs && node scripts/test-wallet-responsive-shell.mjs && node scripts/test-wallet-navigation-persistence.mjs && node scripts/test-wallet-semantic-router.mjs && node scripts/test-runtime-screen-recovery.mjs && node scripts/test-wallet-intent-transport.mjs && node scripts/test-wallet-signing-boundary.mjs && node scripts/test-wallet-identity-proof-enforcement.mjs && node scripts/test-controlled-identity-activation.mjs && node scripts/test-wallet-signing-summary.mjs && node scripts/test-wallet-canary-readiness.mjs && node scripts/test-wallet-canary-candidate.mjs && node scripts/test-wallet-canary-promotion.mjs && node scripts/test-wallet-canary-lifecycle.mjs && node scripts/test-wallet-canary-evidence-client.mjs && node scripts/test-wallet-observability.mjs && node scripts/test-auth-regression-boundary.mjs && node scripts/test-account-security-boundary.mjs && node scripts/test-pwa-security-refresh.mjs && node scripts/test-identity-authorization-parity.mjs && node scripts/test-vercel-deployment-contract.mjs && node scripts/test-wallet-runtime-manifest.mjs && npm run test:supply-chain && npm run test:reown-zod",
     "check": "npm run test:platform && npm run lint && npm run type-check && npm run test:run && npm run build",
     "mobile:sync": "cap sync",
     "mobile:android": "cap open android",
-    "mobile:ios": "cap open ios"
+    "mobile:ios": "cap open ios",
+    "test:reown-zod": "node scripts/test-reown-zod-compatibility.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^8.5.1",
     "@capacitor/core": "^8.5.1",
     "@capacitor/ios": "8.5.1",
     "@capacitor/splash-screen": "^8.0.2",
-    "@privy-io/react-auth": "^3.38.0",
+    "@privy-io/react-auth": "^3.54.0",
     "@sentry/react": "^10.73.0",
     "@solana-program/memo": "0.13.1",
     "@solana-program/system": "0.14.1",
@@ -91,11 +92,8 @@
     "vitest": "^5.0.0"
   },
   "allowScripts": {
-    "@reown/appkit@1.8.9": false,
-    "bufferutil@4.1.0": true,
-    "keccak@4.0.0": true,
-    "sharp@0.32.6": true,
-    "utf-8-validate@6.0.5": true
+    "@reown/appkit@1.8.19": false,
+    "sharp@0.32.6": true
   },
   "overrides": {
     "axios": "^1.20.0",
@@ -103,6 +101,9 @@
     "follow-redirects": "^1.16.2",
     "query-string": {
       "decode-uri-component": "0.5.1"
+    },
+    "@reown/appkit-wallet": {
+      "zod": "4.6.7"
     }
   }
 }

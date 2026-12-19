@@ -511,10 +511,11 @@ export function useCanonicalWalletIdentityLink() {
       }
 
       const canonicalUserId = canonical.user.id
-      let accessToken = await requireFreshCanonicalAccessToken(
+      await requireFreshCanonicalAccessToken(
         canonical.getAccessToken,
         canonicalUserId,
       )
+      let accessToken: string
 
       if (linkMode === 'legacy_preserve') {
         let historicalUser: unknown | null = null

@@ -197,7 +197,6 @@ export function useCanonicalWalletIdentityLink() {
       historicalWalletAddress,
     )
 
-    let providerUser: unknown = activePrivyUser
     if (ownership.state === 'ready_to_link' && relationship !== 'matched') {
       setRecoveryPhase('linking_custom_auth')
       accessToken = await requireFreshCanonicalAccessToken(
@@ -208,7 +207,7 @@ export function useCanonicalWalletIdentityLink() {
         linkWithCustomJwt(accessToken),
         CUSTOM_AUTH_LINK_TIMEOUT_MS,
       )
-      providerUser = linked.user
+      const providerUser = linked.user
       const linkedUserId = readUserId(providerUser)
       const linkedWallets = readEmbeddedWallets(providerUser)
       relationship = customAuthState(providerUser, canonicalUserId)
