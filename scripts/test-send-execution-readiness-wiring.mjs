@@ -32,6 +32,33 @@ requirePattern(
   'SendScreen must consume the final execution readiness assertion',
 )
 
+requirePattern(
+  send,
+  /wallets\.filter\(wallet => wallet\.walletClientType === 'privy'\)/,
+  'SendScreen must enumerate all Privy embedded wallets',
+)
+requirePattern(
+  send,
+  /PRIVY_EMBEDDED_WALLET_AMBIGUOUS/,
+  'SendScreen must reject ambiguous embedded wallets',
+)
+requirePattern(
+  send,
+  /embeddedWalletAddresses: embeddedWallets\.map\(wallet => wallet\.address\)/,
+  'SendScreen must preserve the complete wallet address set',
+)
+requirePattern(
+  send,
+  /preflight,\s*embeddedWalletAddresses,\s*\)/,
+  'Final readiness must receive the complete address set',
+)
+if (/wallets\.find\(wallet => wallet\.walletClientType === 'privy'\)/.test(send)) {
+  throw new Error('SendScreen must not select the first Privy wallet')
+}
+if ((send.match(/getPrivyEmbeddedWalletContext\(\)/g) ?? []).length < 2) {
+  throw new Error('Unique wallet resolution must protect preparation and execution')
+}
+
 const revalidationIndex = send.indexOf('const executionAuthorization = await revalidateCanonicalWalletExecution(')
 const finalOverviewIndex = send.indexOf('const finalOverviewResult = await overview.refetch()', revalidationIndex)
 const readinessIndex = send.indexOf('assertCanonicalWalletSendExecutionReady(', finalOverviewIndex)
