@@ -21,6 +21,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  # Public Privy application ID, aligned with the canonical Wallet Vercel project.
+  CANONICAL_PRIVY_APP_ID: 'cmlw949vu00yi0cl1kkpbhh30'
   CANONICAL_CTG_ONE_BASE_URL: https://ctgone.com
   CANONICAL_CTG_ONE_SUPABASE_URL: https://mdscwjvlihdiflcvghhk.supabase.co
   CANONICAL_CTG_ONE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_nWuNh6mfZX_l5uHPyDpW1Q_FwBvUdAJ
@@ -243,7 +245,7 @@ jobs:
 
       - name: Require canonical client configuration
         env:
-          PRIVY_APP_ID: ${{ secrets.VITE_PRIVY_APP_ID }}
+          PRIVY_APP_ID: ${{ env.CANONICAL_PRIVY_APP_ID }}
         run: |
           set -euo pipefail
           test -n "$PRIVY_APP_ID"
@@ -260,7 +262,7 @@ jobs:
           VITE_CTG_ONE_SUPABASE_URL: ${{ env.CANONICAL_CTG_ONE_SUPABASE_URL }}
           VITE_CTG_ONE_SUPABASE_PUBLISHABLE_KEY: ${{ env.CANONICAL_CTG_ONE_SUPABASE_PUBLISHABLE_KEY }}
           VITE_CTG_WALLET_RECOVERY_URL: https://ctg-one-wallet.vercel.app/?ctg-recovery=1
-          VITE_PRIVY_APP_ID: ${{ secrets.VITE_PRIVY_APP_ID }}
+          VITE_PRIVY_APP_ID: ${{ env.CANONICAL_PRIVY_APP_ID }}
           VITE_PRIVY_JWT_AUTH_ENABLED: 'true'
           VITE_CANONICAL_WALLET_IDENTITY_LINK_ENABLED: 'true'
           VITE_CTG_WALLET_BUILD_COMMIT: ${{ github.sha }}
