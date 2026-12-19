@@ -60,11 +60,10 @@ for (const fragment of [
   'useCanonicalWalletOverview',
   'data.balance.availableBalanceCents',
   'data.blockchain?.positions',
-  'no calcula un “total” mezclando el ledger COP con precios del navegador',
 ]) {
   assert.ok(portfolio.includes(fragment), `Portfolio canonical financial invariant missing: ${fragment}`)
 }
-for (const forbidden of ['useWalletStore', 'totalFiat()', 'totalUSD()', 'priceHistory', 'balances[']) {
+for (const forbidden of ['useWalletStore', 'totalFiat()', 'totalUSD()', 'priceHistory', 'balances[', 'balanceUSD', 'priceUSD']) {
   assert.ok(!portfolio.includes(forbidden), `Portfolio must not use local financial state: ${forbidden}`)
 }
 

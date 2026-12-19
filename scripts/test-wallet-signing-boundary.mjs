@@ -127,8 +127,12 @@ for (const forbidden of ['.sendTransaction(', '.approve(', 'new Contract(']) {
 
 const swapScreen = sources.get(swapScreenPath) ?? ''
 assert.ok(
-  swapScreen.includes('Swap está en modo de cotización'),
+  swapScreen.includes('value="Quote-only · no ejecución"'),
   'Swap UI must disclose that execution is disabled pending canonical intent migration.',
+)
+assert.ok(
+  /<Button\s+label="Swap en migración canónica"\s+disabled\b/.test(swapScreen),
+  'Swap execution must remain disabled until canonical intent migration.',
 )
 for (const forbidden of [
   'setBalances(',
