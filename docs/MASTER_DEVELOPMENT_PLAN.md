@@ -34,11 +34,25 @@ risk review and release evidence.
 | --- | --- |
 | #16 | Canonical architecture implemented in part. Audit legacy inventory, collision handling and authenticated migration evidence before closure. |
 | #27 | Open. Non-broadcast candidate and rehearsal are preparation. Requires separately authorized controlled execution and trusted terminal evidence. |
-| #85 | Blocked. GitHub reports master unprotected. Repository admin must require PR and the two CI jobs, block force pushes/deletion and verify effective rules. |
+| #85 | Blocked. GitHub reports master unprotected. Repository admin configures PRs and the two CI jobs once, blocks force pushes/deletion and verifies effective rules. No mandatory human reviewer count is needed for routine changes. |
 | #123 | High/critical audit passed on the reviewed release; four moderate production advisories were reported. Record exact dependency paths, reachability, owner and disposition before closure. |
 | #146 | Real jobs and exact-SHA candidate now run. Attach the successful candidate and parity evidence; confirm whether the historical external blocker is resolved before closing. |
 | #166 | Contract integrated. No linked verified historical Send transaction exists. Obtain independently reviewed receipt and application-path evidence; never invent a record. |
 | #167 | Freeze code integrated. Rehearsal verifies simulated metadata only. Actual promotion artifact validation remains a separate controlled gate. |
+
+## Automation and governance
+
+Routine changes proceed through automated tests and PR integration. Do not
+require a human approval for each PR in this single-maintainer workflow.
+Repository protection is configured once and must permit authorized automation
+to merge only after required checks pass. Never use an administrator bypass to
+circumvent failed checks. Verify the GitHub plan supports protection for this
+private repository. Vercel Pro does not configure GitHub branch rules.
+
+Development and non-broadcast rehearsals continue while governance is pending.
+Human decisions remain appropriate for real-money authorization, risk acceptance,
+commercial rollout and exceptional recovery. Report blockers without silently
+opening financial capabilities.
 
 ## Release evidence and rollback
 
