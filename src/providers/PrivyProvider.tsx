@@ -10,12 +10,8 @@ import {
   useLinkJwtAccount,
 } from '@privy-io/react-auth'
 import { useEffect, useState, type ReactNode } from 'react'
-import { getCanonicalIdentityCanary } from '@/services/canonicalIdentityCanaryApi'
-import {
-  firstCanonicalIdentityReadinessBlocker,
-  getCanonicalIdentityReadiness,
-} from '@/services/canonicalIdentityReadinessApi'
 import { CanonicalWalletApiError } from '@/services/canonicalWalletApi'
+import { runCanonicalIdentityPreflight } from '@/services/identityPreflight'
 import { inspectCanonicalSupabaseJwtForPrivy } from '@/services/privyCustomAuthReadiness'
 import { useCanonicalAuth } from './CanonicalAuthProvider'
 import { polygonAmoy, polygonMainnet } from './chains'
@@ -262,24 +258,9 @@ function PrivyCustomAuthReadinessBoundary({ children }: PrivyProviderProps) {
     const controller = new AbortController()
 
     async function certifyServerBoundaryOnce() {
-      const readiness = await getCanonicalIdentityReadiness(accessToken, controller.signal)
-      const blocker = firstCanonicalIdentityReadinessBlocker(readiness)
-      if (blocker) {
-        setServerReadiness({ key: requestKey, status: 'blocked', code: blocker })
-        return
-      }
-
-      const canary = await getCanonicalIdentityCanary(accessToken, controller.signal)
-      if (!canary.eligible) {
-        setServerReadiness({
-          key: requestKey,
-          status: 'blocked',
-          code: 'IDENTITY_CONVERGENCE_CANARY_ADMIN_ONLY',
-        })
-        return
-      }
-      if (canary.state === 'conflict') {
-        setServerReadiness({ key: requestKey, status: 'blocked', code: canary.code })
+      const result = await runCanonicalIdentityPreflight(accessToken, controller.signal)
+      if (result.status === 'blocked') {
+        setServerReadiness({ key: requestKey, status: 'blocked', code: result.code })
         return
       }
 
