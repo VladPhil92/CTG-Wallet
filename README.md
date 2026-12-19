@@ -4,6 +4,8 @@
 
 CTG One Wallet is the mobile/Web3 client of the wallet platform exposed through `ctgone.com`. The product target is one CTG identity, one Saldo CTG experience and one normalized activity history while preserving the correct authority for each asset class.
 
+Master release plan: [development and market readiness](docs/MASTER_DEVELOPMENT_PLAN.md).
+
 ## Architecture in one minute
 
 | Domain | Authority |
