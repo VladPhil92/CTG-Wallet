@@ -146,13 +146,23 @@ for (const forbidden of [
   assert.ok(!identityObservability.includes(forbidden), `Identity telemetry must not inspect/capture sensitive data: ${forbidden}`)
 }
 
+const identityCoordinator = await read('src/hooks/useCanonicalWalletIdentityLinkV3.ts')
+assert.ok(
+  identityCoordinator.includes('armLegacyIdentityCheckpoint(canonicalUserId)'),
+  'The authenticated identity coordinator must own the legacy checkpoint.',
+)
+assert.ok(
+  !identityFacade.includes('observeWalletIdentityAutoResume()'),
+  'The V2 facade must not independently resume identity mutations.',
+)
+
 for (const fragment of [
   "import {\n  installWalletIdentityFetchObservability,",
-  'observeWalletIdentityAutoResume()',
   'observeWalletIdentityState({',
   'lastObservedStateRef',
   "privyAuthenticated ? 'privy-authenticated' : 'privy-not-authenticated'",
-  "observedErrorCode ?? 'no-error'",
+  "identityRootCauseCode ?? 'no-error'",
+  "resumeCoordinator: 'authenticated_snapshot'",
 ]) {
   assert.ok(identityFacade.includes(fragment), `Identity facade missing observability invariant: ${fragment}`)
 }
