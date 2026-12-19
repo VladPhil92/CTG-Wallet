@@ -208,9 +208,15 @@ for (const fragment of [
   'self.clients.claim()',
   "type: 'window'",
   'includeUncontrolled: true',
-  'client.navigate(client.url)',
+  'client.postMessage({',
+  "type: 'CTG_WALLET_UPDATE_READY'",
+  "strategy: 'natural-reload'",
+  'ctgIdentityRefreshHoldActive(clientUrl)',
 ]) {
   assert.ok(swRefresh.includes(fragment), `Service-worker stale-client refresh missing invariant: ${fragment}`)
+}
+for (const forbidden of ['client.navigate(', 'window.location.reload(', 'location.reload(']) {
+  assert.ok(!swRefresh.includes(forbidden), `Service worker must not interrupt active wallet sessions: ${forbidden}`)
 }
 assert.ok(!main.includes("addEventListener('controllerchange'"), 'Stale-client remediation must not depend on controllerchange code in the potentially stale page bundle.')
 assert.ok(main.includes('registration.update()'), 'Foreground PWA clients must continue requesting service-worker update checks.')
