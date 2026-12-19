@@ -134,15 +134,25 @@ export const SendScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     return idempotencyKeyRef.current
   }
 
+  const getPrivyEmbeddedWalletContext = () => {
+    const embeddedWallets = wallets.filter(wallet => wallet.walletClientType === 'privy')
+    if (embeddedWallets.length === 0) throw new Error('PRIVY_EMBEDDED_WALLET_REQUIRED')
+    if (embeddedWallets.length !== 1) throw new Error('PRIVY_EMBEDDED_WALLET_AMBIGUOUS')
+
+    return {
+      embeddedWallet: embeddedWallets[0],
+      embeddedWalletAddresses: embeddedWallets.map(wallet => wallet.address),
+    }
+  }
+
   const getCurrentCanonicalSigner = async () => {
     const refreshed = await overview.refetch()
     const canonicalOverview = refreshed.data
     if (!canonicalOverview) throw new Error('WALLET_OVERVIEW_REQUIRED')
 
-    const embeddedWallet = wallets.find(wallet => wallet.walletClientType === 'privy') ?? null
-    if (!embeddedWallet) throw new Error('PRIVY_EMBEDDED_WALLET_REQUIRED')
+    const { embeddedWallet, embeddedWalletAddresses } = getPrivyEmbeddedWalletContext()
     const canonicalWallet = resolveVerifiedPrimaryPrivyEvmWallet(canonicalOverview.externalAccounts)
-    return { embeddedWallet, canonicalWallet }
+    return { embeddedWallet, embeddedWalletAddresses, canonicalWallet }
   }
 
   const confirmPreparation = async (pin: string): Promise<boolean> => {
@@ -163,8 +173,7 @@ export const SendScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
         throw new Error('WALLET_CANONICAL_BALANCE_INSUFFICIENT')
       }
 
-      const embeddedWallet = wallets.find(wallet => wallet.walletClientType === 'privy') ?? null
-      if (!embeddedWallet) throw new Error('PRIVY_EMBEDDED_WALLET_REQUIRED')
+      const { embeddedWallet } = getPrivyEmbeddedWalletContext()
 
       const canonicalWallet = resolveVerifiedPrimaryPrivyEvmWallet(overview.data.externalAccounts)
       if (spendBalance.accountAddress !== canonicalWallet.address.toLowerCase()) {
@@ -354,7 +363,7 @@ export const SendScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
 
     setBroadcasting(true)
     try {
-      const { embeddedWallet, canonicalWallet } = await getCurrentCanonicalSigner()
+      const { embeddedWallet, embeddedWalletAddresses, canonicalWallet } = await getCurrentCanonicalSigner()
       const accessToken = await canonical.getAccessToken()
       if (!accessToken) throw new Error('CANONICAL_SESSION_REQUIRED')
 
@@ -381,7 +390,7 @@ export const SendScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
         finalOverview,
         executionAuthorization,
         preflight,
-        [embeddedWallet.address],
+        embeddedWalletAddresses,
       )
       setAuthorized(executionAuthorization)
 
