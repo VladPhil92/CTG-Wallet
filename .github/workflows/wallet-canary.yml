@@ -131,6 +131,8 @@ jobs:
             .authenticatedExecutionPreflightStillRequired == true and
             .runtimeContractAttestationRequired == true and
             .runtimeFreezeRequiredAtPromotion == true and
+            .clientRuntimeAttestationFile == "wallet-runtime.json" and
+            .clientExecutionFreezeRequiredAtPromotion == true and
             .canaryBuildGate == true and
             .broadcastBuildGate == false and
             .realMoneyCapable == false and
@@ -171,6 +173,7 @@ jobs:
 
           (
             cd "$candidate_dir"
+            grep --fixed-strings './wallet-runtime.json' canary-candidate-files.sha256 >/dev/null
             sha256sum --check canary-candidate-files.sha256 >/dev/null
           )
 
@@ -246,7 +249,11 @@ jobs:
           test -n "$PRIVY_APP_ID"
 
       - name: Build canary bundle
-        run: npm run build
+        run: |
+          npm run build
+          VERCEL=1 CTG_WALLET_BUILD_SHA="$GITHUB_SHA" CTG_WALLET_BUILD_REF=master \
+            CTG_WALLET_BUILD_ENV=production WALLET_RUNTIME_MANIFEST_PATH=dist/wallet-runtime.json \
+            node scripts/write-runtime-manifest.mjs
         env:
           VITE_NETWORK: polygon
           VITE_CTG_ONE_BASE_URL: ${{ env.CANONICAL_CTG_ONE_BASE_URL }}
@@ -266,7 +273,14 @@ jobs:
         env:
           EXPECTED_COMMIT: ${{ github.sha }}
         run: |
-          grep -R --binary-files=without-match --fixed-strings "$EXPECTED_COMMIT" dist/ >/dev/null
+          grep -R --include='*.js' --binary-files=without-match --fixed-strings "$EXPECTED_COMMIT" dist/assets/ >/dev/null
+
+      - name: Verify frozen client execution surface
+        run: |
+          node scripts/verify-wallet-promotion-client-freeze.mjs \
+            "$RUNNER_TEMP/ctg-wallet-candidate/wallet-runtime.json" \
+            dist/wallet-runtime.json "$GITHUB_SHA" > dist/client-execution-freeze.json
+          test -s dist/client-execution-freeze.json
 
       - name: Attach parent and promotion runtime evidence
         run: |
@@ -349,6 +363,8 @@ jobs:
               | xargs -0 sha256sum > canary-files.sha256
           )
           test -s dist/canary-files.sha256
+          grep --fixed-strings './client-execution-freeze.json' dist/canary-files.sha256 >/dev/null
+          grep --fixed-strings './wallet-runtime.json' dist/canary-files.sha256 >/dev/null
           grep --fixed-strings './parent-canary-candidate-manifest.json' dist/canary-files.sha256 >/dev/null
           grep --fixed-strings './ctg-one-candidate-health.json' dist/canary-files.sha256 >/dev/null
           grep --fixed-strings './ctg-one-promotion-health.json' dist/canary-files.sha256 >/dev/null

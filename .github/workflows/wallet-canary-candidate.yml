@@ -126,7 +126,11 @@ jobs:
           test -n "$PRIVY_APP_ID"
 
       - name: Build canary candidate with broadcast impossible
-        run: npm run build
+        run: |
+          npm run build
+          VERCEL=1 CTG_WALLET_BUILD_SHA="$GITHUB_SHA" CTG_WALLET_BUILD_REF=master \
+            CTG_WALLET_BUILD_ENV=production WALLET_RUNTIME_MANIFEST_PATH=dist/wallet-runtime.json \
+            node scripts/write-runtime-manifest.mjs
         env:
           VITE_NETWORK: polygon
           VITE_CTG_ONE_BASE_URL: ${{ env.CANONICAL_CTG_ONE_BASE_URL }}
@@ -146,7 +150,7 @@ jobs:
         env:
           EXPECTED_COMMIT: ${{ github.sha }}
         run: |
-          grep -R --binary-files=without-match --fixed-strings "$EXPECTED_COMMIT" dist/ >/dev/null
+          grep -R --include='*.js' --binary-files=without-match --fixed-strings "$EXPECTED_COMMIT" dist/assets/ >/dev/null
 
       - name: Attach canonical CTG One runtime evidence
         run: |
@@ -207,6 +211,8 @@ jobs:
             authenticatedExecutionPreflightStillRequired: true,
             runtimeContractAttestationRequired: true,
             runtimeFreezeRequiredAtPromotion: true,
+            clientRuntimeAttestationFile: 'wallet-runtime.json',
+            clientExecutionFreezeRequiredAtPromotion: true,
             canaryBuildGate: true,
             broadcastBuildGate: false,
             realMoneyCapable: false,
@@ -227,6 +233,7 @@ jobs:
               | xargs -0 sha256sum > canary-candidate-files.sha256
           )
           test -s dist/canary-candidate-files.sha256
+          grep --fixed-strings './wallet-runtime.json' dist/canary-candidate-files.sha256 >/dev/null
           grep --fixed-strings './ctg-one-health.json' dist/canary-candidate-files.sha256 >/dev/null
           grep --fixed-strings './canary-candidate-manifest.json' dist/canary-candidate-files.sha256 >/dev/null
 
