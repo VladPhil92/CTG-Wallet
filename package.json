@@ -10,7 +10,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "build:vercel": "node scripts/validate-vercel-env.mjs && npm run test:production-integrity && node scripts/test-identity-network-boundary.mjs && node scripts/test-authenticated-identity-navigation-certification.mjs && node scripts/test-canonical-spend-balance-authority.mjs && node scripts/test-send-execution-readiness-wiring.mjs && node scripts/test-wallet-navigation-persistence.mjs && node scripts/test-wallet-semantic-router.mjs && node scripts/test-runtime-screen-recovery.mjs && node scripts/test-wallet-runtime-manifest.mjs && node scripts/write-runtime-manifest.mjs && npm run build",
+    "build:vercel": "node scripts/validate-vercel-env.mjs && npm run test:production-integrity && node scripts/test-identity-network-boundary.mjs && node scripts/test-authenticated-identity-navigation-certification.mjs && node scripts/test-canonical-spend-balance-authority.mjs && node scripts/test-send-execution-readiness-wiring.mjs && node scripts/test-wallet-navigation-persistence.mjs && node scripts/test-wallet-semantic-router.mjs && node scripts/test-runtime-screen-recovery.mjs && node scripts/test-wallet-runtime-manifest.mjs && node scripts/test-wallet-canary-candidate.mjs && node scripts/write-runtime-manifest.mjs && npm run build",
     "preview": "vite preview",
     "lint": "eslint src vite.config.ts capacitor.config.ts --max-warnings 0",
     "type-check": "tsc --noEmit",
