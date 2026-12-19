@@ -25,11 +25,8 @@ for (const [name, spec] of Object.entries(directSpecs)) {
 }
 
 const expectedInstallScriptPolicy = {
-  '@reown/appkit@1.8.9': false,
-  'bufferutil@4.1.0': true,
-  'keccak@3.0.4': true,
+  '@reown/appkit@1.8.19': false,
   'sharp@0.32.6': true,
-  'utf-8-validate@5.0.10': true,
 }
 assert.deepEqual(
   pkg.allowScripts,
@@ -48,7 +45,7 @@ for (const [selector, allowed] of Object.entries(expectedInstallScriptPolicy)) {
   assert.equal(typeof allowed, 'boolean')
 }
 
-assert.equal(pkg.allowScripts['@reown/appkit@1.8.9'], false, 'Reown version-check postinstall must remain denied')
+assert.equal(pkg.allowScripts['@reown/appkit@1.8.19'], false, 'Reown version-check postinstall must remain denied')
 assert.ok(pkg.overrides?.axios, 'axios security override must remain explicit')
 assert.ok(pkg.overrides?.ws, 'ws security override must remain explicit')
 
