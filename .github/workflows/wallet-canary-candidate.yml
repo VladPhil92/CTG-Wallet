@@ -226,6 +226,17 @@ jobs:
           NODE
           node -e "const m=JSON.parse(require('fs').readFileSync('dist/canary-candidate-manifest.json','utf8')); if(m.kind!=='ctg-wallet-polygon-canary-candidate-v3'||m.ctgOneBaseUrl!=='https://ctgone.com'||m.requiredServerMigration!=='0091'||m.requiredServerMigrationCount!==91||m.liveServerEvidence?.walletCanaryRuntime?.version!=='ctg-wallet-canary-runtime-v1'||m.canonicalIdentityRequired!==true||m.serverCanaryGuardrailsRequired!==true||m.authenticatedExecutionPreflightStillRequired!==true||m.runtimeContractAttestationRequired!==true||m.runtimeFreezeRequiredAtPromotion!==true||m.liveServerEvidence?.databaseSchemaCompatible!==true||m.liveServerEvidence?.schemaCompatible!==true||m.broadcastBuildGate!==false||m.realMoneyCapable!==false||m.promotionRequired!==true||m.automaticDeployment!==false) process.exit(1)"
 
+      - name: Rehearse client freeze without transactions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/${GITHUB_REPOSITORY}/branches/master" > "$RUNNER_TEMP/master-branch.json"
+          node scripts/wallet-candidate-rehearsal.mjs \
+            dist/canary-candidate-manifest.json dist/wallet-runtime.json \
+            "$RUNNER_TEMP/master-branch.json" "$GITHUB_SHA" > dist/candidate-rehearsal.json
+          test -s dist/candidate-rehearsal.json
+
       - name: Write immutable candidate digest inventory
         run: |
           (
@@ -235,6 +246,7 @@ jobs:
               | xargs -0 sha256sum > canary-candidate-files.sha256
           )
           test -s dist/canary-candidate-files.sha256
+          grep --fixed-strings './candidate-rehearsal.json' dist/canary-candidate-files.sha256 >/dev/null
           grep --fixed-strings './wallet-runtime.json' dist/canary-candidate-files.sha256 >/dev/null
           grep --fixed-strings './ctg-one-health.json' dist/canary-candidate-files.sha256 >/dev/null
           grep --fixed-strings './canary-candidate-manifest.json' dist/canary-candidate-files.sha256 >/dev/null
