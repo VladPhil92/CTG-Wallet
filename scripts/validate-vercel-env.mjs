@@ -1,6 +1,17 @@
+import { assertVercelDeploymentBoundary } from './vercel-build-policy.mjs'
+
 if (process.env.VERCEL !== '1') {
   console.log('CTG Wallet Vercel environment preflight: SKIP (not running on Vercel)')
   process.exit(0)
+}
+
+try {
+  const boundary = assertVercelDeploymentBoundary(process.env)
+  console.log(`CTG Wallet Vercel deployment boundary: PASS (${boundary.environment ?? 'unknown'}; branch=${boundary.branch ?? 'manual'}; broadcast=${boundary.broadcast ?? 'unset'})`)
+} catch (error) {
+  const code = error instanceof Error ? error.message : 'VERCEL_DEPLOYMENT_BOUNDARY_FAILED'
+  console.error(`CTG Wallet Vercel deployment boundary: FAIL (${code})`)
+  process.exit(1)
 }
 
 const failures = []

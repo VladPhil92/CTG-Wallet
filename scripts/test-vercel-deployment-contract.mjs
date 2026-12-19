@@ -32,6 +32,7 @@ const runIgnoreBuild = (branch) => {
   return spawnSync(process.execPath, [ignoreBuildScript], { env, encoding: 'utf8' })
 }
 
+assert.equal(runIgnoreBuild('stabilization/vercel-preview-fallback').status, 1, 'Controlled stabilization previews must build.')
 assert.equal(runIgnoreBuild('master').status, 1, 'The production branch must continue to the canonical Vercel Git build.')
 assert.equal(runIgnoreBuild('feat/example').status, 0, 'Feature branches must skip redundant automatic Vercel preview builds.')
 assert.equal(runIgnoreBuild('dependabot/npm_and_yarn/example').status, 0, 'Dependency branches must skip redundant automatic Vercel preview builds.')
