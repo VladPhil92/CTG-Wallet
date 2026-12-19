@@ -305,6 +305,8 @@ export function usePersistentWalletNavigation({
 
   React.useEffect(() => {
     if (authLoading) return
+    let cancelled = false
+    let nextScreen: WalletNavigationScreen
 
     if (!authenticated || !canonicalUserId) {
       const wasAuthenticated = ownerRef.current !== null
@@ -312,15 +314,19 @@ export function usePersistentWalletNavigation({
       clearPersistedNavigation()
       if (wasAuthenticated) {
         replaceAnonymousPath('home')
-        setScreen('home')
+        nextScreen = 'home'
       } else {
-        setScreen(readPathScreen() ?? 'home')
+        nextScreen = readPathScreen() ?? 'home'
       }
-      return
+    } else {
+      ownerRef.current = canonicalUserId
+      nextScreen = restoreForOwner(canonicalUserId)
     }
 
-    ownerRef.current = canonicalUserId
-    setScreen(restoreForOwner(canonicalUserId))
+    queueMicrotask(() => {
+      if (!cancelled) setScreen(nextScreen)
+    })
+    return () => { cancelled = true }
   }, [authenticated, authLoading, canonicalUserId])
 
   React.useEffect(() => {
