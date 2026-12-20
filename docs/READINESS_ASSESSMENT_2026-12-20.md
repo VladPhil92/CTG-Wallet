@@ -37,19 +37,22 @@ terreno para ejecutar la siguiente fase sin abrir ninguna capacidad financiera.
 
 ### Hallazgos de salud operativa
 
-1. **Workflow `Wallet Production Parity` inestable.** En las últimas 40
-   ejecuciones, 28 fallaron y 12 pasaron, todas sobre `fe7c876`. Los logs de los
-   jobs no son accesibles desde esta sesión (404), por lo que **la causa no está
-   determinada**. Localmente el manifiesto de producción coincide con el SHA y el
-   verificador de fronteras pasa, lo que apunta a un fallo intermitente (espera de
-   despliegue o red del runner) y no a una regresión. Hay que leer el log de una
-   ejecución fallida antes de confiar en esta señal, porque una alerta que falla
-   el 70 % de las veces deja de ser una alerta.
+1. **GitHub Actions está bloqueado por facturación (causa raíz confirmada).**
+   Desde 2026-12-20 08:46 UTC, las 28 ejecuciones más recientes de
+   `Wallet Production Parity` y los jobs de CI del PR #186 fallan en ~2 s, con 0
+   pasos y sin runner. La anotación del check run dice: *"The job was not started
+   because recent account payments have failed or your spending limit needs to be
+   increased."* Las 22 ejecuciones anteriores pasaron. No es inestabilidad del
+   workflow ni del código. Consecuencias: **la monitorización de paridad con
+   producción y todo CI están ciegos desde esa hora**, y ningún PR puede
+   certificarse hasta que se resuelva. Acción: un administrador debe revisar
+   *Billing & plans* / límite de gasto de Actions. (Una versión anterior de este
+   documento atribuyó el fallo a intermitencia; era incorrecto.)
 2. **`npm ci` no es reproducible con npm 10.** Con Node 22 / npm 10 falla con
-   `Missing: @noble/hashes@2.5.1 from lock file`; CI usa Node 24.20 / npm 11 y
-   pasa. No se verificó con npm 11 aquí. Conviene que `engines` / `.nvmrc` y la
-   documentación para colaboradores fijen el toolchain, y comprobar que el
-   lockfile sea estable entre versiones de npm.
+   `Missing: @noble/hashes@2.5.1 from lock file`. Verificado: con npm 11.21.3
+   `npm ci --dry-run` resuelve el lockfile sin errores, así que el problema es la
+   versión de npm, no el lockfile. Corregido en la Fase 1 (`.nvmrc`,
+   `engine-strict`, `CONTRIBUTING.md`).
 3. **Protección de `master` (#85) no verificable.** El token de la sesión no puede
    leer las reglas de rama. Un administrador debe confirmarlas manualmente.
 
@@ -68,6 +71,13 @@ terreno para ejecutar la siguiente fase sin abrir ninguna capacidad financiera.
 - **Pruebas:** los tests de `blockchainService` (envío, estado de tx), auto-lock y
   biometría son marcadores `TODO` sin implementar. La cobertura global ronda el
   70 %; los servicios financieros críticos deberían estar por encima.
+- **Hallazgos del código al escribir las pruebas (sin cambios de comportamiento
+  todavía):** (a) `fetchTokenBalance` / `fetchEvmBalance` devuelven `"0"` ante un
+  fallo de RPC, indistinguible de un saldo real en cero; son ayudantes legados y
+  el saldo canónico viene de CTG One, pero deben retirarse o devolver un estado
+  degradado explícito (roadmap: nunca mostrar datos obsoletos como en vivo).
+  (b) `authenticateWithBiometric` genera el *challenge* en el cliente y no verifica
+  la aserción: es solo un factor de desbloqueo local, no autenticación.
 - **Accesibilidad e i18n:** existen ES/EN, pero no hay evidencia de auditoría WCAG
   ni de regresión visual (roadmap P2).
 - **Carga y abuso:** no hay pruebas de carga ni SLOs numéricos acordados (exigido
@@ -97,13 +107,14 @@ y evidencia, y ninguno autoriza al siguiente.
 
 ### Fase 1 — ahora, sin dependencias humanas (ingeniería)
 
-1. Diagnosticar y estabilizar `Wallet Production Parity` (leer logs de runs
-   fallidos; ajustar reintentos o alertar solo ante fallo sostenido).
-2. Fijar y documentar el toolchain (Node/npm) y probar `npm ci` reproducible.
-3. Completar pruebas de servicios críticos: `blockchainService`, `securityService`
-   (auto-lock), recuperación de envío, con meta de cobertura por servicio
-   financiero ≥ 85 %.
-4. Registrar la disposición de los avisos (§4) en `SECURITY.md` / #123.
+1. ~~Diagnosticar `Wallet Production Parity`~~ — **diagnosticado**: facturación de
+   Actions (§2). Pendiente de acción administrativa; no hay cambio de código útil.
+2. ~~Fijar el toolchain~~ — **hecho** (`.nvmrc`, `engine-strict`, docs).
+3. Pruebas de servicios críticos: **hechas** para `blockchainService` y
+   `securityService` (auto-lock y biometría; +14 tests). Pendiente: recuperación
+   de envío y meta de cobertura ≥ 85 % por servicio financiero.
+4. ~~Registrar la disposición de los avisos~~ — **propuesta registrada** en
+   `SECURITY.md`; la aceptación sigue siendo decisión del propietario.
 5. Auditoría de accesibilidad automatizada (axe en Playwright) y regresión visual.
 6. Telemetría con correlation IDs y alertas de reconciliación (Etapa F), con
    datos sintéticos hasta que exista tráfico real.

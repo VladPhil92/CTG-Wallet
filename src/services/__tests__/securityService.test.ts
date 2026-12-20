@@ -1,10 +1,17 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import {
   hashPin,
   setPin,
   verifyPin,
   hasPin,
   clearPin,
+  startAutoLock,
+  resetLockTimer,
+  stopAutoLock,
+  isBiometricSupported,
+  authenticateWithBiometric,
+  hasBiometricCredential,
+  clearBiometricCredential,
 } from '../securityService'
 
 describe('securityService', () => {
@@ -192,29 +199,122 @@ describe('securityService', () => {
     })
   })
 
-  // TODO: Add tests for auto-lock functionality when implemented
-  describe('Auto-lock (TODO)', () => {
-    it('should test startAutoLock', () => {
-      // TODO: Test auto-lock timer
-      expect(true).toBe(true)
+  describe('Auto-lock', () => {
+    const LOCK_MS = 5 * 60 * 1000
+
+    beforeEach(() => vi.useFakeTimers())
+    afterEach(() => {
+      stopAutoLock()
+      vi.useRealTimers()
     })
 
-    it('should test resetLockTimer', () => {
-      // TODO: Test lock timer reset
-      expect(true).toBe(true)
+    it('locks after 5 minutes of inactivity', () => {
+      const onLock = vi.fn()
+      startAutoLock(onLock)
+      vi.advanceTimersByTime(LOCK_MS - 1)
+      expect(onLock).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(1)
+      expect(onLock).toHaveBeenCalledTimes(1)
+    })
+
+    it('user activity restarts the countdown', () => {
+      const onLock = vi.fn()
+      startAutoLock(onLock)
+      vi.advanceTimersByTime(LOCK_MS - 1000)
+      window.dispatchEvent(new Event('keydown'))
+      vi.advanceTimersByTime(LOCK_MS - 1000)
+      expect(onLock).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(1000)
+      expect(onLock).toHaveBeenCalledTimes(1)
+    })
+
+    it('resetLockTimer without an active session does not schedule a lock', () => {
+      const onLock = vi.fn()
+      resetLockTimer()
+      vi.advanceTimersByTime(LOCK_MS * 2)
+      expect(onLock).not.toHaveBeenCalled()
+      expect(vi.getTimerCount()).toBe(0)
+    })
+
+    it('stopAutoLock cancels the timer and removes activity listeners', () => {
+      const onLock = vi.fn()
+      startAutoLock(onLock)
+      stopAutoLock()
+      window.dispatchEvent(new Event('click'))
+      vi.advanceTimersByTime(LOCK_MS * 2)
+      expect(onLock).not.toHaveBeenCalled()
+      expect(vi.getTimerCount()).toBe(0)
+    })
+
+    it('restarting replaces the previous session so only the latest callback fires', () => {
+      const first = vi.fn()
+      const second = vi.fn()
+      startAutoLock(first)
+      startAutoLock(second)
+      vi.advanceTimersByTime(LOCK_MS)
+      expect(first).not.toHaveBeenCalled()
+      expect(second).toHaveBeenCalledTimes(1)
     })
   })
 
-  // TODO: Add tests for biometric authentication when implemented
-  describe('Biometric auth (TODO)', () => {
-    it('should test isBiometricAvailable', () => {
-      // TODO: Test biometric availability check
-      expect(true).toBe(true)
+  describe('Biometric auth (WebAuthn)', () => {
+    afterEach(() => {
+      vi.unstubAllGlobals()
+      localStorage.clear()
     })
 
-    it('should test authenticateWithBiometric', () => {
-      // TODO: Test biometric authentication
-      expect(true).toBe(true)
+    function stubWebAuthn(available: boolean, get = vi.fn().mockResolvedValue({ id: 'ok' })) {
+      vi.stubGlobal('PublicKeyCredential', { isUserVerifyingPlatformAuthenticatorAvailable: vi.fn().mockResolvedValue(available) })
+      Object.defineProperty(navigator, 'credentials', { value: { get, create: vi.fn() }, configurable: true })
+      return get
+    }
+
+    it('reports unsupported when WebAuthn is missing', async () => {
+      vi.stubGlobal('PublicKeyCredential', undefined)
+      expect(await isBiometricSupported()).toBe(false)
+    })
+
+    it('reports platform authenticator availability', async () => {
+      stubWebAuthn(true)
+      expect(await isBiometricSupported()).toBe(true)
+      stubWebAuthn(false)
+      expect(await isBiometricSupported()).toBe(false)
+    })
+
+    it('authentication fails closed without a registered credential', async () => {
+      const get = stubWebAuthn(true)
+      expect(await authenticateWithBiometric('user-1')).toBe(false)
+      expect(get).not.toHaveBeenCalled()
+    })
+
+    it('authentication fails closed when the platform authenticator is unavailable', async () => {
+      const get = stubWebAuthn(false)
+      localStorage.setItem('ctg_cred_user-1', btoa('credential'))
+      expect(await authenticateWithBiometric('user-1')).toBe(false)
+      expect(get).not.toHaveBeenCalled()
+    })
+
+    it('authentication succeeds with a stored credential and a user-verified assertion', async () => {
+      const get = stubWebAuthn(true)
+      localStorage.setItem('ctg_cred_user-1', btoa('credential'))
+      expect(await authenticateWithBiometric('user-1')).toBe(true)
+      expect(get).toHaveBeenCalledOnce()
+    })
+
+    it('authentication fails closed when the user cancels or the API throws', async () => {
+      localStorage.setItem('ctg_cred_user-1', btoa('credential'))
+      stubWebAuthn(true, vi.fn().mockRejectedValue(new Error('NotAllowedError')))
+      expect(await authenticateWithBiometric('user-1')).toBe(false)
+      stubWebAuthn(true, vi.fn().mockResolvedValue(null))
+      expect(await authenticateWithBiometric('user-1')).toBe(false)
+    })
+
+    it('tracks and clears credentials per user', () => {
+      localStorage.setItem('ctg_cred_user-1', 'x')
+      expect(hasBiometricCredential('user-1')).toBe(true)
+      expect(hasBiometricCredential('user-2')).toBe(false)
+      clearBiometricCredential('user-1')
+      expect(hasBiometricCredential('user-1')).toBe(false)
     })
   })
 })

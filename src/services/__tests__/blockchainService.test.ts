@@ -1,9 +1,22 @@
-import { describe, it, expect } from 'vitest'
-import { 
-  isValidPolygonAddress, 
+import { describe, it, expect, vi, afterEach } from 'vitest'
+import { JsonRpcProvider } from 'ethers'
+import {
+  isValidPolygonAddress,
   shortenAddress,
-  estimateGas 
+  estimateGas,
+  fetchTokenBalance,
+  fetchAllBalances,
+  fetchEvmBalance,
+  getTransactionStatus,
+  waitForTransaction,
+  sendToken,
+  getBrowserProvider,
 } from '../blockchainService'
+import { ASSETS, ASSET_SYMBOLS } from '@/constants'
+import type { AssetSymbol } from '@/types'
+
+const ADDRESS = '0x742d35Cc6634C0532925a3b8D4C9E5d4b2C1a8F1'
+const TX = '0x' + 'ab'.repeat(32)
 
 describe('blockchainService', () => {
   describe('isValidPolygonAddress', () => {
@@ -92,28 +105,85 @@ describe('blockchainService', () => {
     })
   })
 
-  // Note: fetchTokenBalance and fetchAllBalances would require mocking ethers.js providers
-  // These will be tested in integration tests with proper mocking
-  
-  describe('Integration placeholder', () => {
-    it('should have tests for fetchTokenBalance (TODO)', () => {
-      // TODO: Add tests with mocked ethers.js provider
-      expect(true).toBe(true)
+  describe('RPC-backed reads (mocked provider)', () => {
+    afterEach(() => {
+      vi.restoreAllMocks()
     })
 
-    it('should have tests for fetchAllBalances (TODO)', () => {
-      // TODO: Add tests with mocked ethers.js provider
-      expect(true).toBe(true)
+    it('fetchTokenBalance reads native POL balance from the provider', async () => {
+      vi.spyOn(JsonRpcProvider.prototype, 'getBalance').mockResolvedValue(1_500_000_000_000_000_000n)
+      expect(await fetchTokenBalance(ADDRESS, 'POL')).toBe('1.5')
     })
 
-    it('should have tests for sendToken (TODO)', () => {
-      // TODO: Add tests with mocked signer
-      expect(true).toBe(true)
+    it('fetchTokenBalance returns "0" for a non-Polygon asset without calling the RPC', async () => {
+      const spy = vi.spyOn(JsonRpcProvider.prototype, 'getBalance')
+      const nonPolygon = (Object.keys(ASSETS) as AssetSymbol[]).find(sym => ASSETS[sym].chainId !== 'polygon')
+      if (!nonPolygon) return
+      expect(await fetchTokenBalance(ADDRESS, nonPolygon)).toBe('0')
+      expect(spy).not.toHaveBeenCalled()
     })
 
-    it('should have tests for getTransactionStatus (TODO)', () => {
-      // TODO: Add tests with mocked provider
-      expect(true).toBe(true)
+    // Documents current legacy behaviour: an RPC failure is indistinguishable
+    // from a genuine zero balance. Canonical balances come from CTG One; this
+    // helper must never be treated as financial authority.
+    it('fetchTokenBalance degrades to "0" when the RPC fails', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined)
+      vi.spyOn(JsonRpcProvider.prototype, 'getBalance').mockRejectedValue(new Error('rpc down'))
+      expect(await fetchTokenBalance(ADDRESS, 'POL')).toBe('0')
+    })
+
+    it('fetchAllBalances returns every asset symbol and never rejects on partial RPC failure', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined)
+      vi.spyOn(JsonRpcProvider.prototype, 'getBalance').mockRejectedValue(new Error('rpc down'))
+      const balances = await fetchAllBalances(ADDRESS)
+      expect(Object.keys(balances).sort()).toEqual([...ASSET_SYMBOLS].sort())
+      Object.values(balances).forEach(value => expect(value).toBe('0'))
+    })
+
+    it('fetchEvmBalance formats native balances and degrades to "0" on error', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined)
+      const spy = vi.spyOn(JsonRpcProvider.prototype, 'getBalance')
+      spy.mockResolvedValueOnce(2_000_000_000_000_000_000n)
+      expect(await fetchEvmBalance(ADDRESS, 'ethereum')).toBe('2.0')
+      spy.mockRejectedValueOnce(new Error('rpc down'))
+      expect(await fetchEvmBalance(ADDRESS, 'bnb')).toBe('0')
+    })
+
+    it('getTransactionStatus maps receipts to pending / confirmed / failed', async () => {
+      const spy = vi.spyOn(JsonRpcProvider.prototype, 'getTransactionReceipt')
+      spy.mockResolvedValueOnce(null)
+      expect(await getTransactionStatus(TX)).toBe('pending')
+      spy.mockResolvedValueOnce({ status: 1 } as never)
+      expect(await getTransactionStatus(TX)).toBe('confirmed')
+      spy.mockResolvedValueOnce({ status: 0 } as never)
+      expect(await getTransactionStatus(TX)).toBe('failed')
+    })
+
+    it('getTransactionStatus stays pending (never confirmed) when the RPC errors', async () => {
+      vi.spyOn(JsonRpcProvider.prototype, 'getTransactionReceipt').mockRejectedValue(new Error('rpc down'))
+      expect(await getTransactionStatus(TX)).toBe('pending')
+    })
+
+    it('waitForTransaction fails closed on timeout, missing receipt or reverted status', async () => {
+      const spy = vi.spyOn(JsonRpcProvider.prototype, 'waitForTransaction')
+      spy.mockResolvedValueOnce(null)
+      expect(await waitForTransaction(TX)).toBe('failed')
+      spy.mockResolvedValueOnce({ status: 0 } as never)
+      expect(await waitForTransaction(TX)).toBe('failed')
+      spy.mockRejectedValueOnce(new Error('timeout'))
+      expect(await waitForTransaction(TX)).toBe('failed')
+      spy.mockResolvedValueOnce({ status: 1 } as never)
+      expect(await waitForTransaction(TX)).toBe('confirmed')
+    })
+  })
+
+  describe('legacy signing entry points stay disabled', () => {
+    it('sendToken always rejects so no broadcast bypasses canonical intents', async () => {
+      await expect(sendToken({} as never, 'POL', ADDRESS, '1')).rejects.toThrow('LEGACY_SEND_DISABLED_USE_CANONICAL_INTENT')
+    })
+
+    it('getBrowserProvider always rejects', async () => {
+      await expect(getBrowserProvider()).rejects.toThrow('LEGACY_BROWSER_PROVIDER_DISABLED_USE_CANONICAL_SEND')
     })
   })
 })

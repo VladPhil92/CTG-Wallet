@@ -116,6 +116,19 @@ We provide security updates for the following versions:
 
 ---
 
+## 📦 Dependency Advisory Register (production)
+
+Source: `npm audit --omit=dev`, reviewed 2026-12-20. Re-run on every release.
+
+| Advisory | Package / path | Severity | Reachability | Disposition |
+|----------|----------------|----------|--------------|-------------|
+| [GHSA-rfgr-cjwv-66j6](https://github.com/advisories/GHSA-rfgr-cjwv-66j6) (ReDoS in range parsing) | `semver@7.7.2` ← `@reown/appkit@1.8.19` ← `@walletconnect/ethereum-provider@2.26.0` ← `@privy-io/react-auth@3.54.0` | Moderate (reported as 4 findings, one root cause) | Exploitation requires attacker-controlled semver range strings. The string `semver` is not present in the `vite build` output. | **Proposed: time-limited acceptance, pending owner decision (tracking: #123).** `npm audit fix --force` would downgrade Privy to 3.4.1 and is rejected. Re-evaluate when `@reown/appkit` ships a patched `semver`. |
+
+An accepted risk is not final until the repository owner records the decision and
+an expiry date here.
+
+---
+
 ## 🎯 Bug Bounty Program
 
 ### Coming Soon
