@@ -71,3 +71,8 @@ capability, preserve evidence and use the documented recovery path.
 Before broad rollout, agree numerical SLOs, load targets, support coverage,
 incident ownership, retention and acceptance criteria with the operating team.
 Record sign-off for every stage. No stage automatically authorizes the next.
+
+## Status review
+
+Latest evidence-based review: [`READINESS_ASSESSMENT_2026-12-20.md`](./READINESS_ASSESSMENT_2026-12-20.md)
+(stages A–B met; C blocked pending governance verification; E–H not started).
