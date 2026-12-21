@@ -76,11 +76,15 @@ terreno para ejecutar la siguiente fase sin abrir ninguna capacidad financiera.
 - **Pruebas:** los tests de `blockchainService` (envío, estado de tx), auto-lock y
   biometría son marcadores `TODO` sin implementar. La cobertura global ronda el
   70 %; los servicios financieros críticos deberían estar por encima.
-- **Hallazgos del código al escribir las pruebas (sin cambios de comportamiento
-  todavía):** (a) `fetchTokenBalance` / `fetchEvmBalance` devuelven `"0"` ante un
-  fallo de RPC, indistinguible de un saldo real en cero; son ayudantes legados y
-  el saldo canónico viene de CTG One, pero deben retirarse o devolver un estado
-  degradado explícito (roadmap: nunca mostrar datos obsoletos como en vivo).
+- **Hallazgos del código al escribir las pruebas:** (a) **corregido el 21 de
+  diciembre de 2026:** `fetchTokenBalance` / `fetchEvmBalance` devolvían `"0"` ante un
+  fallo de RPC, indistinguible de un saldo real en cero, y el sondeo de 15 s
+  sobrescribía el último saldo conocido con ese cero. Ahora el fallo se propaga,
+  `fetchAllBalances` omite los activos fallidos y solo rechaza si fallan todos, y
+  `useBalanceSync` conserva el último valor de un activo que no se pudo leer. Tests:
+  `blockchainService.test.ts` y `src/hooks/__tests__/useBalanceSync.test.tsx` (la
+  prueba falla si se restaura el comportamiento anterior). Sigue sin haber un
+  indicador visible de "dato desactualizado" en la interfaz.
   (b) `authenticateWithBiometric` genera el *challenge* en el cliente y no verifica
   la aserción: es solo un factor de desbloqueo local, no autenticación.
 - **Accesibilidad e i18n:** existen ES/EN, pero no hay evidencia de auditoría WCAG
