@@ -37,6 +37,10 @@ This repository must never become a second financial backend or a second canonic
 7. Financial/API responses must not be served from an offline cache as if they were current balances.
 8. Web, PWA, Android and iOS must use the same wallet domain language, versioned read contract and visual identity.
 
+## Financial integration (read-only extension)
+
+CTG One produces optional `ctg-financial-integration-v1` inside the existing overview; Wallet validates owner, version, safe COP cents and explicitly disabled live rails. Display PISÁO outstanding principal and registered payments separately from available COP. Card waitlist status is not card issuance. Missing or invalid extension is unavailable; no local substitute and no writes. Backend deploys first; old/new clients remain compatible. See the [master integration plan](https://github.com/VladPhil92/ctg_one_website/blob/main/docs/architecture/CTG_FINANCIAL_INTEGRATION_MASTER_PLAN.md).
+
 ## Canonical read contract
 
 The current convergence contract is:

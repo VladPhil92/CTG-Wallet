@@ -61,6 +61,8 @@ export default function FiatAccountsScreen({ onBack, onNavigate }: Props) {
   const canonical = useCanonicalWalletOverview()
 
   const overview = canonical.data
+  const financing = overview?.financialIntegration?.privateFinancing
+  const cards = overview?.financialIntegration?.cards
   const copBalance = overview?.balance.currency === 'COP'
     ? overview.balance.availableBalanceCents
     : null
@@ -170,6 +172,29 @@ export default function FiatAccountsScreen({ onBack, onNavigate }: Props) {
             </p>
           )}
         </div>
+
+        {overview && (
+          <div style={{ padding: '0 20px 18px', display: 'grid', gap: 12 }}>
+            <SectionHeader title="Inversiones y tarjetas" />
+            <div style={{ padding: 16, background: T.bg3, borderRadius: 16, border: `1px solid ${T.brd}` }}>
+              <strong style={{ fontSize: fs.sm, color: T.w }}>Financiamiento privado · PISÁO</strong>
+              {financing?.state === 'ready' ? (
+                <>
+                  <p style={{ color: T.w40, fontSize: fs.xs }}>Capital pendiente de devolución</p>
+                  <strong style={{ color: T.w, fontSize: fs.base }}>{formatCopFromCents(financing.outstandingCents)}</strong>
+                  <p style={{ color: T.w40, fontSize: fs.xs }}>Intereses registrados como pagados</p>
+                  <strong style={{ color: T.w, fontSize: fs.base }}>{formatCopFromCents(financing.interestPaidCents)}</strong>
+                </>
+              ) : <p style={{ color: T.w40, fontSize: fs.xs }}>Inversiones no disponibles.</p>}
+              <p style={{ color: T.w40, fontSize: fs.xs, lineHeight: 1.5 }}>Los valores contractuales no aumentan el saldo disponible sin conciliación.</p>
+            </div>
+            <div style={{ padding: 16, background: T.bg3, borderRadius: 16, border: `1px solid ${T.brd}` }}>
+              <strong style={{ color: T.w, fontSize: fs.sm }}>Tarjetas CTG One</strong>
+              <p style={{ color: T.w40, fontSize: fs.xs, lineHeight: 1.5 }}>{cards?.state === 'waitlist' ? cards.joined ? 'Estás en la lista de espera.' : 'Lista de espera disponible en CTG One Web.' : 'Estado de lista de espera no disponible.'}</p>
+              <p style={{ color: T.w40, fontSize: fs.xs }}>Emisión y pagos aún no habilitados.</p>
+            </div>
+          </div>
+        )}
 
         <div style={{ display: 'flex', justifyContent: 'center', gap: 16, padding: '0 20px 20px', borderBottom: `1px solid ${T.brd}` }}>
           <ActionBtn icon="↑" label="Enviar" onClick={() => onNavigate('send')} />
