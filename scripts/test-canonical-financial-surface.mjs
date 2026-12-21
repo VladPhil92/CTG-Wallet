@@ -27,7 +27,7 @@ for (const [label, source] of [
 for (const fragment of [
   'resolveVerifiedPrimaryPrivyEvmWallet',
   'data.balance.availableBalanceCents',
-  'data?.blockchain?.positions',
+  'data.blockchain?.positions',
   'data.activity',
   'Los saldos se mostrarán cuando CTG One confirme los datos.',
 ]) {
