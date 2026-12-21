@@ -221,8 +221,15 @@ extras. Este paquete no reescribe nada de eso.
   tolerancia relativa de 0,2 % el cambio de color del subtítulo pasaba sin ser
   detectado; con este umbral falla (≈ 158 píxeles distintos). Tres ejecuciones
   consecutivas sin cambios pasan.
-- **Actualizar una referencia:** `npm run test:visual:update` y revisar la diferencia de
-  imagen en el PR. Un cambio visual no explicado es una regresión, no ruido.
-- **Límite:** las referencias son renders de Chromium en Linux. Un cambio de fuentes o
-  de versión de Playwright puede exigir regenerarlas. No es un sustituto de la revisión en
-  dispositivos reales (Etapa G).
+- **Origen de las referencias:** son el render del runner de GitHub Actions, no de una
+  máquina local. Las primeras, tomadas en el entorno de desarrollo, fallaron en CI con
+  ≈ 3.800 píxeles distintos: la composición era idéntica y solo cambiaba el suavizado
+  de los glifos. Cada entorno dibuja el texto distinto, así que `npm run test:visual`
+  fuera de CI puede fallar sin que haya una regresión.
+- **Actualizar una referencia:** tras un cambio visual deliberado, el job `Browser E2E`
+  falla y su artefacto `playwright-report-<sha>` contiene la imagen `actual`. Revísela
+  y cópiela a `e2e/visual-regression.spec.ts-snapshots/` en el mismo PR. Un cambio
+  visual no explicado es una regresión, no ruido. `npm run test:visual:update` solo
+  sirve para generar referencias locales de prueba.
+- **Límite:** si GitHub actualiza la imagen del runner (fuentes o rasterizado), habrá que
+  regenerarlas. No sustituye la revisión en dispositivos reales (Etapa G).
