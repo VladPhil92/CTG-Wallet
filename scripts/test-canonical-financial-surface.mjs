@@ -29,7 +29,7 @@ for (const fragment of [
   'data.balance.availableBalanceCents',
   'data?.blockchain?.positions',
   'data.activity',
-  'No mostraremos saldos locales, direcciones alternativas ni actividad del navegador',
+  'Los saldos se mostrarán cuando CTG One confirme los datos.',
 ]) {
   assert.ok(home.includes(fragment), `Home canonical financial invariant missing: ${fragment}`)
 }
