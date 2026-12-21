@@ -2,6 +2,7 @@ import { AssetIcon } from '@/components/ui/AssetIcon'
 import { WalletGlyph, type WalletGlyphName } from '@/components/ui/WalletGlyph'
 import { T } from '@/components/ui/tokens'
 import { ASSETS } from '@/constants'
+import { getCtgOneBaseUrl } from '@/config/ctgOne'
 import { useCanonicalWalletOverview } from '@/hooks/useCanonicalWalletOverview'
 import { resolveVerifiedPrimaryPrivyEvmWallet } from '@/services/canonicalIdentity'
 import { buildCopTopUpReadiness } from '@/services/copTopUpReadiness'
@@ -88,6 +89,12 @@ export default function HomeScreen({ onNavigate }: Props) {
             ))}
           </div>
           {!topUpReadiness.ready && <p className="ctg-muted" style={{ marginTop: 12 }}>Recarga pendiente de habilitación.</p>}
+          {data.user.kycStatus !== 'verified' && (
+            <a className="ctg-link" href={`${getCtgOneBaseUrl()}/dashboard/kyc`}
+              style={{ display: 'inline-block', marginTop: 8 }}>
+              Verificar identidad en CTG One
+            </a>
+          )}
           <details className="ctg-address">
             <summary>Dirección de recepción Polygon</summary>
             <p style={{ marginTop: 8, overflowWrap: 'anywhere' }}>{address ? shortenAddress(address, 10) : 'Sin dirección verificada'}</p>
