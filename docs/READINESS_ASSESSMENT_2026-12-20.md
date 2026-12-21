@@ -137,6 +137,8 @@ Paquete de ejecución con criterios de cierre y evidencia: `docs/PHASE_2_EXECUTI
 
 ### Fase 3 — decisiones humanas y externas
 
+Expediente de decisión (no autoriza nada): `docs/PHASE_3_AUTHORIZATION_DOSSIER.md`.
+
 1. Autorización explícita de un canary Polygon acotado con SHA exacto (#27).
 2. Revisión de seguridad independiente y revisión legal/compliance por jurisdicción.
 3. Pruebas de carga y abuso contra SLOs acordados.

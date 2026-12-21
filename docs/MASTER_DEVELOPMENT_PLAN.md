@@ -77,4 +77,6 @@ Record sign-off for every stage. No stage automatically authorizes the next.
 Latest evidence-based review: [`READINESS_ASSESSMENT_2026-12-20.md`](./READINESS_ASSESSMENT_2026-12-20.md)
 
 Phase 2 execution package (team-owned actions): [`PHASE_2_EXECUTION_PLAN.md`](./PHASE_2_EXECUTION_PLAN.md)
+
+Phase 3 authorization dossier (decision input only, authorizes nothing): [`PHASE_3_AUTHORIZATION_DOSSIER.md`](./PHASE_3_AUTHORIZATION_DOSSIER.md)
 (stages A–B met; C blocked pending governance verification; E–H not started).
