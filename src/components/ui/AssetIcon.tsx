@@ -1,3 +1,4 @@
+import { WalletGlyph } from './WalletGlyph'
 import React from 'react'
 import { T, fs } from './tokens'
 import { ASSETS } from '@/constants'
@@ -126,46 +127,31 @@ export const TxRow: React.FC<TxRowProps> = ({ tx, currency, fiatRate, prices, on
   )
 }
 
-// ── NAV BAR ────────────────────────────────────────────────
+// Navigation for the canonical wallet screens.
 type TabId = 'home' | 'portfolio' | 'swap' | 'offramp' | 'profile'
 
-const NAV_ITEMS: Array<{ id: TabId; label: string; path: string }> = [
-  { id:'home',      label:'Inicio',     path:'M3 9 12 2l9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z' },
-  { id:'portfolio', label:'Portafolio', path:'M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z' },
-  { id:'swap',      label:'Swap',       path:'M7 16V4m0 12-3-3m3 3 3-3M17 8v12m0-12 3 3m-3-3-3 3' },
-  { id:'offramp',   label:'A Banco',    path:'M12 2v10M12 12l-4 4m4-4 4 4M4 18h16' },
-  { id:'profile',   label:'Perfil',     path:'M20 21a8 8 0 0 0-16 0M12 8a4 4 0 1 0 0-8 4 4 0 0 0 0 8z' },
+const NAV_ITEMS: Array<{ id: TabId; label: string }> = [
+  { id:'home', label:'Inicio' },
+  { id:'portfolio', label:'Portafolio' },
+  { id:'swap', label:'Intercambio' },
+  { id:'offramp', label:'A banco' },
+  { id:'profile', label:'Perfil' },
 ]
 
 interface NavBarProps { active: TabId; onNavigate: (id: TabId) => void; unreadCount?: number }
 
 export const NavBar: React.FC<NavBarProps> = ({ active, onNavigate, unreadCount = 0 }) => (
-  <div style={{ display:'flex', justifyContent:'space-around', padding:'10px 0 24px', background:T.bg1, borderTop:`1px solid ${T.brd}`, flexShrink:0 }}>
-    {NAV_ITEMS.map(item => {
-      const isActive = active === item.id
-      return (
-        <button
-          key={item.id}
-          onClick={() => onNavigate(item.id)}
-          style={{ display:'flex', flexDirection:'column', alignItems:'center', gap:3, background:'none', border:'none', cursor:'pointer', padding:'4px 8px', position:'relative' }}
-        >
-          {item.id === 'profile' && unreadCount > 0 && (
-            <div style={{ position:'absolute', top:2, right:4, width:14, height:14, borderRadius:'50%', background:T.red, border:`2px solid ${T.bg1}`, display:'flex', alignItems:'center', justifyContent:'center' }}>
-              <span style={{ fontSize:7, fontWeight:700, color:'white' }}>{unreadCount > 9 ? '9+' : unreadCount}</span>
-            </div>
-          )}
-          <svg width={20} height={20} viewBox="0 0 24 24" fill="none"
-            stroke={isActive ? T.gold : T.w15} strokeWidth={1.5}
-            strokeLinecap="round" strokeLinejoin="round">
-            <path d={item.path}/>
-          </svg>
-          <span style={{ fontSize: fs.xs, fontWeight:700, color:isActive?T.gold:T.w15, letterSpacing:'0.06em', textTransform:'uppercase' }}>
-            {item.label}
-          </span>
-        </button>
-      )
-    })}
-  </div>
+  <nav className="ctg-nav" aria-label="Navegación de billetera">
+    <div className="ctg-nav-brand"><AssetIcon symbol="CTG" size={32}/> CTG Wallet</div>
+    {NAV_ITEMS.map(item => (
+      <button key={item.id} type="button" className="ctg-nav-item"
+        aria-current={active === item.id ? 'page' : undefined}
+        onClick={() => onNavigate(item.id)}>
+        <WalletGlyph name={item.id} size={20}/>
+        <span>{item.label}{item.id === 'profile' && unreadCount > 0 ? ` · ${unreadCount}` : ''}</span>
+      </button>
+    ))}
+  </nav>
 )
 
 export type { TabId }
