@@ -38,8 +38,8 @@ for (const fragment of [
 
 for (const fragment of [
   'buildCopTopUpReadiness(data ?? null)',
-  'disabled={!topUpReadiness.ready}',
-  'if (topUpReadiness.handoffUrl) window.location.assign(topUpReadiness.handoffUrl)',
+  'disabled={action.disabled}',
+  'if (topUpReadiness.ready && topUpReadiness.handoffUrl) window.location.assign(topUpReadiness.handoffUrl)',
 ]) {
   assert.ok(homeScreen.includes(fragment), `Home funding entry missing controlled top-up invariant: ${fragment}`)
 }
