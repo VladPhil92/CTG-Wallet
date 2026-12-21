@@ -120,8 +120,10 @@ y evidencia, y ninguno autoriza al siguiente.
    Actions (§2). Pendiente: identificar la fuente del consumo y alertas.
 2. ~~Fijar el toolchain~~ — **hecho** (`.nvmrc`, `engine-strict`, docs).
 3. Pruebas de servicios críticos: **hechas** para `blockchainService` y
-   `securityService` (auto-lock y biometría; +14 tests). Pendiente: recuperación
-   de envío y meta de cobertura ≥ 85 % por servicio financiero.
+   `securityService` (auto-lock y biometría; +14 tests) y para
+   `canonicalWalletApi` (crear, autorizar, registrar y conciliar un envío; +61 tests,
+   cobertura de 22,8 % a 91 %). Pendiente: meta de cobertura ≥ 85 % en el resto de
+   servicios financieros (§ siguiente tabla).
 4. ~~Registrar la disposición de los avisos~~ — **propuesta registrada** en
    `SECURITY.md`; la aceptación sigue siendo decisión del propietario.
 5. ~~Auditoría de accesibilidad automatizada (axe en Playwright) y regresión visual~~ —
@@ -241,3 +243,22 @@ extras. Este paquete no reescribe nada de eso.
   sirve para generar referencias locales de prueba.
 - **Límite:** si GitHub actualiza la imagen del runner (fuentes o rasterizado), habrá que
   regenerarlas. No sustituye la revisión en dispositivos reales (Etapa G).
+
+## 10. Cobertura del contrato de envío canónico (Fase 1)
+
+`src/services/__tests__/canonicalWalletApi.test.ts` cubre la capa del navegador que
+habla con la API de intents de CTG One. Comprueba que el cliente rechaza antes de
+llamar a la red una entrada inválida (clave de idempotencia, cadena, activo, monto con
+ceros a la izquierda, decimal o desbordado, destino mal formado) y que desconfía de la
+respuesta del servidor: otro monto, destino, activo o wallet autorizada, un hash ya
+presente antes de transmitir, un estado equivocado o un resumen de simulación mal formado.
+También fija la regla de mismo hash: el registro y la conciliación fallan si el servidor
+nombra un hash distinto del entregado, y un reintento reenvía exactamente el mismo.
+Verificado rompiendo el código a propósito: quitar la comparación del hash al registrar,
+la del monto al crear, la de la wallet al autorizar o la del hash al conciliar hace
+fallar una prueba en cada caso.
+
+Cobertura medida tras este cambio: global 66,2 % de sentencias (antes 60,8 %).
+Siguen por debajo de la meta de 85 % entre los servicios con relación al dinero:
+`walletSendPreflight` (≈ 39 %), `walletCanaryLifecycle` (≈ 67 %) y los servicios de
+ramas de intercambio, precios y off-ramp, que son rutas legadas.
