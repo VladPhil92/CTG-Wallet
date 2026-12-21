@@ -87,13 +87,17 @@ export function useBalanceSync() {
     queryFn: async () => {
       if (!user?.address) return null
       const rawBalances = await fetchAllBalances(user.address)
-      // Only update Polygon assets — ETH/BNB/BTC handled by their own sync hooks
+      // Only update Polygon assets — ETH/BNB/BTC handled by their own sync hooks.
+      // An asset whose read failed is absent: keep its last known balance instead
+      // of overwriting it with a zero that looks real.
       CHAIN_ASSETS.polygon.forEach(sym => {
+        const balance = rawBalances[sym]
+        if (balance === undefined) return
         setBalance(sym, {
           symbol:         sym,
-          balance:        rawBalances[sym] ?? '0',
+          balance,
           price:          prices[sym] ?? 0,
-          balanceUSD:     parseFloat(rawBalances[sym] ?? '0') * (prices[sym] ?? 0),
+          balanceUSD:     parseFloat(balance) * (prices[sym] ?? 0),
           priceChange24h: 0,
         })
       })

@@ -6,7 +6,7 @@
 
 import { ethers, JsonRpcProvider, Contract, formatUnits } from 'ethers'
 import type { BrowserProvider } from 'ethers'
-import { ASSETS, ASSET_SYMBOLS, POLYGON_CONFIG, POLYGON_ADDRESS_REGEX, CHAIN_ASSETS, ETHEREUM_RPC_URL, BNB_RPC_URL } from '@/constants'
+import { ASSETS, POLYGON_CONFIG, POLYGON_ADDRESS_REGEX, CHAIN_ASSETS, ETHEREUM_RPC_URL, BNB_RPC_URL } from '@/constants'
 import type { AssetSymbol, TxStatus, ChainId } from '@/types'
 
 // Minimal read-only ERC-20 ABI.
@@ -71,35 +71,41 @@ export async function fetchTokenBalance(
   if (asset.chainId !== 'polygon') return '0'
   const provider = getProvider()
 
-  try {
-    if (symbol === 'POL') {
-      const bal = await provider.getBalance(walletAddress)
-      return formatUnits(bal, 18)
-    }
-
-    const contract = new Contract(asset.contractAddress, ERC20_ABI, provider)
-    const balance = await contract.balanceOf(walletAddress)
-    return formatUnits(balance, asset.decimals)
-  } catch (err) {
-    console.error(`[blockchain] Error fetching ${symbol} balance:`, err)
-    return '0'
+  // An RPC failure must surface as an error. Returning "0" would make an
+  // outage indistinguishable from a genuinely empty balance.
+  if (symbol === 'POL') {
+    const bal = await provider.getBalance(walletAddress)
+    return formatUnits(bal, 18)
   }
+
+  const contract = new Contract(asset.contractAddress, ERC20_ABI, provider)
+  const balance = await contract.balanceOf(walletAddress)
+  return formatUnits(balance, asset.decimals)
 }
 
-/** Phase 3: fetch only Polygon assets; ETH/BNB/BTC handled by their own services */
+/**
+ * Phase 3: fetch only Polygon assets; ETH/BNB/BTC handled by their own services.
+ *
+ * Returns only the assets whose read succeeded. A failed read is omitted, never
+ * reported as "0", so callers keep the last known value. Rejects when every read
+ * failed so the caller sees an outage instead of an empty wallet.
+ */
 export async function fetchAllBalances(
   walletAddress: string
-): Promise<Record<AssetSymbol, string>> {
+): Promise<Partial<Record<AssetSymbol, string>>> {
   const polygonAssets = CHAIN_ASSETS.polygon
   const results = await Promise.allSettled(
     polygonAssets.map(sym => fetchTokenBalance(walletAddress, sym))
   )
-  const balances = Object.fromEntries(
-    ASSET_SYMBOLS.map(sym => [sym, '0'])
-  ) as Record<AssetSymbol, string>
+  const balances: Partial<Record<AssetSymbol, string>> = {}
   polygonAssets.forEach((sym, i) => {
-    balances[sym] = results[i].status === 'fulfilled' ? (results[i] as PromiseFulfilledResult<string>).value : '0'
+    const result = results[i]
+    if (result.status === 'fulfilled') balances[sym] = result.value
+    else console.error(`[blockchain] Error fetching ${sym} balance:`, result.reason)
   })
+  if (Object.keys(balances).length === 0) {
+    throw new Error('Polygon balance reads failed for every asset')
+  }
   return balances
 }
 
@@ -108,14 +114,10 @@ export async function fetchEvmBalance(
   walletAddress: string,
   chainId: 'ethereum' | 'bnb'
 ): Promise<string> {
-  try {
-    const p = getProviderForChain(chainId)
-    const bal = await p.getBalance(walletAddress)
-    return formatUnits(bal, 18)
-  } catch (err) {
-    console.error(`[blockchain] Error fetching ${chainId} native balance:`, err)
-    return '0'
-  }
+  // Rejects on RPC failure; "0" is reserved for a genuinely empty balance.
+  const p = getProviderForChain(chainId)
+  const bal = await p.getBalance(walletAddress)
+  return formatUnits(bal, 18)
 }
 
 // ── LEGACY SEND TOKEN ──────────────────────────────────────

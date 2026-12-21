@@ -12,7 +12,7 @@ import {
   sendToken,
   getBrowserProvider,
 } from '../blockchainService'
-import { ASSETS, ASSET_SYMBOLS } from '@/constants'
+import { ASSETS } from '@/constants'
 import type { AssetSymbol } from '@/types'
 
 const ADDRESS = '0x742d35Cc6634C0532925a3b8D4C9E5d4b2C1a8F1'
@@ -123,30 +123,34 @@ describe('blockchainService', () => {
       expect(spy).not.toHaveBeenCalled()
     })
 
-    // Documents current legacy behaviour: an RPC failure is indistinguishable
-    // from a genuine zero balance. Canonical balances come from CTG One; this
-    // helper must never be treated as financial authority.
-    it('fetchTokenBalance degrades to "0" when the RPC fails', async () => {
-      vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    // An RPC outage must never be presented as an empty wallet.
+    it('fetchTokenBalance rejects when the RPC fails instead of returning "0"', async () => {
       vi.spyOn(JsonRpcProvider.prototype, 'getBalance').mockRejectedValue(new Error('rpc down'))
-      expect(await fetchTokenBalance(ADDRESS, 'POL')).toBe('0')
+      await expect(fetchTokenBalance(ADDRESS, 'POL')).rejects.toThrow('rpc down')
     })
 
-    it('fetchAllBalances returns every asset symbol and never rejects on partial RPC failure', async () => {
+    it('fetchAllBalances omits failed reads and keeps successful ones', async () => {
       vi.spyOn(console, 'error').mockImplementation(() => undefined)
-      vi.spyOn(JsonRpcProvider.prototype, 'getBalance').mockRejectedValue(new Error('rpc down'))
+      // Native POL succeeds; every ERC-20 read goes through eth_call and fails.
+      vi.spyOn(JsonRpcProvider.prototype, 'getBalance').mockResolvedValue(1_000_000_000_000_000_000n)
+      vi.spyOn(JsonRpcProvider.prototype, 'call').mockRejectedValue(new Error('rpc down'))
       const balances = await fetchAllBalances(ADDRESS)
-      expect(Object.keys(balances).sort()).toEqual([...ASSET_SYMBOLS].sort())
-      Object.values(balances).forEach(value => expect(value).toBe('0'))
+      // A failed asset must be absent, never reported as a real "0".
+      expect(balances).toEqual({ POL: '1.0' })
     })
 
-    it('fetchEvmBalance formats native balances and degrades to "0" on error', async () => {
+    it('fetchAllBalances rejects when every read fails', async () => {
       vi.spyOn(console, 'error').mockImplementation(() => undefined)
+      vi.spyOn(JsonRpcProvider.prototype, 'getBalance').mockRejectedValue(new Error('rpc down'))
+      await expect(fetchAllBalances(ADDRESS)).rejects.toThrow('failed for every asset')
+    })
+
+    it('fetchEvmBalance formats native balances and rejects on error', async () => {
       const spy = vi.spyOn(JsonRpcProvider.prototype, 'getBalance')
       spy.mockResolvedValueOnce(2_000_000_000_000_000_000n)
       expect(await fetchEvmBalance(ADDRESS, 'ethereum')).toBe('2.0')
       spy.mockRejectedValueOnce(new Error('rpc down'))
-      expect(await fetchEvmBalance(ADDRESS, 'bnb')).toBe('0')
+      await expect(fetchEvmBalance(ADDRESS, 'bnb')).rejects.toThrow('rpc down')
     })
 
     it('getTransactionStatus maps receipts to pending / confirmed / failed', async () => {
