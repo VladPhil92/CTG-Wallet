@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react'
+import './styles/wallet-visual.css'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { Toaster } from 'react-hot-toast'
 import { useWalletStore } from '@/store/walletStore'
@@ -63,73 +64,42 @@ const WALLET_SHELL_CSS = `
   .ctg-wallet-stage {
     display: flex;
     justify-content: center;
-    align-items: center;
     min-height: 100vh;
     min-height: 100dvh;
-    background: #000;
+    background: #0e151b;
   }
   .ctg-wallet-shell {
-    width: 390px;
-    height: 844px;
-    max-width: 100vw;
-    max-height: 100dvh;
-    background: ${T.bg};
-    border-radius: 44px;
-    border: 2.5px solid #1a1a1a;
+    width: 100%;
+    height: 100vh;
+    height: 100dvh;
+    background: #10171d;
     overflow: hidden;
     position: relative;
     display: flex;
     flex-direction: column;
-    box-shadow: 0 0 0 1px #0a0a0a, 0 40px 100px rgba(0,0,0,0.9);
-    animation: pulse-glow 8s ease-in-out infinite;
   }
-  .ctg-wallet-island {
-    position: absolute;
-    top: 8px;
-    left: 50%;
-    transform: translateX(-50%);
-    width: 126px;
-    height: 36px;
-    background: #000;
-    border-radius: 20px;
-    z-index: 50;
-  }
+  .ctg-wallet-island { display: none; }
   .ctg-wallet-content {
-    padding-top: 48px;
     flex: 1;
+    min-height: 0;
     display: flex;
     flex-direction: column;
     overflow: hidden;
   }
   @media (max-width: 639px), (max-height: 520px) and (hover: none) and (pointer: coarse) {
-    .ctg-wallet-stage {
-      align-items: stretch;
-    }
-    .ctg-wallet-shell {
-      width: 100vw;
-      height: 100vh;
-      height: 100dvh;
-      max-width: none;
-      max-height: none;
-      border: 0;
-      border-radius: 0;
-      box-shadow: none;
-      animation: none;
-    }
-    .ctg-wallet-island {
-      display: none;
-    }
-    .ctg-wallet-content {
-      padding-top: env(safe-area-inset-top);
-      padding-bottom: env(safe-area-inset-bottom);
-    }
+    .ctg-wallet-shell { width: 100vw; height: 100vh; height: 100dvh; border: 0; border-radius: 0; }
+    .ctg-wallet-island { display: none; }
+    .ctg-wallet-content { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
   }
-  @media (min-width: 640px) and (max-height: 899px) and (hover: hover) and (pointer: fine) {
-    .ctg-wallet-stage {
-      padding: 16px 0;
-    }
+  @media (min-width: 640px) and (hover: hover) and (pointer: fine) {
+    .ctg-wallet-stage { padding: 20px; }
     .ctg-wallet-shell {
-      height: calc(100dvh - 32px);
+      width: 100%;
+      max-width: 1160px;
+      height: calc(100dvh - 40px);
+      border: 1px solid #29343d;
+      border-radius: 20px;
+      box-shadow: 0 18px 60px rgba(0,0,0,.25);
     }
   }
 `
@@ -137,10 +107,7 @@ const WALLET_SHELL_CSS = `
 const PhoneShell: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <div className="ctg-wallet-stage">
     <div className="ctg-wallet-shell">
-      <div className="ctg-wallet-island" />
-      <div className="ctg-wallet-content">
-        {children}
-      </div>
+      <div className="ctg-wallet-content">{children}</div>
     </div>
   </div>
 )
@@ -370,9 +337,9 @@ const WalletApp: React.FC = () => {
   const screenProps = { onNavigate: (nextScreen: string) => navigate(nextScreen as ScreenId) }
 
   return (
-    <>
+    <div className="ctg-workspace">
       <InstallBanner />
-      <div style={{ flex:1, overflowY:'auto', overflowX:'hidden' }}>
+      <div className="ctg-page-content">
         <ErrorBoundary context={screen} resetKey={screen}>
           <React.Suspense fallback={<div style={{ flex:1, display:'flex', alignItems:'center', justifyContent:'center' }}><span className="spin" style={{ width:28, height:28, border:`2px solid ${T.gold}30`, borderTopColor:T.gold, borderRadius:'50%', display:'inline-block' }}/></div>}>
             {screen === 'home' && <HomeScreen {...screenProps}/>}
@@ -396,7 +363,7 @@ const WalletApp: React.FC = () => {
       {navTabs.includes(screen as TabId) && (
         <NavBar active={activeTab} onNavigate={(id) => navigate(id)} unreadCount={unreadCount} />
       )}
-    </>
+    </div>
   )
 }
 
