@@ -1,3 +1,4 @@
+import { parseFinancialIntegration, type FinancialIntegration } from './financialIntegration'
 import {
   CTG_ONE_POLYGON_CHAIN_ID,
   CTG_ONE_WALLET_OVERVIEW_VERSION,
@@ -101,6 +102,7 @@ export interface CanonicalWalletOverview {
   blockchain?: CanonicalBlockchainPortfolio
   copTopUp?: CanonicalCopTopUpAction
   activity: CanonicalWalletActivityItem[]
+  financialIntegration?: FinancialIntegration
   capabilities: {
     copBalanceRead: true
     walletIdentityRead: true
@@ -412,7 +414,10 @@ export function parseCanonicalWalletOverview(value: unknown): CanonicalWalletOve
     throw new CanonicalWalletOverviewError('COP_TOP_UP_KYC_MISMATCH')
   }
 
+  const ownerId = requireString(user.id, 'USER_ID_INVALID')
+  const extension = parseFinancialIntegration(root.financialIntegration, ownerId)
   return {
+    ...(extension ? { financialIntegration: extension } : {}),
     version: CANONICAL_WALLET_OVERVIEW_VERSION,
     asOf: requireString(root.asOf, 'OVERVIEW_AS_OF_INVALID'),
     user: {
