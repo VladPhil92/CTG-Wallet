@@ -1,325 +1,136 @@
-import type { ReactNode } from 'react'
 import { AssetIcon } from '@/components/ui/AssetIcon'
+import { WalletGlyph, type WalletGlyphName } from '@/components/ui/WalletGlyph'
 import { T } from '@/components/ui/tokens'
 import { ASSETS } from '@/constants'
-import { getCtgOneBaseUrl } from '@/config/ctgOne'
 import { useCanonicalWalletOverview } from '@/hooks/useCanonicalWalletOverview'
-import {
-  CanonicalIdentityError,
-  resolveVerifiedPrimaryPrivyEvmWallet,
-} from '@/services/canonicalIdentity'
-import type { CanonicalWalletActivityItem } from '@/services/canonicalWalletOverview'
+import { resolveVerifiedPrimaryPrivyEvmWallet } from '@/services/canonicalIdentity'
 import { buildCopTopUpReadiness } from '@/services/copTopUpReadiness'
 import type { AssetSymbol } from '@/types'
 import { shortenAddress } from '@/utils'
 
 interface Props { onNavigate: (s: string) => void }
 
-function formatCents(amountCents: number, currency: string): string {
-  try {
-    return new Intl.NumberFormat('es-CO', {
-      style: 'currency',
-      currency,
-      minimumFractionDigits: currency === 'COP' ? 0 : 2,
-      maximumFractionDigits: currency === 'COP' ? 0 : 2,
-    }).format(amountCents / 100)
-  } catch {
-    return `${currency} ${(amountCents / 100).toLocaleString('es-CO')}`
-  }
-}
-
-function activityLabel(item: CanonicalWalletActivityItem): string {
-  if (item.source === 'ledger_entry') return item.kind === 'deposit' ? 'Recarga de cuenta' : item.kind.replaceAll('_', ' ')
-  if (item.source === 'wallet_intent') return item.kind.replaceAll('_', ' ')
-  if (item.kind === 'deposit') return 'Recarga de cuenta'
-  return item.kind.replaceAll('_', ' ')
-}
-
-function activityAmount(item: CanonicalWalletActivityItem): string {
-  if (item.amountCents === null) return '—'
-  const formatted = formatCents(item.amountCents, item.currency || 'COP')
-  if (item.direction === 'credit') return `+${formatted}`
-  if (item.direction === 'debit') return `−${formatted}`
-  return formatted
+function formatCents(cents: number, currency: string) {
+  return new Intl.NumberFormat('es-CO', {
+    style: 'currency', currency,
+    minimumFractionDigits: currency === 'COP' ? 0 : 2,
+    maximumFractionDigits: currency === 'COP' ? 0 : 2,
+  }).format(cents / 100)
 }
 
 function isAssetSymbol(symbol: string): symbol is AssetSymbol {
   return Object.prototype.hasOwnProperty.call(ASSETS, symbol)
 }
 
-function CanonicalAssetIcon({ symbol }: { symbol: string }) {
-  if (isAssetSymbol(symbol)) return <AssetIcon symbol={symbol} size={32} />
-
-  return (
-    <div style={{
-      width: 32,
-      height: 32,
-      borderRadius: '50%',
-      flexShrink: 0,
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      border: `1px solid ${T.brd}`,
-      background: T.bg3,
-      color: T.w60,
-      fontSize: 11,
-      fontWeight: 700,
-    }}>
-      {symbol.slice(0, 1).toUpperCase() || '?'}
-    </div>
-  )
-}
-
-function Pill({ children }: { children: ReactNode }) {
-  return (
-    <span style={{
-      display: 'inline-flex',
-      alignItems: 'center',
-      gap: 6,
-      border: `1px solid ${T.brd}`,
-      borderRadius: 999,
-      padding: '5px 9px',
-      color: T.w40,
-      background: T.bg3,
-      fontSize: 9,
-      letterSpacing: '.08em',
-      textTransform: 'uppercase',
-    }}>
-      {children}
-    </span>
-  )
-}
-
-function MetricCard({
-  eyebrow,
-  title,
-  value,
-  detail,
-}: {
-  eyebrow: string
-  title: string
-  value: string
-  detail: string
-}) {
-  return (
-    <article style={{
-      border: `1px solid ${T.brd}`,
-      background: T.bg2,
-      borderRadius: 16,
-      padding: 16,
-      minWidth: 0,
-    }}>
-      <p style={{ margin: 0, color: T.w25, fontSize: 8, letterSpacing: '.18em', textTransform: 'uppercase' }}>
-        {eyebrow}
-      </p>
-      <p style={{ margin: '11px 0 0', color: T.w40, fontSize: 10, textTransform: 'uppercase', letterSpacing: '.12em' }}>
-        {title}
-      </p>
-      <p style={{ margin: '6px 0 0', color: T.w, fontSize: 24, fontWeight: 600, letterSpacing: '-.03em', overflowWrap: 'anywhere' }}>
-        {value}
-      </p>
-      <p style={{ margin: '8px 0 0', color: T.w25, fontSize: 9, lineHeight: 1.5 }}>
-        {detail}
-      </p>
-    </article>
-  )
-}
-
 export default function HomeScreen({ onNavigate }: Props) {
   const overview = useCanonicalWalletOverview()
   const data = overview.data
-  const baseUrl = getCtgOneBaseUrl()
   const topUpReadiness = buildCopTopUpReadiness(data ?? null)
-
-  let canonicalAddress: string | null = null
-  let identityProblem: string | null = null
-
+  let address: string | null = null
   if (data?.identity?.status === 'verified') {
     try {
-      canonicalAddress = resolveVerifiedPrimaryPrivyEvmWallet(data.externalAccounts).address
-    } catch (error) {
-      if (error instanceof CanonicalIdentityError) identityProblem = error.code
-      else identityProblem = 'CANONICAL_WALLET_UNAVAILABLE'
+      address = resolveVerifiedPrimaryPrivyEvmWallet(data.externalAccounts).address
+    } catch {
+      // An unresolved identity must never expose an alternative deposit address.
     }
   }
 
-  const polygonPositions = data?.blockchain?.positions ?? []
-
-  if (overview.isPending) {
+  if (overview.isLoading || overview.error || !data) {
     return (
-      <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 28 }}>
-        <div style={{ textAlign: 'center' }}>
-          <span className="spin" style={{ width: 30, height: 30, border: `2px solid ${T.gold}30`, borderTopColor: T.gold, borderRadius: '50%', display: 'inline-block' }} />
-          <p style={{ margin: '14px 0 0', color: T.w40, fontSize: 12 }}>Sincronizando CTG One Wallet…</p>
-        </div>
+      <div className="ctg-home">
+        <section className="ctg-panel" role="status">
+          <h1>{overview.isLoading ? 'Sincronizando billetera' : 'Billetera no disponible'}</h1>
+          <p className="ctg-muted">Los saldos se mostrarán cuando CTG One confirme los datos.</p>
+          {!overview.isLoading && (
+            <button className="ctg-link" type="button" disabled={overview.isFetching}
+              onClick={() => { void overview.refetch() }}>Reintentar</button>
+          )}
+        </section>
       </div>
     )
   }
 
-  if (overview.error || !data) {
-    return (
-      <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 28 }}>
-        <div style={{ width: '100%', border: `1px solid ${T.brd}`, borderRadius: 18, padding: 20, background: T.bg2 }}>
-          <Pill>Fail closed</Pill>
-          <h1 style={{ margin: '16px 0 8px', color: T.w, fontSize: 20 }}>No fue posible leer la billetera canónica</h1>
-          <p style={{ margin: 0, color: T.w40, fontSize: 12, lineHeight: 1.6 }}>
-            No mostraremos saldos locales, direcciones alternativas ni actividad del navegador mientras CTG One no responda con el contrato canónico.
-          </p>
-          <button
-            type="button"
-            onClick={() => { void overview.refetch() }}
-            disabled={overview.isFetching}
-            style={{ marginTop: 18, width: '100%', minHeight: 42, borderRadius: 12, border: `1px solid ${T.brdA}`, background: T.goldD, color: T.gold, cursor: 'pointer', fontWeight: 700 }}
-          >
-            {overview.isFetching ? 'Sincronizando…' : 'Volver a sincronizar'}
-          </button>
-        </div>
-      </div>
-    )
-  }
+  const actions: { label: string; icon: WalletGlyphName; run: () => void; disabled?: boolean; hint?: string }[] = [
+    { label: 'Recargar', icon: 'plus', disabled: !topUpReadiness.ready,
+      hint: !topUpReadiness.ready ? topUpReadiness.checks.find(check => check.status === 'blocked')?.detail : undefined,
+      run: () => { if (topUpReadiness.ready && topUpReadiness.handoffUrl) window.location.assign(topUpReadiness.handoffUrl) } },
+    { label: 'Recibir', icon: 'receive', disabled: !address, run: () => onNavigate('receive') },
+    { label: 'Enviar', icon: 'send', run: () => onNavigate('send') },
+    { label: 'Historial', icon: 'history', run: () => onNavigate('history') },
+  ]
+  const positions = data.blockchain?.positions ?? []
 
   return (
-    <div style={{ flex: 1, overflowY: 'auto', padding: '14px 18px 28px' }}>
-      <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <div style={{ width: 36, height: 36, borderRadius: '50%', overflow: 'hidden', border: `1px solid ${T.brdA}` }}>
-            <AssetIcon symbol="CTG" size={36} />
-          </div>
-          <div>
-            <p style={{ margin: 0, color: T.w, fontSize: 13, fontWeight: 700 }}>CTG Wallet</p>
-            <p style={{ margin: '3px 0 0', color: T.green, fontSize: 9 }}>● CTG One canonical</p>
-          </div>
+    <main className="ctg-home">
+      <header className="ctg-home-header">
+        <div>
+          <p className="ctg-eyebrow">CTG Wallet</p>
+          <h1>Mi billetera</h1>
         </div>
-        <button
-          type="button"
-          onClick={() => { void overview.refetch() }}
-          disabled={overview.isFetching}
-          aria-label="Sincronizar billetera"
-          style={{ width: 36, height: 36, borderRadius: '50%', border: `1px solid ${T.brd}`, background: T.bg3, color: T.w60, cursor: 'pointer' }}
-        >
-          {overview.isFetching ? '…' : '↻'}
+        <button className="ctg-link" type="button" aria-label="Sincronizar billetera"
+          disabled={overview.isFetching} onClick={() => { void overview.refetch() }}>
+          <WalletGlyph name="refresh" size={18} />
         </button>
       </header>
 
-      <div style={{ marginTop: 12, display: 'flex', flexWrap: 'wrap', gap: 7 }}>
-        <Pill>Ledger: {data.balance.authority}</Pill>
-        <Pill>Polygon / 137</Pill>
-        <Pill>Contrato: {data.version}</Pill>
+      <div className="ctg-home-grid">
+        <section className="ctg-balance" aria-label="Saldo de cuenta">
+          <p className="ctg-balance-label">Saldo disponible · {data.balance.currency}</p>
+          <p className="ctg-balance-value">{formatCents(data.balance.availableBalanceCents, data.balance.currency)}</p>
+          <p className="ctg-muted">Cuenta CTG One</p>
+          <div className="ctg-actions">
+            {actions.map(action => (
+              <button className="ctg-action" type="button" key={action.label}
+                disabled={action.disabled} title={action.hint}
+                onClick={action.run}>
+                <WalletGlyph name={action.icon} />{action.label}
+              </button>
+            ))}
+          </div>
+          {!topUpReadiness.ready && <p className="ctg-muted" style={{ marginTop: 12 }}>Recarga pendiente de habilitación.</p>}
+          <details className="ctg-address">
+            <summary>Dirección de recepción Polygon</summary>
+            <p style={{ marginTop: 8, overflowWrap: 'anywhere' }}>{address ? shortenAddress(address, 10) : 'Sin dirección verificada'}</p>
+          </details>
+        </section>
+
+        <section className="ctg-panel">
+          <div className="ctg-section-header">
+            <div><p className="ctg-eyebrow">Polygon</p><h2>Activos digitales</h2></div>
+            <button className="ctg-link" type="button" onClick={() => onNavigate('portfolio')}>Ver todos</button>
+          </div>
+          {data.blockchain?.status !== 'available' && (
+            <p className="ctg-muted">Estado de red: {data.blockchain?.status ?? 'no disponible'}</p>
+          )}
+          {positions.length === 0 ? <p className="ctg-muted">No hay posiciones disponibles.</p> : positions.slice(0, 4).map(position => (
+            <div className="ctg-row" key={`${position.assetKind}:${position.assetAddress ?? 'native'}`}>
+              <div className="ctg-row-main">
+                {isAssetSymbol(position.symbol)
+                  ? <AssetIcon symbol={position.symbol} size={34} />
+                  : <span style={{ color: T.gold }}>{position.symbol.slice(0, 1)}</span>}
+                <div><p className="ctg-row-title">{position.symbol}</p><p className="ctg-muted">Polygon</p></div>
+              </div>
+              <p className="ctg-row-value">{position.formattedBalance}</p>
+            </div>
+          ))}
+        </section>
+
+        <section className="ctg-panel" style={{ gridColumn: '1 / -1' }}>
+          <div className="ctg-section-header">
+            <h2>Actividad reciente</h2>
+            <button className="ctg-link" type="button" onClick={() => onNavigate('history')}>Ver historial</button>
+          </div>
+          {data.activity.length === 0 ? <p className="ctg-muted">Aún no tienes movimientos registrados.</p> : data.activity.slice(0, 3).map(item => (
+            <div className="ctg-row" key={`${item.source}:${item.id}`}>
+              <div>
+                <p className="ctg-row-title">{item.kind === 'deposit' ? 'Recarga de cuenta' : item.kind.replaceAll('_', ' ')}</p>
+                <p className="ctg-muted">{item.status}</p>
+              </div>
+              <p className="ctg-row-value">{item.amountCents === null ? '—' : `${item.direction === 'credit' ? '+' : item.direction === 'debit' ? '−' : ''}${formatCents(item.amountCents, item.currency || 'COP')}`}</p>
+            </div>
+          ))}
+        </section>
       </div>
-
-      <section style={{ marginTop: 14, border: `1px solid ${identityProblem ? T.red : T.brd}`, background: T.bg3, borderRadius: 16, padding: '10px 12px' }}>
-        <p style={{ margin: 0, color: T.w25, fontSize: 8, letterSpacing: '.16em', textTransform: 'uppercase' }}>Wallet EVM primaria</p>
-        <p style={{ margin: '7px 0 0', color: canonicalAddress ? T.w60 : T.w40, fontFamily: 'monospace', fontSize: 11, overflowWrap: 'anywhere' }}>
-          {canonicalAddress ? shortenAddress(canonicalAddress, 10) : 'Aún no vinculada'}
-        </p>
-        <p style={{ margin: '5px 0 0', color: identityProblem ? T.red : T.w25, fontSize: 9 }}>
-          Privy: {data.identity?.status ?? 'sin vínculo canónico'} · Blockchain: {data.blockchain?.status ?? 'unavailable'}
-          {identityProblem ? ` · ${identityProblem}` : ''}
-        </p>
-      </section>
-
-      <section style={{ marginTop: 14, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-        <MetricCard
-          eyebrow="CTG ledger"
-          title="Saldo disponible"
-          value={formatCents(data.balance.availableBalanceCents, data.balance.currency)}
-          detail={`Autoridad: ${data.balance.authority}`}
-        />
-        <MetricCard
-          eyebrow="Polygon / 137"
-          title="Activos on-chain"
-          value={String(polygonPositions.length)}
-          detail={`Estado: ${data.blockchain?.status ?? 'unavailable'}`}
-        />
-      </section>
-
-      <section style={{ marginTop: 14, border: `1px solid ${T.brd}`, background: T.bg2, borderRadius: 16, overflow: 'hidden' }}>
-        <div style={{ padding: 16, borderBottom: `1px solid ${T.brd}` }}>
-          <p style={{ margin: 0, color: T.w25, fontSize: 8, letterSpacing: '.18em', textTransform: 'uppercase' }}>Digital assets</p>
-          <h2 style={{ margin: '5px 0 0', color: T.w, fontSize: 17 }}>Portafolio Polygon</h2>
-        </div>
-        <div style={{ padding: '4px 16px 12px' }}>
-          {polygonPositions.length === 0 ? (
-            <p style={{ margin: '14px 0 4px', color: T.w40, fontSize: 11, lineHeight: 1.6 }}>
-              {data.blockchain?.status === 'not_linked'
-                ? 'No existe una wallet EVM primaria verificada para esta identidad CTG One.'
-                : 'No hay posiciones disponibles o la lectura blockchain está degradada.'}
-            </p>
-          ) : polygonPositions.map((position) => (
-            <div
-              key={`${position.assetKind}:${position.assetAddress ?? 'native'}`}
-              style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 14, padding: '12px 0', borderBottom: `1px solid ${T.brd}` }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-                <CanonicalAssetIcon symbol={position.symbol} />
-                <div style={{ minWidth: 0 }}>
-                  <p style={{ margin: 0, color: T.w, fontSize: 12, fontWeight: 700 }}>{position.symbol}</p>
-                  <p style={{ margin: '3px 0 0', color: T.w25, fontSize: 8 }}>Blockchain · Polygon</p>
-                </div>
-              </div>
-              <p style={{ margin: 0, color: T.gold, fontFamily: 'monospace', fontSize: 11, textAlign: 'right' }}>
-                {position.formattedBalance}
-              </p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <section style={{ marginTop: 14, border: `1px solid ${T.brd}`, background: T.bg2, borderRadius: 16, overflow: 'hidden' }}>
-        <div style={{ padding: 16, borderBottom: `1px solid ${T.brd}` }}>
-          <p style={{ margin: 0, color: T.w25, fontSize: 8, letterSpacing: '.18em', textTransform: 'uppercase' }}>Unified history</p>
-          <h2 style={{ margin: '5px 0 0', color: T.w, fontSize: 17 }}>Actividad canónica</h2>
-        </div>
-        <div style={{ padding: '4px 16px 12px' }}>
-          {data.activity.length === 0 ? (
-            <p style={{ margin: '14px 0 4px', color: T.w40, fontSize: 11 }}>Aún no hay movimientos normalizados.</p>
-          ) : data.activity.slice(0, 6).map((item) => (
-            <div key={`${item.source}:${item.id}`} style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 12, padding: '12px 0', borderBottom: `1px solid ${T.brd}` }}>
-              <div style={{ minWidth: 0 }}>
-                <p style={{ margin: 0, color: T.w, fontSize: 11, textTransform: 'capitalize' }}>{activityLabel(item)}</p>
-                <p style={{ margin: '4px 0 0', color: T.w25, fontSize: 8, lineHeight: 1.5 }}>
-                  {item.source} · {item.rail ?? 'internal'} · {item.status}
-                </p>
-              </div>
-              <p style={{ margin: 0, alignSelf: 'center', color: T.gold, fontFamily: 'monospace', fontSize: 10 }}>
-                {activityAmount(item)}
-              </p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <section style={{ marginTop: 14, display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
-        <button
-          type="button"
-          disabled={!topUpReadiness.ready}
-          onClick={() => {
-            if (topUpReadiness.handoffUrl) window.location.assign(topUpReadiness.handoffUrl)
-          }}
-          title={topUpReadiness.ready ? 'Abrir recarga COP en CTG One' : topUpReadiness.checks.find(check => check.status === 'blocked')?.detail}
-          style={{ minHeight: 64, borderRadius: 14, border: `1px solid ${T.brd}`, background: T.bg2, color: topUpReadiness.ready ? T.w60 : T.w25, cursor: topUpReadiness.ready ? 'pointer' : 'not-allowed', fontSize: 10, padding: 8 }}
-        >
-          Añadir fondos
-        </button>
-        <button
-          type="button"
-          onClick={() => onNavigate('history')}
-          style={{ minHeight: 64, borderRadius: 14, border: `1px solid ${T.brd}`, background: T.bg2, color: T.w60, cursor: 'pointer', fontSize: 10, padding: 8 }}
-        >
-          Historial
-        </button>
-        <button
-          type="button"
-          onClick={() => window.location.assign(`${baseUrl}/dashboard/kyc`)}
-          style={{ minHeight: 64, borderRadius: 14, border: `1px solid ${T.brd}`, background: T.bg2, color: T.w60, cursor: 'pointer', fontSize: 10, padding: 8 }}
-        >
-          Identidad
-        </button>
-      </section>
-
-      <p style={{ margin: '14px 2px 0', color: T.w25, fontSize: 9, lineHeight: 1.55 }}>
-        CTG One es la única autoridad de saldo COP, identidad de wallet y actividad normalizada. Polygon se lee únicamente para la cuenta EVM primaria verificada. No se usan saldos persistidos del navegador como libro financiero.
-      </p>
-    </div>
+    </main>
   )
 }
