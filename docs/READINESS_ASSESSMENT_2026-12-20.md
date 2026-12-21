@@ -167,3 +167,42 @@ job *Browser E2E*.
   Además hay texto de 9 px en la pantalla de bienvenida, legal pero pequeño.
 - **No cubierto:** lectores de pantalla, zoom/reflow, movimiento reducido y
   dispositivos reales. Una ejecución verde no es una declaración de conformidad.
+
+## 8. Telemetría y correlation IDs (Fase 1)
+
+**Estado real:** la telemetría de ciclo de vida ya existía y es más completa de lo
+que el plan sugería: huella de correlación compartida con CTG One (SHA-256, 16
+hex) en `authorize`, `execution_revalidation`, `client_provenance`, `broadcast`,
+`submit`, `reconcile` y `evidence`; etiquetas de release/entorno/superficie
+(`web`, `pwa`, `android`, `ios`); sin replay; scrubbing de usuario, request y
+extras. Este paquete no reescribe nada de eso.
+
+**Qué se añadió**
+
+- **Pruebas de comportamiento (31):** hasta ahora solo había un script estático
+  que comprueba el texto del código. Las nuevas pruebas ejecutan la capa real con
+  Sentry simulado y comprueban que la huella coincide con la de CTG One (valor
+  fijado), que el wrapper de `fetch` es transparente (mismos argumentos, respuesta
+  sin leer), que el UUID del intent, tokens, direcciones, importes, hashes y
+  mensajes de error crudos **nunca** llegan a Sentry, y que 4xx/5xx/red se
+  clasifican con códigos seguros. Se verificó por mutación que fallan si se filtra
+  el UUID, se cambia la longitud de la huella o se captura un 4xx.
+- **Muestreo de trazas:** Sentry conservaba solo el 20 % de los spans, incluidos
+  los de envío; en un canary con pocas transacciones se perdían 4 de cada 5
+  registros de `broadcast`/`submit`. `walletTracesSampler` conserva el 100 % de los
+  spans de ciclo de vida de envío y deja el resto al 20 %.
+
+**Brechas abiertas (no cerrables solo con código)**
+
+1. **`intent_create` sigue sin correlación** (por diseño: no se leen cuerpos de
+   respuesta). Cerrarla requeriría un identificador de flujo aleatorio por intento
+   en el cliente, que une `intent_create` con la huella al llegar a `authorize`.
+   No contiene datos personales, pero toca el flujo de envío: decisión pendiente.
+2. **Un `X-Request-ID` hacia CTG One no se ha añadido:** un encabezado nuevo puede
+   ser rechazado por CORS y no se puede verificar el servidor desde aquí.
+3. **¿Emite telemetría la web de producción?** `vercel.json` no define
+   `VITE_SENTRY_DSN`; los flujos móviles, de staging y de canary sí la toman de
+   secretos. Hay que confirmar que el proyecto de Vercel tenga el DSN.
+4. **Paneles y alertas** (p50/p95 por etapa, tasa de 5xx, `submitted` atascado):
+   se configuran en Sentry y en CTG One, y requieren SLOs y responsables de guardia
+   acordados (Etapa F). Los datos ya existen para construirlos.

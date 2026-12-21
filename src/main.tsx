@@ -4,7 +4,7 @@ import { Capacitor } from '@capacitor/core'
 import * as Sentry from '@sentry/react'
 import './i18n' // i18next init — must run before App renders
 import App from './App'
-import { installWalletFetchObservability } from './services/walletObservability'
+import { installWalletFetchObservability, walletTracesSampler } from './services/walletObservability'
 import { isLegacyIdentityRefreshHoldActive } from './services/legacyIdentityContinuity'
 
 const configuredEnvironment = import.meta.env.VITE_SENTRY_ENVIRONMENT?.trim()
@@ -28,7 +28,7 @@ Sentry.init({
   release: sentryRelease,
   enabled: import.meta.env.PROD,
   sendDefaultPii: false,
-  tracesSampleRate: 0.2,
+  tracesSampler: walletTracesSampler,
   replaysSessionSampleRate: 0,
   replaysOnErrorSampleRate: 0,
   beforeBreadcrumb(breadcrumb) {
