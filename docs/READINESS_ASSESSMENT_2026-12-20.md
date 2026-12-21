@@ -127,6 +127,8 @@ y evidencia, y ninguno autoriza al siguiente.
 
 ### Fase 2 — requiere acciones del equipo (no las puede ejecutar esta sesión)
 
+Paquete de ejecución con criterios de cierre y evidencia: `docs/PHASE_2_EXECUTION_PLAN.md`.
+
 1. Administrador: confirmar protección de `master` y checks requeridos (#85).
 2. CTG One + Wallet: evidencia de migración de identidad autenticada (#16).
 3. Móvil: implementar almacenamiento seguro, biometría, push y deep links, con
