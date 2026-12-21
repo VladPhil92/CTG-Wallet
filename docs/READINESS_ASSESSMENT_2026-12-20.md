@@ -37,17 +37,22 @@ terreno para ejecutar la siguiente fase sin abrir ninguna capacidad financiera.
 
 ### Hallazgos de salud operativa
 
-1. **GitHub Actions está bloqueado por facturación (causa raíz confirmada).**
-   Desde 2026-12-20 08:46 UTC, las 28 ejecuciones más recientes de
-   `Wallet Production Parity` y los jobs de CI del PR #186 fallan en ~2 s, con 0
-   pasos y sin runner. La anotación del check run dice: *"The job was not started
-   because recent account payments have failed or your spending limit needs to be
-   increased."* Las 22 ejecuciones anteriores pasaron. No es inestabilidad del
-   workflow ni del código. Consecuencias: **la monitorización de paridad con
-   producción y todo CI están ciegos desde esa hora**, y ningún PR puede
-   certificarse hasta que se resuelva. Acción: un administrador debe revisar
-   *Billing & plans* / límite de gasto de Actions. (Una versión anterior de este
-   documento atribuyó el fallo a intermitencia; era incorrecto.)
+1. **GitHub Actions estuvo bloqueado por límite de gasto (resuelto).**
+   Desde 2026-12-20 08:46 UTC hasta 2026-12-21 ~11:16 UTC, `Wallet Production
+   Parity` y el CI del PR #186 fallaron en segundos, con 0 pasos y sin runner. La
+   anotación decía: *"The job was not started because recent account payments have
+   failed or your spending limit needs to be increased."* Desde ~12:16 UTC del 21
+   de diciembre las ejecuciones programadas vuelven a pasar, tras ajustes de
+   presupuesto del propietario (Actions $350 → $500). Observaciones: el método de
+   pago era válido y no había facturas pendientes; el uso bruto de diciembre
+   sumaba ≈ $369 con $0.00 facturado, y cruzó $350 poco antes del inicio del
+   bloqueo. Es consistente con que el límite se evalúe contra uso bruto, pero la
+   causa exacta no está confirmada. Este repositorio explica solo una fracción
+   menor del consumo (≈ 1.400 minutos de reloj en diciembre); la fuente del resto
+   está en otros productos o repositorios de la cuenta. Durante el bloqueo la
+   monitorización de paridad y el CI estuvieron ciegos ≈ 26 h. Pendiente:
+   identificar la fuente del consumo (*Usage → Group by Repository/Product*) y
+   fijar alertas de presupuesto.
 2. **`npm ci` no es reproducible con npm 10.** Con Node 22 / npm 10 falla con
    `Missing: @noble/hashes@2.5.1 from lock file`. Verificado: con npm 11.21.3
    `npm ci --dry-run` resuelve el lockfile sin errores, así que el problema es la
@@ -107,8 +112,8 @@ y evidencia, y ninguno autoriza al siguiente.
 
 ### Fase 1 — ahora, sin dependencias humanas (ingeniería)
 
-1. ~~Diagnosticar `Wallet Production Parity`~~ — **diagnosticado**: facturación de
-   Actions (§2). Pendiente de acción administrativa; no hay cambio de código útil.
+1. ~~Diagnosticar `Wallet Production Parity`~~ — **resuelto**: límite de gasto de
+   Actions (§2). Pendiente: identificar la fuente del consumo y alertas.
 2. ~~Fijar el toolchain~~ — **hecho** (`.nvmrc`, `engine-strict`, docs).
 3. Pruebas de servicios críticos: **hechas** para `blockchainService` y
    `securityService` (auto-lock y biometría; +14 tests). Pendiente: recuperación
