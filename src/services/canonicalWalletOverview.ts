@@ -1,3 +1,4 @@
+import { parseCopAccountRead, type CopAccountRead } from './copAccountRead'
 import { parseFinancialIntegration, type FinancialIntegration } from './financialIntegration'
 import {
   CTG_ONE_POLYGON_CHAIN_ID,
@@ -103,6 +104,7 @@ export interface CanonicalWalletOverview {
   copTopUp?: CanonicalCopTopUpAction
   activity: CanonicalWalletActivityItem[]
   financialIntegration?: FinancialIntegration
+  copAccount?: CopAccountRead
   capabilities: {
     copBalanceRead: true
     walletIdentityRead: true
@@ -416,8 +418,12 @@ export function parseCanonicalWalletOverview(value: unknown): CanonicalWalletOve
 
   const ownerId = requireString(user.id, 'USER_ID_INVALID')
   const extension = parseFinancialIntegration(root.financialIntegration, ownerId)
+  const copAccount = balanceAuthority === 'ctg_ledger_v2' && balance.currency === 'COP'
+    ? parseCopAccountRead(root.copAccount, { ownerId, asOf: requireString(root.asOf, 'OVERVIEW_AS_OF_INVALID'), availableCents: requireNonNegativeSafeInteger(balance.availableBalanceCents, 'BALANCE_AMOUNT_INVALID') })
+    : null
   return {
     ...(extension ? { financialIntegration: extension } : {}),
+    ...(copAccount ? { copAccount } : {}),
     version: CANONICAL_WALLET_OVERVIEW_VERSION,
     asOf: requireString(root.asOf, 'OVERVIEW_AS_OF_INVALID'),
     user: {
