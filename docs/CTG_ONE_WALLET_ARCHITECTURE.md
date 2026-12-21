@@ -81,7 +81,7 @@ Owns installable wallet UX, native packaging, local device lock, Web3 signing UX
 
 Both surfaces use the CTG One dark/gold design language. The canonical baseline is:
 
-- background `#050505`;
+- background `#10171D` (slate; a deliberate Wallet divergence from the CTG One `#050505` page background — gold accents and status colours stay canonical);
 - accent `#C9A962`;
 - accent light `#D4B676`;
 - accent dark `#A68B4B`;
