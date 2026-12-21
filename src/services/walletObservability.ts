@@ -18,6 +18,28 @@ type WalletObservedRequest = {
   intentId?: string
 }
 
+/** Default trace sampling for everything that is not a money-movement lifecycle span. */
+export const WALLET_DEFAULT_TRACES_SAMPLE_RATE = 0.2
+
+/**
+ * Trace sampler for Sentry.
+ *
+ * Send lifecycle spans (`ctg.wallet.<stage>`) are rare, metadata-only and the
+ * evidence needed to diagnose a controlled canary, so they are always kept: at
+ * the default 20 % rate four out of five `broadcast`/`submit` records would be
+ * lost exactly when there are only a handful of transactions.
+ *
+ * Identity spans (`ctg.wallet.identity.*`) include the frequently refreshed
+ * overview read, so they stay on the default rate to bound volume. A sampled
+ * parent decision is always inherited so traces are never partially recorded.
+ */
+export function walletTracesSampler(context: { name?: string; parentSampled?: boolean }): number {
+  if (typeof context.parentSampled === 'boolean') return context.parentSampled ? 1 : 0
+  const name = context.name ?? ''
+  if (name.startsWith('ctg.wallet.') && !name.startsWith('ctg.wallet.identity.')) return 1
+  return WALLET_DEFAULT_TRACES_SAMPLE_RATE
+}
+
 const SAFE_ERROR_CODE_RE = /^[A-Z][A-Z0-9_:-]{2,95}$/
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 let fetchObservabilityInstalled = false

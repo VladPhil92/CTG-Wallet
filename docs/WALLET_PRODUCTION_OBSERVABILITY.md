@@ -57,6 +57,12 @@ Financial surfaces are replay-free:
 
 The explicit `ctg.wallet.lifecycle` spans and breadcrumbs are the supported diagnostic channel.
 
+Trace sampling is decided by `walletTracesSampler`: send lifecycle spans
+(`ctg.wallet.<stage>`) are always kept because they are rare and are the evidence
+needed for a controlled canary; identity spans (`ctg.wallet.identity.*`, which
+include the frequently refreshed overview read) and everything else stay at the
+20 % default; a parent's sampling decision is always inherited.
+
 ## Release provenance
 
 Manual staging, Android release and iOS release workflows embed `${{ github.sha }}` as `VITE_CTG_WALLET_BUILD_COMMIT` and set a Sentry environment. The DSN may remain empty; observability must never become a prerequisite for wallet correctness or release safety.

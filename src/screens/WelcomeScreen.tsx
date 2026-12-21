@@ -52,8 +52,8 @@ export function WelcomeView({ onGetStarted, isLoading = false }: WelcomeViewProp
       </div>
       <div style={{ paddingTop: 20 }}>
         <Button label={isLoading ? 'Cargando...' : 'Iniciar sesión'} onClick={onGetStarted} disabled={isLoading} style={{ marginBottom: 12 }} />
-        <p style={{ fontSize: fs.xs, color: T.w25, textAlign: 'center', margin: '16px 0 0', lineHeight: 1.5 }}>
-          Usa la misma cuenta de <a href="https://ctgone.com/iniciar-sesion" style={{ color: T.gold, textDecoration: 'none' }}>ctgone.com</a>.
+        <p style={{ fontSize: fs.xs, color: T.w40, textAlign: 'center', margin: '16px 0 0', lineHeight: 1.5 }}>
+          Usa la misma cuenta de <a href="https://ctgone.com/iniciar-sesion" style={{ color: T.gold, textDecoration: 'underline' }}>ctgone.com</a>.
         </p>
         <div style={{ display: 'flex', justifyContent: 'center', gap: 16, flexWrap: 'wrap', marginTop: 12, fontSize: fs.xs }}>
           <a href="https://ctgone.com/terms" style={{ color: T.w40, textDecoration: 'none' }}>Términos de Servicio</a>

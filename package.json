@@ -19,6 +19,7 @@
     "test:ui": "vitest --ui",
     "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
+    "test:a11y": "playwright test e2e/accessibility.spec.ts",
     "test:e2e:authenticated": "playwright test --config=playwright.authenticated.config.ts",
     "test:supply-chain": "node scripts/test-supply-chain-policy.mjs",
     "test:ctg-price-authority": "node scripts/test-ctg-price-authority.mjs",
@@ -68,6 +69,7 @@
     "zustand": "^5.0.15"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@capacitor/assets": "^3.0.5",
     "@capacitor/cli": "^8.5.1",
     "@eslint/js": "^10.0.1",
