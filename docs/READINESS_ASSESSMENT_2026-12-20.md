@@ -262,3 +262,26 @@ Cobertura medida tras este cambio: global 66,2 % de sentencias (antes 60,8 %).
 Siguen por debajo de la meta de 85 % entre los servicios con relación al dinero:
 `walletSendPreflight` (≈ 39 %), `walletCanaryLifecycle` (≈ 67 %) y los servicios de
 ramas de intercambio, precios y off-ramp, que son rutas legadas.
+
+## 11. Cobertura de la simulación previa al envío (Fase 1)
+
+`src/services/__tests__/walletSendPreflight.test.ts` ahora cubre `simulateCanonicalWalletSend`,
+la lectura de solo consulta que decide si una wallet puede pagar un envío antes de firmarlo.
+Antes solo estaba probada la construcción del plan, no la simulación.
+
+Comprueba que la simulación: usa la transferencia exacta de USDC contra el contrato canónico
+sin pedir nunca un firmante; reserva valor más comisión para POL nativo y solo la comisión para
+tokens, con el límite exacto (un wei menos ya se rechaza); rechaza un proveedor que no está en
+Polygon sin simular nada; rechaza una llamada de token que devuelve falso o datos
+indecodificables; convierte cualquier fallo de RPC (llamada, estimación de gas, saldo, número de
+bloque) en un código genérico; rechaza gas cero, bloque cero o no entero y una cotización de
+comisión ausente o cero, con respaldo al precio de gas heredado; y produce el mismo resumen
+para las mismas respuestas y otro distinto cuando cambia la evidencia.
+
+Verificado rompiendo el código a propósito en siete puntos (reserva sin valor, comparación de
+saldo, verificación de cadena, resultado `true` del token, cotización cero, respaldo de precio
+de gas y gas cero): cada cambio hizo fallar al menos una prueba.
+
+Cobertura medida: `walletSendPreflight.ts` pasa de ≈ 39 % a 91 % de sentencias; global 67,7 %.
+Entre los servicios con relación al dinero queda por debajo de la meta del 85 %
+`walletCanaryLifecycle` (≈ 67 %), además de las rutas legadas de intercambio, precios y off-ramp.
