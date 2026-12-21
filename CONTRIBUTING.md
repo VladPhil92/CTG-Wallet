@@ -42,7 +42,7 @@ Thank you for your interest in contributing to CTG Wallet! This document provide
 ### Prerequisites
 
 - Node.js 20+
-- npm 10+
+- Node.js 24.20.0 (see `.nvmrc`) (which bundles npm 11). npm 10 cannot install the committed lockfile (`npm ci` reports `Missing: @noble/hashes` from lock file); `engine-strict` now rejects it with a clear message.
 - Git
 - Code editor (VS Code recommended)
 
@@ -60,7 +60,7 @@ Thank you for your interest in contributing to CTG Wallet! This document provide
    ```
 4. **Install dependencies**:
    ```bash
-   npm install
+   npm ci
    ```
 5. **Create `.env.local`**:
    ```bash

@@ -1,0 +1,148 @@
+# CTG One Wallet — Evaluación de estado y siguiente fase
+
+**Fecha:** 2026-12-20 · **Commit evaluado:** `fe7c876` (master) · **Plan rector:** [`MASTER_DEVELOPMENT_PLAN.md`](./MASTER_DEVELOPMENT_PLAN.md)
+
+## 1. Veredicto
+
+La base de ingeniería es sólida y reproducible. La wallet **no está lista para
+despliegue masivo** y este documento no lo declara: el Plan Maestro exige
+evidencia en las etapas C–H que hoy no existe. Lo que sí está listo es el
+terreno para ejecutar la siguiente fase sin abrir ninguna capacidad financiera.
+
+| Etapa del Plan Maestro | Estado | Evidencia / bloqueo |
+| --- | --- | --- |
+| A. Línea base de ingeniería | **Cumplida** | CI verde en el SHA exacto; verificación local abajo |
+| B. Ensayo de candidato | **Cumplida** (no-broadcast) | Rehearsal y freeze integrados (#181–#185) |
+| C. Gobernanza y seguridad | **Bloqueada / sin verificar** | #85 y #123 abiertos; protección de `master` no verificable desde esta sesión (HTTP 403) |
+| D. Convergencia de identidad | Parcial | #16 abierto; falta evidencia de migración autenticada |
+| E. Canary Polygon controlado | **No iniciada** | Requiere C/D y autorización humana explícita (#27, #166, #167) |
+| F. Preparación operativa | Parcial (diseño y contratos) | Sin evidencia de simulacros de incidente, backup/restore, on-call |
+| G. Preparación de producto | Parcial | Ver §3 |
+| H. Lanzamiento comercial | **No iniciada** | Requiere revisión de seguridad independiente, legal/compliance, pruebas de carga, SLOs |
+
+## 2. Verificación realizada en esta sesión
+
+| Comprobación | Resultado |
+| --- | --- |
+| `tsc --noEmit` | Sin errores |
+| `eslint --max-warnings 0` | Sin avisos |
+| Vitest | 25 archivos, 264 pasan, 3 omitidas |
+| `npm run test:platform` (38 contratos de plataforma) | Todos PASS |
+| Cobertura | 69.5 % sentencias, 68.6 % ramas, 71.6 % líneas |
+| `vite build` | Compila |
+| CI (`ci.yml`) en `fe7c876` | Success |
+| Producción (`/wallet-runtime.json`) | Sirve `fe7c876`, `broadcast=false`, `realMoneyCapable=false` |
+| Verificador de fronteras de identidad CTG One (producción) | PASS (proof, link, legacy-bootstrap, canary preflight fallan cerrado) |
+| `npm audit --omit=dev` | 4 avisos moderados (§4) |
+
+### Hallazgos de salud operativa
+
+1. **GitHub Actions estuvo bloqueado por límite de gasto (resuelto).**
+   Desde 2026-12-20 08:46 UTC hasta 2026-12-21 ~11:16 UTC, `Wallet Production
+   Parity` y el CI del PR #186 fallaron en segundos, con 0 pasos y sin runner. La
+   anotación decía: *"The job was not started because recent account payments have
+   failed or your spending limit needs to be increased."* Desde ~12:16 UTC del 21
+   de diciembre las ejecuciones programadas vuelven a pasar, tras ajustes de
+   presupuesto del propietario (Actions $350 → $500). Observaciones: el método de
+   pago era válido y no había facturas pendientes; el uso bruto de diciembre
+   sumaba ≈ $369 con $0.00 facturado, y cruzó $350 poco antes del inicio del
+   bloqueo. Es consistente con que el límite se evalúe contra uso bruto, pero la
+   causa exacta no está confirmada. Este repositorio explica solo una fracción
+   menor del consumo (≈ 1.400 minutos de reloj en diciembre); la fuente del resto
+   está en otros productos o repositorios de la cuenta. Durante el bloqueo la
+   monitorización de paridad y el CI estuvieron ciegos ≈ 26 h. Pendiente:
+   identificar la fuente del consumo (*Usage → Group by Repository/Product*) y
+   fijar alertas de presupuesto.
+2. **`npm ci` no es reproducible con npm 10.** Con Node 22 / npm 10 falla con
+   `Missing: @noble/hashes@2.5.1 from lock file`. Verificado: con npm 11.21.3
+   `npm ci --dry-run` resuelve el lockfile sin errores, así que el problema es la
+   versión de npm, no el lockfile. Corregido en la Fase 1 (`.nvmrc`,
+   `engine-strict`, `CONTRIBUTING.md`).
+3. **Protección de `master` (#85) no verificable.** El token de la sesión no puede
+   leer las reglas de rama. Un administrador debe confirmarlas manualmente.
+
+## 3. Brechas de producto y plataforma (Etapa G)
+
+- **Capacidades de dinero abiertas hoy:** solo lectura de saldo, recarga COP por
+  handoff a CTG One y recepción en Polygon con cuenta Privy verificada. Envío es
+  canary controlado y está cerrado en cliente. Swap es solo cotización; retiro
+  bancario y compra de crypto no están disponibles. Esto es correcto según el
+  Plan, pero define el techo comercial actual.
+- **Nativo (Capacitor 8):** el único plugin es `splash-screen`. No hay
+  almacenamiento seguro Keychain/Keystore, biometría, push, deep links /
+  App Links ni bloqueo por ciclo de vida de la app. Son requisitos de la hoja
+  de ruta (P1/P2) y de cualquier revisión de tiendas seria. Requieren pruebas en
+  dispositivo que no se pueden hacer desde un contenedor.
+- **Pruebas:** los tests de `blockchainService` (envío, estado de tx), auto-lock y
+  biometría son marcadores `TODO` sin implementar. La cobertura global ronda el
+  70 %; los servicios financieros críticos deberían estar por encima.
+- **Hallazgos del código al escribir las pruebas (sin cambios de comportamiento
+  todavía):** (a) `fetchTokenBalance` / `fetchEvmBalance` devuelven `"0"` ante un
+  fallo de RPC, indistinguible de un saldo real en cero; son ayudantes legados y
+  el saldo canónico viene de CTG One, pero deben retirarse o devolver un estado
+  degradado explícito (roadmap: nunca mostrar datos obsoletos como en vivo).
+  (b) `authenticateWithBiometric` genera el *challenge* en el cliente y no verifica
+  la aserción: es solo un factor de desbloqueo local, no autenticación.
+- **Accesibilidad e i18n:** existen ES/EN, pero no hay evidencia de auditoría WCAG
+  ni de regresión visual (roadmap P2).
+- **Carga y abuso:** no hay pruebas de carga ni SLOs numéricos acordados (exigido
+  por la Etapa H).
+
+## 4. Inventario de avisos de seguridad (insumo de #123)
+
+`npm audit --omit=dev`: 4 avisos moderados, una sola causa raíz.
+
+| Paquete | Ruta | Aviso |
+| --- | --- | --- |
+| `semver` 7.7.2 | `@privy-io/react-auth@3.54.0` → `@walletconnect/ethereum-provider@2.26.0` → `@reown/appkit@1.8.19` → `semver` | GHSA-rfgr-cjwv-66j6, ReDoS en el análisis de rangos |
+
+Alcance: se requiere que un atacante controle una *cadena de rango* pasada a
+`semver`. No se encontró la cadena `semver` en el bundle de producción generado
+por `vite build`, y la dependencia directa afectada es Privy. La remediación
+sugerida por `npm audit fix --force` degrada Privy a 3.4.1, que **no** es
+aceptable. Disposición recomendada: aceptación con plazo, sujeta a re-auditoría
+en cada release, y seguimiento de una versión de `@reown/appkit` que fije
+`semver` posterior a 7.8.5 (versión corregida). La aceptación de riesgo es decisión humana (Plan Maestro,
+"Automation and governance").
+
+## 5. Siguiente fase propuesta
+
+Principio: no abrir capacidades financieras. Cada paquete se entrega con pruebas
+y evidencia, y ninguno autoriza al siguiente.
+
+### Fase 1 — ahora, sin dependencias humanas (ingeniería)
+
+1. ~~Diagnosticar `Wallet Production Parity`~~ — **resuelto**: límite de gasto de
+   Actions (§2). Pendiente: identificar la fuente del consumo y alertas.
+2. ~~Fijar el toolchain~~ — **hecho** (`.nvmrc`, `engine-strict`, docs).
+3. Pruebas de servicios críticos: **hechas** para `blockchainService` y
+   `securityService` (auto-lock y biometría; +14 tests). Pendiente: recuperación
+   de envío y meta de cobertura ≥ 85 % por servicio financiero.
+4. ~~Registrar la disposición de los avisos~~ — **propuesta registrada** en
+   `SECURITY.md`; la aceptación sigue siendo decisión del propietario.
+5. Auditoría de accesibilidad automatizada (axe en Playwright) y regresión visual.
+6. Telemetría con correlation IDs y alertas de reconciliación (Etapa F), con
+   datos sintéticos hasta que exista tráfico real.
+
+### Fase 2 — requiere acciones del equipo (no las puede ejecutar esta sesión)
+
+1. Administrador: confirmar protección de `master` y checks requeridos (#85).
+2. CTG One + Wallet: evidencia de migración de identidad autenticada (#16).
+3. Móvil: implementar almacenamiento seguro, biometría, push y deep links, con
+   pruebas en dispositivos reales y revisión de privacidad de tiendas.
+4. SRE: acordar SLOs, simulacros de incidente, backup/restore y on-call.
+
+### Fase 3 — decisiones humanas y externas
+
+1. Autorización explícita de un canary Polygon acotado con SHA exacto (#27).
+2. Revisión de seguridad independiente y revisión legal/compliance por jurisdicción.
+3. Pruebas de carga y abuso contra SLOs acordados.
+4. Despliegue escalonado por cohortes con rollback ensayado.
+
+## 6. Lo que este documento no afirma
+
+- No certifica que el envío de dinero real funcione: no existe una transacción
+  histórica verificada vinculada (#166).
+- No sustituye la revisión de seguridad independiente ni la revisión legal.
+- No verifica el estado del backend CTG One más allá de las fronteras públicas
+  que fallan cerrado.
