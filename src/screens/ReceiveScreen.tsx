@@ -1,4 +1,7 @@
 import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { useCanonicalAuth } from '@/providers/CanonicalAuthProvider'
+import { fetchBitcoinReceiveAddress } from '@/services/bitcoinReceive'
 import { QRCodeSVG } from 'qrcode.react'
 import toast from 'react-hot-toast'
 import { useWalletStore } from '@/store/walletStore'
@@ -23,6 +26,23 @@ export default function ReceiveScreen({ onBack }: Props) {
   const activeChain = useWalletStore(s => s.activeChain)
   const overview = useCanonicalWalletOverview()
   const [copied, setCopied] = useState(false)
+  const [receiveNetwork, setReceiveNetwork] = useState<'polygon' | 'bitcoin'>(
+    activeChain === 'bitcoin' ? 'bitcoin' : 'polygon',
+  )
+  const { getAccessToken } = useCanonicalAuth()
+  const ownerId = overview.data?.user.id
+  const bitcoin = useQuery({
+    queryKey: ['bitcoin-receive-address', ownerId ?? null],
+    enabled: receiveNetwork === 'bitcoin' && Boolean(ownerId) && !overview.isError,
+    queryFn: async ({ signal }) => {
+      const token = await getAccessToken()
+      if (!token || !ownerId) throw new Error('BITCOIN_SESSION_REQUIRED')
+      return fetchBitcoinReceiveAddress(token, ownerId, signal)
+    },
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+  })
 
   let canonicalAddress: string | null = null
   let identityProblem: string | null = null
@@ -37,7 +57,7 @@ export default function ReceiveScreen({ onBack }: Props) {
     }
   }
 
-  const isCanonicalNetwork = activeChain === 'polygon'
+  const isCanonicalNetwork = receiveNetwork === 'polygon'
   const canReceive = isCanonicalNetwork && Boolean(canonicalAddress) && !identityProblem
 
   const copyAddress = async () => {
@@ -68,7 +88,40 @@ export default function ReceiveScreen({ onBack }: Props) {
   return (
     <div style={{ flex:1, display:'flex', flexDirection:'column' }}>
       <ScreenHeader title="Recibir" onBack={onBack}/>
-      <div style={{ flex:1, padding:'12px 20px 24px', display:'flex', flexDirection:'column', alignItems:'center', overflowY:'auto' }}>
+      <div style={{ display:'flex', gap:8, padding:'12px 20px 0' }}>
+        {(['polygon', 'bitcoin'] as const).map(network => (
+          <Button key={network} label={network === 'polygon' ? 'Polygon' : 'Bitcoin · BTC'}
+            onClick={() => { setReceiveNetwork(network); setCopied(false) }}
+            variant={receiveNetwork === network ? 'gold' : 'ghost'} style={{ flex:1 }}/>
+        ))}
+      </div>
+      {receiveNetwork === 'bitcoin' && (
+        <div style={{ padding:'16px 20px', display:'flex', flexDirection:'column', alignItems:'center', gap:12 }}>
+          {overview.isLoading || (ownerId && bitcoin.isFetching) ? (
+            <InfoBox color={T.gold}>Verificando dirección Bitcoin con CTG One…</InfoBox>
+          ) : !overview.isError && bitcoin.data && !bitcoin.isError ? (
+            <>
+              <span style={{ color:T.w, fontWeight:700 }}>Bitcoin · red principal</span>
+              <div style={{ background:'white', padding:12, borderRadius:12 }}>
+                <QRCodeSVG value={`bitcoin:${bitcoin.data.address}`} size={168} level="M"/>
+              </div>
+              <p style={{ color:T.w60, fontFamily:'monospace', fontSize:fs.sm, overflowWrap:'anywhere', width:'100%' }}>
+                {bitcoin.data.address}
+              </p>
+              <Button label={copied ? '¡Copiado!' : 'Copiar dirección BTC'} variant="gold" onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(bitcoin.data.address)
+                  setCopied(true)
+                } catch { toast.error('No se pudo copiar la dirección') }
+              }} />
+              <InfoBox color={T.amber}>Envía únicamente BTC por la red Bitcoin. No envíes WBTC ni tokens de otras redes.</InfoBox>
+            </>
+          ) : (
+            <InfoBox color={T.amber}>La recepción de BTC aún no está habilitada para esta cuenta. Se requiere una dirección de custodia verificada por CTG One.</InfoBox>
+          )}
+        </div>
+      )}
+      {receiveNetwork === 'polygon' && <div style={{ flex:1, padding:'12px 20px 24px', display:'flex', flexDirection:'column', alignItems:'center', overflowY:'auto' }}>
         {!isCanonicalNetwork && (
           <InfoBox color={T.amber}>
             Recibir está habilitado únicamente sobre Polygon, la red certificada actualmente por el contrato canónico CTG One.
@@ -129,7 +182,7 @@ export default function ReceiveScreen({ onBack }: Props) {
             </p>
           </div>
         )}
-      </div>
+      </div>}
     </div>
   )
 }
