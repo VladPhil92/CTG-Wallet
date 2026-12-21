@@ -4,12 +4,12 @@
 
 export const T = {
   // Canonical CTG One backgrounds
-  bg: '#050505',
-  bg1: '#0A0A0A',
-  bg2: '#0D0D0D',
-  bg3: '#111111',
-  bg4: '#181818',
-  bg5: '#202020',
+  bg: '#10171D',
+  bg1: '#131A20',
+  bg2: '#161E25',
+  bg3: '#1B252D',
+  bg4: '#223039',
+  bg5: '#293740',
 
   // Canonical refined-gold brand
   gold: '#C9A962',
@@ -42,8 +42,8 @@ export const T = {
   w80: '#E5E5E5',
   w60: '#B0B0B0',
   w40: '#9A9A9A',
-  w25: 'rgba(255,255,255,0.35)',
-  w15: 'rgba(255,255,255,0.20)',
+  w25: '#8998A5',
+  w15: '#71818E',
   w08: 'rgba(255,255,255,0.08)',
   w04: 'rgba(255,255,255,0.04)',
 } as const

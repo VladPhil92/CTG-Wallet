@@ -72,12 +72,12 @@ export default function PortfolioScreen({ onNavigate }: Props) {
 
         {data && (
           <>
-            <section style={{ textAlign:'center', padding:'10px 0 18px' }}>
+            <section style={{ textAlign:'left', padding:'18px', marginBottom:16, borderRadius:18, background:'linear-gradient(120deg, #182b2b, #152128)', border:`1px solid ${T.brdA}` }}>
               <p style={{ fontSize:10, color:T.w40, textTransform:'uppercase', letterSpacing:'.14em', margin:'0 0 8px' }}>Saldo CTG One</p>
-              <p style={{ fontSize:36, fontWeight:300, color:T.w, margin:0, letterSpacing:'-.04em' }}>
+              <p style={{ fontSize:36, fontWeight:650, color:T.w, margin:0, letterSpacing:'-.04em' }}>
                 {formatCents(data.balance.availableBalanceCents, data.balance.currency)}
               </p>
-              <p style={{ fontSize:10, color:T.w25, margin:'7px 0 0' }}>Autoridad: {data.balance.authority}</p>
+              <p style={{ fontSize:10, color:T.w25, margin:'7px 0 0' }}>Cuenta CTG One · {data.balance.currency}</p>
             </section>
 
             {blockchainReason && data.blockchain?.status !== 'available' && (
@@ -88,11 +88,11 @@ export default function PortfolioScreen({ onNavigate }: Props) {
 
             <section style={{ border:`1px solid ${T.brd}`, borderRadius:16, background:T.bg2, overflow:'hidden' }}>
               <div style={{ padding:16, borderBottom:`1px solid ${T.brd}` }}>
-                <p style={{ margin:0, color:T.w25, fontSize:8, letterSpacing:'.18em', textTransform:'uppercase' }}>Blockchain · Polygon / 137</p>
+                <p style={{ margin:0, color:T.w25, fontSize:8, letterSpacing:'.18em', textTransform:'uppercase' }}>Red Polygon</p>
                 <div style={{ display:'flex', justifyContent:'space-between', alignItems:'baseline', gap:12, marginTop:5 }}>
                   <h2 style={{ margin:0, color:T.w, fontSize:17 }}>Activos digitales</h2>
                   <span style={{ color:data.blockchain?.status === 'available' ? T.green : T.w40, fontSize:10 }}>
-                    {data.blockchain?.status ?? 'unavailable'}
+                    {data.blockchain?.status === 'available' ? 'Disponible' : 'No disponible'}
                   </span>
                 </div>
                 {data.blockchain?.accountAddress && (
@@ -114,7 +114,7 @@ export default function PortfolioScreen({ onNavigate }: Props) {
                     <PositionIcon symbol={position.symbol}/>
                     <div style={{ flex:1, minWidth:0 }}>
                       <p style={{ fontSize:fs.base, fontWeight:600, color:T.w, margin:0 }}>{position.symbol}</p>
-                      <p style={{ fontSize:9, color:T.w25, margin:'3px 0 0' }}>Autoridad: blockchain · Polygon</p>
+                      <p style={{ fontSize:11, color:T.w40, margin:'3px 0 0' }}>Polygon</p>
                     </div>
                     <div style={{ textAlign:'right' }}>
                       <p style={{ fontSize:12, fontWeight:700, color:T.gold, margin:0, fontFamily:'monospace' }}>{position.formattedBalance}</p>

@@ -8,17 +8,17 @@ const config: CapacitorConfig = {
     androidScheme: 'https',
   },
   android: {
-    backgroundColor: '#050505',
+    backgroundColor: '#10171D',
   },
   ios: {
-    backgroundColor: '#050505',
+    backgroundColor: '#10171D',
     contentInset: 'automatic',
   },
   plugins: {
     SplashScreen: {
       launchShowDuration: 1200,
       launchAutoHide: true,
-      backgroundColor: '#050505',
+      backgroundColor: '#10171D',
       androidScaleType: 'CENTER_INSIDE',
       showSpinner: false,
     },

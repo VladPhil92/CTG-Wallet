@@ -80,7 +80,10 @@ assert.ok(env.includes('VITE_CANONICAL_WALLET_BROADCAST_ENABLED=false'), 'Real b
 assert.ok(!env.includes('VITE_API_KEY='), 'A server API key must never be modeled as a public Vite variable.')
 assert.ok(!/VITE_CTG_TOKEN_ADDRESS=0x[0-9a-fA-F]{40}/.test(env), 'Production CTG token address must not be copied into the client template without deployment evidence.')
 
-for (const token of ['#050505', '#C9A962', '#D4B676', '#A68B4B', '#34D399', '#F87171']) {
+// The wallet deliberately uses a slate background (#10171D) while keeping the
+// canonical CTG One gold accents and status colours. A change of the background
+// must update this contract together with docs/CTG_ONE_WALLET_ARCHITECTURE.md.
+for (const token of ['#10171D', '#C9A962', '#D4B676', '#A68B4B', '#34D399', '#F87171']) {
   assert.ok(tokens.includes(token), `Wallet visual contract has drifted from CTG One: ${token}`)
 }
 assert.ok(tokens.includes("'Outfit'"), 'Wallet headings must remain aligned with CTG One Outfit typography.')

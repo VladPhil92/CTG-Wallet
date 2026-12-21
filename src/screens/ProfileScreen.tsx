@@ -42,12 +42,12 @@ export default function ProfileScreen({ onNavigate }: Props) {
           : <div style={{ width:30 }}/>
       }/>
 
-      <div style={{ padding:20 }}>
-        <div style={{ display:'flex', flexDirection:'column', alignItems:'center', marginBottom:22 }}>
-          <div style={{ width:72, height:72, borderRadius:'50%', background:T.goldD, border:`2px solid ${T.gold}`, display:'flex', alignItems:'center', justifyContent:'center', marginBottom:12, overflow:'hidden' }}>
+      <div style={{ padding:'20px', maxWidth:680, margin:'0 auto' }}>
+        <div style={{ display:'flex', flexDirection:'column', alignItems:'center', marginBottom:16, padding:'14px 0' }}>
+          <div style={{ width:56, height:56, borderRadius:'50%', background:T.goldD, border:`2px solid ${T.gold}`, display:'flex', alignItems:'center', justifyContent:'center', marginBottom:12, overflow:'hidden' }}>
             {user?.avatarUrl
               ? <img src={user.avatarUrl} alt="" style={{ width:'100%', height:'100%', objectFit:'cover' }}/>
-              : <AssetIcon symbol="CTG" size={72}/>
+              : <AssetIcon symbol="CTG" size={56}/>
             }
           </div>
           <p style={{ fontSize:16, fontWeight:700, color:T.w, margin:'0 0 2px' }}>{user?.displayName ?? 'Usuario CTG'}</p>
@@ -58,8 +58,8 @@ export default function ProfileScreen({ onNavigate }: Props) {
           </div>
         </div>
 
-        <section style={{ background:T.bg3, borderRadius:16, padding:16, border:`1px solid ${T.brd}`, marginBottom:14 }}>
-          <p style={{ margin:0, fontSize:9, color:T.w25, textTransform:'uppercase', letterSpacing:'.14em' }}>Resumen canónico</p>
+        <section style={{ background:'linear-gradient(120deg, #182b2b, #152128)', borderRadius:16, padding:16, border:`1px solid ${T.brd}`, marginBottom:14 }}>
+          <p style={{ margin:0, fontSize:9, color:T.w25, textTransform:'uppercase', letterSpacing:'.14em' }}>Resumen de cuenta</p>
           <div style={{ display:'flex', justifyContent:'space-between', gap:12, marginTop:12 }}>
             <div>
               <p style={{ margin:0, color:T.w40, fontSize:10 }}>Saldo CTG One</p>
@@ -75,7 +75,7 @@ export default function ProfileScreen({ onNavigate }: Props) {
             </div>
           </div>
           <p style={{ margin:'10px 0 0', color:T.w25, fontSize:9, lineHeight:1.5 }}>
-            Ledger y blockchain se muestran como autoridades separadas; este perfil no suma saldos locales ni valores estimados del navegador.
+            El saldo de cuenta y los activos de Polygon se muestran por separado.
           </p>
         </section>
 
