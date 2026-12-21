@@ -34,6 +34,12 @@ for (const fragment of [
   assert.ok(home.includes(fragment), `Home canonical financial invariant missing: ${fragment}`)
 }
 
+assert.ok(
+  home.includes("data.user.kycStatus !== 'verified'") &&
+  home.includes('getCtgOneBaseUrl()') && home.includes('/dashboard/kyc'),
+  'Unverified users must retain the CTG One identity verification handoff.',
+)
+
 for (const forbidden of [
   'useWalletStore',
   'setBtcAddress',
