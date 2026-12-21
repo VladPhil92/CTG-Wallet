@@ -120,7 +120,8 @@ y evidencia, y ninguno autoriza al siguiente.
    de envío y meta de cobertura ≥ 85 % por servicio financiero.
 4. ~~Registrar la disposición de los avisos~~ — **propuesta registrada** en
    `SECURITY.md`; la aceptación sigue siendo decisión del propietario.
-5. Auditoría de accesibilidad automatizada (axe en Playwright) y regresión visual.
+5. ~~Auditoría de accesibilidad automatizada (axe en Playwright) y regresión visual~~ —
+   **hechas** para la pantalla pública (§7 y §9). Las pantallas autenticadas siguen sin cubrir.
 6. Telemetría con correlation IDs y alertas de reconciliación (Etapa F), con
    datos sintéticos hasta que exista tráfico real.
 
@@ -206,3 +207,29 @@ extras. Este paquete no reescribe nada de eso.
 4. **Paneles y alertas** (p50/p95 por etapa, tasa de 5xx, `submitted` atascado):
    se configuran en Sentry y en CTG One, y requieren SLOs y responsables de guardia
    acordados (Etapa F). Los datos ya existen para construirlos.
+
+## 9. Regresión visual (Fase 1)
+
+`npm run test:visual` compara la pantalla de bienvenida (escritorio 1280×800 y móvil
+390×844) con capturas de referencia versionadas en
+`e2e/visual-regression.spec.ts-snapshots/`. Se ejecuta con el resto de `test:e2e` en CI.
+
+- **Alcance:** solo la superficie pública. Las pantallas con saldo, envío y portafolio
+  requieren una identidad de prueba de CTG One y Privy y no se simulan con estado
+  financiero local.
+- **Sensibilidad verificada:** umbral por píxel 0,1 y tolerancia de 50 píxeles. Con una
+  tolerancia relativa de 0,2 % el cambio de color del subtítulo pasaba sin ser
+  detectado; con este umbral falla (≈ 158 píxeles distintos). Tres ejecuciones
+  consecutivas sin cambios pasan.
+- **Origen de las referencias:** son el render del runner de GitHub Actions, no de una
+  máquina local. Las primeras, tomadas en el entorno de desarrollo, fallaron en CI con
+  ≈ 3.800 píxeles distintos: la composición era idéntica y solo cambiaba el suavizado
+  de los glifos. Cada entorno dibuja el texto distinto, así que `npm run test:visual`
+  fuera de CI puede fallar sin que haya una regresión.
+- **Actualizar una referencia:** tras un cambio visual deliberado, el job `Browser E2E`
+  falla y su artefacto `playwright-report-<sha>` contiene la imagen `actual`. Revísela
+  y cópiela a `e2e/visual-regression.spec.ts-snapshots/` en el mismo PR. Un cambio
+  visual no explicado es una regresión, no ruido. `npm run test:visual:update` solo
+  sirve para generar referencias locales de prueba.
+- **Límite:** si GitHub actualiza la imagen del runner (fuentes o rasterizado), habrá que
+  regenerarlas. No sustituye la revisión en dispositivos reales (Etapa G).

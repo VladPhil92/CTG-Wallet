@@ -20,6 +20,8 @@
     "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
     "test:a11y": "playwright test e2e/accessibility.spec.ts",
+    "test:visual": "playwright test e2e/visual-regression.spec.ts",
+    "test:visual:update": "playwright test e2e/visual-regression.spec.ts --update-snapshots",
     "test:e2e:authenticated": "playwright test --config=playwright.authenticated.config.ts",
     "test:supply-chain": "node scripts/test-supply-chain-policy.mjs",
     "test:ctg-price-authority": "node scripts/test-ctg-price-authority.mjs",
