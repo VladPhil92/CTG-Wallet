@@ -146,3 +146,24 @@ y evidencia, y ninguno autoriza al siguiente.
 - No sustituye la revisión de seguridad independiente ni la revisión legal.
 - No verifica el estado del backend CTG One más allá de las fronteras públicas
   que fallan cerrado.
+
+## 7. Auditoría de accesibilidad automatizada (Fase 1)
+
+`npm run test:a11y` (`e2e/accessibility.spec.ts`, axe-core 4.14.1 vía
+`@axe-core/playwright`, licencia MPL-2.0, solo desarrollo) audita la pantalla de
+bienvenida pública en escritorio y móvil contra WCAG 2.1 A/AA, y se ejecuta en el
+job *Browser E2E*.
+
+- **Alcance:** solo la superficie sin autenticación. Las pantallas autenticadas
+  requieren un fixture controlado de CTG One + Privy y no se han auditado.
+- **Limitación de axe:** no puede decidir el contraste sobre degradados CSS y lo
+  reporta como *incompleto*, no como fallo. El test mide esos nodos desde los
+  píxeles renderizados y exige la razón AA. Se verificó que falla sin el arreglo.
+- **Hallazgo corregido:** el texto "Usa la misma cuenta de ctgone.com" tenía
+  contraste 3,12:1 (mínimo 4,5:1) y su enlace se distinguía solo por color. Ahora
+  usa el token `w40` (≈ 7:1) y el enlace va subrayado.
+- **Hallazgo abierto:** el token `T.w25` (`rgba(255,255,255,0.35)`, ≈ 3:1) se usa en
+  59 lugares. Las pantallas autenticadas deben auditarse antes de cambiarlo.
+  Además hay texto de 9 px en la pantalla de bienvenida, legal pero pequeño.
+- **No cubierto:** lectores de pantalla, zoom/reflow, movimiento reducido y
+  dispositivos reales. Una ejecución verde no es una declaración de conformidad.
