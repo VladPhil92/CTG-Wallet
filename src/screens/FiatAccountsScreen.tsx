@@ -61,6 +61,7 @@ export default function FiatAccountsScreen({ onBack, onNavigate }: Props) {
   const canonical = useCanonicalWalletOverview()
 
   const overview = canonical.data
+  const copAccount = overview?.copAccount
   const financing = overview?.financialIntegration?.privateFinancing
   const cards = overview?.financialIntegration?.cards
   const copBalance = overview?.balance.currency === 'COP'
@@ -120,6 +121,27 @@ export default function FiatAccountsScreen({ onBack, onNavigate }: Props) {
               </div>
               <div style={{ fontSize: 34 }}>🇨🇴</div>
             </div>
+
+            {copAccount && (
+              <div style={{ marginTop: 14, borderTop: `1px solid ${T.w08}`, paddingTop: 12, display: 'grid', gap: 8 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, color: T.w40, fontSize: fs.xs }}>
+                  <span>Saldo reservado</span><span>No habilitado</span>
+                </div>
+                <details style={{ fontSize: fs.xs, color: T.w }}>
+                  <summary style={{ cursor: 'pointer' }}>Últimos movimientos confirmados</summary>
+                  {copAccount.recentPosted.length === 0 ? <p style={{ color: T.w40 }}>No hay movimientos contabilizados.</p> : (
+                    <ul style={{ listStyle: 'none', padding: 0, margin: '8px 0 0' }}>
+                      {copAccount.recentPosted.map(item => (
+                        <li key={item.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, padding: '8px 0', borderTop: `1px solid ${T.w08}` }}>
+                          <span>{item.direction === 'credit' ? 'Abono' : 'Cargo'} · {new Date(item.occurredAt).toLocaleDateString('es-CO', { timeZone: 'America/Bogota' })}</span>
+                          <span style={{ whiteSpace: 'nowrap' }}>{item.direction === 'credit' ? '+' : '−'}{new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(item.amountCents / 100)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </details>
+              </div>
+            )}
 
             <div style={{ height: 1, background: T.w08, margin: '16px 0 12px' }} />
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center' }}>

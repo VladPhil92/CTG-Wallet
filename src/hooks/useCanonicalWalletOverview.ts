@@ -45,6 +45,7 @@ export function useCanonicalWalletOverview(options: CanonicalWalletOverviewOptio
       const token = await getAccessToken()
       if (!token) throw new Error('Canonical CTG One session required')
       const overview = await fetchCanonicalWalletOverview(token, signal)
+      if (overview.user.id !== user?.id) throw new Error('Canonical overview owner mismatch')
       assertCanonicalWalletAssetOwnership(overview)
       return overview
     },

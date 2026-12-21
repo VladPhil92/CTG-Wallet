@@ -40,3 +40,29 @@ assert.ok(ui.includes('overview.balance.availableBalanceCents') && ui.includes('
 assert.ok(ui.includes('no aumentan el saldo disponible sin conciliación'));
 assert.ok(!ui.includes('financialIntegration.operations') && !ui.includes('financialIntegration.availableBalanceCents'));
 console.log('CTG Financial Integration V1 consumer + read surface: PASS');
+
+const { parseCopAccountRead } = await import('../src/services/copAccountRead.ts');
+const expected = { ownerId: owner, asOf: '2026-12-21T20:00:00Z', availableCents: 90000 };
+const account = { version: 'ctg-cop-account-read-v1', ...expected, authority: 'ctg_ledger_v2', currency: 'COP',
+  reserved: { state: 'not_enabled' }, recentPosted: [{ id: 'ledger-1', direction: 'debit', amountCents: 10000, occurredAt: '2026-12-21T19:00:00Z' }] };
+assert.deepEqual(parseCopAccountRead(account, expected), account);
+assert.equal(parseCopAccountRead(undefined, expected), null);
+for (const altered of [
+  { ...account, ownerId: 'other' }, { ...account, availableCents: 1 }, { ...account, authority: 'legacy_wallets' },
+  { ...account, currency: 'USD' }, { ...account, asOf: '2026-12-22T00:00:00Z' },
+  { ...account, reserved: { state: 'not_enabled', amountCents: 0 } },
+  { ...account, reserved: { state: 'ready' } },
+  { ...account, recentPosted: [account.recentPosted[0], account.recentPosted[0]] },
+  { ...account, recentPosted: [{ ...account.recentPosted[0], amountCents: -1 }] },
+  { ...account, recentPosted: [{ ...account.recentPosted[0], amountCents: 0 }] },
+  { ...account, recentPosted: [{ ...account.recentPosted[0], amountCents: '1' }] },
+  { ...account, recentPosted: [{ ...account.recentPosted[0], direction: 'neutral' }] },
+  { ...account, recentPosted: [{ ...account.recentPosted[0], occurredAt: 'invalid' }] },
+]) assert.equal(parseCopAccountRead(altered, expected), null);
+assert.equal(parseCopAccountRead({ ...account, recentPosted: Array.from({ length: 6 }, (_, i) => ({ ...account.recentPosted[0], id: String(i) })) }, expected), null);
+assert.match(parser, /parseCopAccountRead\(root.copAccount/);
+assert.match(parser, /balanceAuthority === 'ctg_ledger_v2' && balance.currency === 'COP'/);
+assert.match(read('src/hooks/useCanonicalWalletOverview.ts'), /overview.user.id !== user\?\.id/);
+assert.match(ui, /copAccount.recentPosted.map/);
+assert.match(ui, /Saldo reservado/);
+console.log('CTG F02B.7 client account read: PASS');
