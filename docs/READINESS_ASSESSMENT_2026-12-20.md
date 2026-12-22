@@ -349,3 +349,34 @@ trague el error hace fallar una prueba. Hoy nada en la interfaz llama a `setBtcA
 el saldo solo se sincroniza si hay una dirección guardada, y `fetchBtcTransactions` sigue
 devolviendo una lista vacía ante un fallo porque ningún código lo consume todavía; si se conecta a
 la interfaz habrá que darle el mismo tratamiento.
+
+## 14. Arnés de vista previa para pantallas autenticadas (22 de diciembre de 2026)
+
+**Problema.** El CI solo podía renderizar la pantalla de bienvenida. Inicio, Portafolio, Swap,
+A banco y Perfil exigen sesión, PIN y datos de CTG One, así que ninguna prueba automática las veía
+y un rediseño no podía verificarse de forma objetiva.
+
+**Qué se agregó.** Con `?preview=<pantalla>` (`home`, `portfolio`, `swap`, `offramp`, `profile`)
+las pantallas **reales** se renderizan con datos **sintéticos** (`src/preview`). Los datos viven
+solo en la memoria de React Query: no se escribe nada en `localStorage` ni en Zustand, y ningún
+dato sale a la red por esta vía. Solo se activa con `VITE_E2E_PREVIEW_SHELL=true`, que fija
+`playwright.config.ts`.
+
+**Qué prueba y qué no.** Prueba que cada pantalla se monta sin errores y cumple WCAG 2.1 A/AA en
+impactos críticos y graves (`e2e/preview-screens.spec.ts`). **No** prueba saldos, identidad ni
+movimiento de dinero: los números están inventados y la identidad canónica sigue cubierta por sus
+pruebas propias. Un resultado verde aquí no es evidencia financiera.
+
+**Que no llegue a producción.** Compilar sin la variable elimina la rama completa: verifiqué que
+ningún módulo de `src/preview` ni ningún dato sintético aparece en los `.js` de producción.
+`scripts/test-platform-contract.mjs` ahora falla si una configuración de despliegue o de lanzamiento
+define la variable, si la rama pierde su condición, o si una pantalla importa los datos sintéticos;
+verifiqué ambas guardias rompiéndolas a propósito.
+
+**Hallazgo corregido.** El primer uso del arnés encontró un defecto crítico real: el botón de
+volver de `ScreenHeader` no tenía nombre accesible, así que un lector de pantalla lo anunciaba como
+"botón" sin más. Afectaba a Portafolio, Swap, A banco y a todas las pantallas secundarias. Ahora
+tiene `aria-label="Volver"`; sin el arreglo, tres de las cinco pantallas fallaban.
+
+**Límite.** Las referencias de regresión visual de estas pantallas todavía no existen. Deben tomarse
+del render del CI, como las de bienvenida, después del rediseño y no antes.

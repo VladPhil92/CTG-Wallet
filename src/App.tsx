@@ -25,6 +25,7 @@ import { AccountSecurityBoundary } from '@/providers/AccountSecurityBoundary'
 import { CanonicalPrivyAuthSync } from '@/providers/CanonicalPrivyAuthSync'
 import { CSS_VARS, T } from '@/components/ui/tokens'
 import { PinScreen } from '@/components/ui/PinScreen'
+import { isPreviewScreen } from './preview/previewScreens'
 import { NavBar, type TabId } from '@/components/ui/AssetIcon'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { InstallBanner } from '@/components/ui/InstallBanner'
@@ -49,6 +50,10 @@ const BuyScreen = React.lazy(() => import('./screens/BuyScreen'))
 const SecurityScreen = React.lazy(() => import('./screens/SecurityScreen'))
 const PriceAlertsScreen = React.lazy(() => import('./screens/PriceAlertsScreen'))
 const FiatAccountsScreen = React.lazy(() => import('./screens/FiatAccountsScreen'))
+
+const PreviewScreensLazy = import.meta.env.VITE_E2E_PREVIEW_SHELL === 'true'
+  ? React.lazy(() => import('./preview/PreviewScreens'))
+  : () => null
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -369,6 +374,24 @@ const WalletApp: React.FC = () => {
 
 export default function App() {
   const globalStyles = `${CSS_VARS}\n${WALLET_SHELL_CSS}`
+
+  // Design/test builds only. The whole branch (and the preview module with its
+  // synthetic fixtures) is removed from production bundles at build time.
+  if (import.meta.env.VITE_E2E_PREVIEW_SHELL === 'true') {
+    const requested = new URLSearchParams(window.location.search).get('preview')
+    if (requested !== null) {
+      return (
+        <CanonicalAuthProvider>
+          <style>{globalStyles}</style>
+          <PhoneShell>
+            <React.Suspense fallback={null}>
+              <PreviewScreensLazy initial={isPreviewScreen(requested) ? requested : 'home'} />
+            </React.Suspense>
+          </PhoneShell>
+        </CanonicalAuthProvider>
+      )
+    }
+  }
 
   if (import.meta.env.VITE_E2E_PUBLIC_SHELL === 'true') {
     return (
