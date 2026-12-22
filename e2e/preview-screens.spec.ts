@@ -21,8 +21,21 @@ const SCREENS = [
   { id: 'profile', ready: 'Perfil' },
 ] as const
 
+// Screens reached from the main ones. `send` is excluded: it needs a Privy provider and is
+// the financial surface whose execution stays gated.
+const SECONDARY_SCREENS = [
+  { id: 'receive', ready: 'Recibir' },
+  { id: 'history', ready: 'Actividad CTG One' },
+  { id: 'notifications', ready: 'Notificaciones' },
+  { id: 'security', ready: 'Seguridad' },
+  { id: 'alerts', ready: 'Alertas de precio' },
+  { id: 'ecosystem', ready: 'Ecosistema CTG One' },
+  { id: 'fiataccounts', ready: 'Saldos y equivalencias' },
+  { id: 'buy', ready: 'Comprar / Recargar' },
+] as const
+
 test.describe('Authenticated screens with synthetic data', () => {
-  for (const screen of SCREENS) {
+  for (const screen of [...SCREENS, ...SECONDARY_SCREENS]) {
     test(`${screen.id}: renders and has no critical or serious WCAG issues`, async ({ page }) => {
       const pageErrors: string[] = []
       page.on('pageerror', error => pageErrors.push(String(error)))

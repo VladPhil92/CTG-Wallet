@@ -14,7 +14,15 @@ import SwapScreen from '@/screens/SwapScreen'
 import OffRampScreen from '@/screens/OffRampScreen'
 import ProfileScreen from '@/screens/ProfileScreen'
 import { PREVIEW_OVERVIEW, PREVIEW_USER_ID } from './previewFixtures'
-import { isPreviewScreen, type PreviewScreen } from './previewRoute'
+import { PREVIEW_BACK_TARGET, isPreviewScreen, type PreviewRoute } from './previewRoute'
+import ReceiveScreen from '@/screens/ReceiveScreen'
+import HistoryScreen from '@/screens/HistoryScreen'
+import NotificationsScreen from '@/screens/NotificationsScreen'
+import SecurityScreen from '@/screens/SecurityScreen'
+import PriceAlertsScreen from '@/screens/PriceAlertsScreen'
+import EcosystemScreen from '@/screens/EcosystemScreen'
+import FiatAccountsScreen from '@/screens/FiatAccountsScreen'
+import BuyScreen from '@/screens/BuyScreen'
 
 function createPreviewClient() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } })
@@ -23,9 +31,9 @@ function createPreviewClient() {
   return client
 }
 
-export default function PreviewScreens({ initial }: { initial: PreviewScreen }) {
+export default function PreviewScreens({ initial }: { initial: PreviewRoute }) {
   const [client] = React.useState(createPreviewClient)
-  const [screen, setScreen] = React.useState<PreviewScreen>(initial)
+  const [screen, setScreen] = React.useState<PreviewRoute>(initial)
 
   React.useEffect(() => {
     useWalletStore.setState({
@@ -43,6 +51,7 @@ export default function PreviewScreens({ initial }: { initial: PreviewScreen }) 
 
   const navigate = (next: string) => { if (isPreviewScreen(next)) setScreen(next) }
   const props = { onNavigate: navigate }
+  const back = () => setScreen(screen in PREVIEW_BACK_TARGET ? PREVIEW_BACK_TARGET[screen as keyof typeof PREVIEW_BACK_TARGET] : 'home')
 
   return (
     <QueryClientProvider client={client}>
@@ -53,8 +62,16 @@ export default function PreviewScreens({ initial }: { initial: PreviewScreen }) 
           {screen === 'swap' && <SwapScreen {...props} />}
           {screen === 'offramp' && <OffRampScreen {...props} />}
           {screen === 'profile' && <ProfileScreen {...props} onSignOut={async () => {}} />}
+          {screen === 'receive' && <ReceiveScreen onBack={back} />}
+          {screen === 'history' && <HistoryScreen onBack={back} />}
+          {screen === 'notifications' && <NotificationsScreen onBack={back} />}
+          {screen === 'security' && <SecurityScreen onBack={back} />}
+          {screen === 'alerts' && <PriceAlertsScreen onBack={back} />}
+          {screen === 'ecosystem' && <EcosystemScreen onBack={back} />}
+          {screen === 'fiataccounts' && <FiatAccountsScreen onBack={back} onNavigate={navigate} />}
+          {screen === 'buy' && <BuyScreen onBack={back} />}
         </div>
-        <NavBar active={screen as TabId} onNavigate={navigate} unreadCount={0} />
+        <NavBar active={(screen in PREVIEW_BACK_TARGET ? PREVIEW_BACK_TARGET[screen as keyof typeof PREVIEW_BACK_TARGET] : screen) as TabId} onNavigate={navigate} unreadCount={0} />
       </div>
     </QueryClientProvider>
   )
