@@ -30,23 +30,35 @@ interface BlockstreamAddress {
   }
 }
 
+function netSatoshis(stats: unknown): number {
+  const { funded_txo_sum: funded, spent_txo_sum: spent } = (stats ?? {}) as Partial<
+    BlockstreamAddress['chain_stats']
+  >
+  if (typeof funded !== 'number' || typeof spent !== 'number' || !Number.isFinite(funded) || !Number.isFinite(spent)) {
+    throw new Error('BTC_BALANCE_RESPONSE_INVALID')
+  }
+  return funded - spent
+}
+
+/**
+ * Read the balance of a watch address.
+ *
+ * Every failure rejects. An explorer outage, an HTTP error or a malformed
+ * payload must never be reported as a balance of zero, because callers store
+ * the result as the real balance. A rejected read leaves the last known value
+ * in place, mirroring the Polygon balance reads.
+ */
 export async function fetchBtcBalance(address: string): Promise<string> {
-  if (!isValidBtcAddress(address)) {
-    console.warn('[bitcoin] Invalid BTC address:', address)
-    return '0'
-  }
-  try {
-    const res = await fetch(`${BLOCKSTREAM_API}/address/${address.trim()}`)
-    if (!res.ok) throw new Error(`Blockstream HTTP ${res.status}`)
-    const data: BlockstreamAddress = await res.json()
-    const confirmed  = data.chain_stats.funded_txo_sum  - data.chain_stats.spent_txo_sum
-    const unconfirmed = data.mempool_stats.funded_txo_sum - data.mempool_stats.spent_txo_sum
-    const totalSats  = confirmed + unconfirmed
-    return (totalSats / SATOSHI).toFixed(8)
-  } catch (err) {
-    console.error('[bitcoin] Error fetching BTC balance:', err)
-    return '0'
-  }
+  if (!isValidBtcAddress(address)) throw new Error('BTC_ADDRESS_INVALID')
+
+  const res = await fetch(`${BLOCKSTREAM_API}/address/${address.trim()}`)
+  if (!res.ok) throw new Error(`Blockstream HTTP ${res.status}`)
+
+  const data = (await res.json()) as Partial<BlockstreamAddress> | null
+  const totalSats = netSatoshis(data?.chain_stats) + netSatoshis(data?.mempool_stats)
+  if (totalSats < 0) throw new Error('BTC_BALANCE_RESPONSE_INVALID')
+
+  return (totalSats / SATOSHI).toFixed(8)
 }
 
 // ── TRANSACTIONS ───────────────────────────────────────────
