@@ -21,6 +21,7 @@ const paths = {
   copy: 'M9 9h11v11H9z M5 15H4V4h11v1',
   user: 'M20 21a8 8 0 0 0-16 0 M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8',
   bank: 'M3 9 12 3l9 6H3z M5 12v6m7-6v6m7-6v6 M3 21h18',
+  logout: 'M9 21H5V3h4 M16 17l5-5-5-5 M21 12H9',
   globe: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M3 12h18 M12 3c3 3 3 15 0 18 M12 3c-3 3-3 15 0 18',
 } as const
 

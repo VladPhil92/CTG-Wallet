@@ -52,7 +52,7 @@ export default function PreviewScreens({ initial }: { initial: PreviewScreen }) 
           {screen === 'portfolio' && <PortfolioScreen {...props} />}
           {screen === 'swap' && <SwapScreen {...props} />}
           {screen === 'offramp' && <OffRampScreen {...props} />}
-          {screen === 'profile' && <ProfileScreen {...props} />}
+          {screen === 'profile' && <ProfileScreen {...props} onSignOut={async () => {}} />}
         </div>
         <NavBar active={screen as TabId} onNavigate={navigate} unreadCount={0} />
       </div>

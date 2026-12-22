@@ -118,10 +118,12 @@ We provide security updates for the following versions:
 
 ## 📦 Dependency Advisory Register (production)
 
-Source: `npm audit --omit=dev`, reviewed 2026-12-20. Re-run on every release.
+Source: `npm audit --omit=dev`, reviewed 2026-12-22. Re-run on every release.
 
 | Advisory | Package / path | Severity | Reachability | Disposition |
 |----------|----------------|----------|--------------|-------------|
+| [GHSA-6746-99mh-37fc](https://github.com/advisories/GHSA-6746-99mh-37fc) (prototype pollution in `fetch` signal cleanup) | `axios@1.20.0`, a direct dependency | High | Direct runtime dependency of the price, swap and off-ramp services. | **Fixed 2026-12-22:** `axios` and its override raised to `^1.23.0` (1.23.0 installed). Published after the previous green CI on `master`; found by the `Production dependency audit` step. |
+| [GHSA-mc5p-3gj7-h877](https://github.com/advisories/GHSA-mc5p-3gj7-h877) (`es-toolkit` `compat.template` code injection) | `es-toolkit@1.44.0` and `1.45.1` ← `@walletconnect/core` / `universal-provider` ← `@privy-io/react-auth@3.54.0` | High | Requires attacker-controlled options passed to `compat.template`. We never call it and the WalletConnect packages use other helpers. | **Fixed 2026-12-22:** `overrides` pin `es-toolkit` to `^1.54.0` (same major). The only automatic fix, downgrading Privy to 3.4.1, is rejected. Re-check when WalletConnect ships a patched range and drop the override. |
 | [GHSA-rfgr-cjwv-66j6](https://github.com/advisories/GHSA-rfgr-cjwv-66j6) (ReDoS in range parsing) | `semver@7.7.2` ← `@reown/appkit@1.8.19` ← `@walletconnect/ethereum-provider@2.26.0` ← `@privy-io/react-auth@3.54.0` | Moderate (reported as 4 findings, one root cause) | Exploitation requires attacker-controlled semver range strings. The string `semver` is not present in the `vite build` output. | **Proposed: time-limited acceptance, pending owner decision (tracking: #123).** `npm audit fix --force` would downgrade Privy to 3.4.1 and is rejected. Re-evaluate when `@reown/appkit` ships a patched `semver`. |
 
 An accepted risk is not final until the repository owner records the decision and

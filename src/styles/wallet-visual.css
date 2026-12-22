@@ -152,6 +152,15 @@
   .ctg-settingrow-text span { display: block; margin-top: 2px; color: #9db9cc; font-size: 14px; }
   .ctg-settingrow > svg { color: #9db9cc; }
   .ctg-lockrow { display: flex; align-items: center; gap: 14px; margin-top: 18px; padding: 12px 8px; border: 0; background: transparent; color: #ff8f8f; font-size: 18px; font-weight: 600; cursor: pointer; }
+  .ctg-signoutrow { margin-top: 4px; color: #c9dde8; }
+  .ctg-signout { margin-top: 18px; border-color: rgba(255,143,143,0.45); }
+  .ctg-signout .ctg-signout-title { margin: 0 0 8px !important; font-size: 20px; font-weight: 700; color: #f2f5f7; }
+  .ctg-signout .ctg-signout-text { margin: 0 0 18px !important; font-size: 15px; line-height: 1.45; color: #c9dde8; }
+  .ctg-signout-actions { display: flex; gap: 10px; }
+  .ctg-signout-actions button { flex: 1 1 0; padding: 13px 10px; border-radius: 12px; font-size: 16px; font-weight: 700; cursor: pointer; }
+  .ctg-signout-cancel { border: 1.5px solid rgba(157,185,204,0.35); background: transparent; color: #f2f5f7; }
+  .ctg-signout-confirm { border: 0; background: #ff8f8f; color: #2a0c0c; }
+  .ctg-signout-actions button:disabled { opacity: .55; cursor: not-allowed; }
 }
 @media (min-width: 0px) {
   .ctg-assetpick { display: inline-flex; align-items: center; gap: 10px; flex-shrink: 0; padding: 8px 14px 8px 10px; border: 1px solid rgba(157,185,204,0.22); border-radius: 999px; background: rgba(3,27,46,0.55); color: #f2f5f7; font-size: 20px; font-weight: 700; cursor: pointer; }
