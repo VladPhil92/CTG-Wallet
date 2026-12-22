@@ -103,7 +103,7 @@ export default function ReceiveScreen({ onBack }: Props) {
             <>
               <span style={{ color:T.w, fontWeight:700 }}>Bitcoin · red principal</span>
               <div style={{ background:'white', padding:12, borderRadius:12 }}>
-                <QRCodeSVG value={`bitcoin:${bitcoin.data.address}`} size={168} level="M"/>
+                <QRCodeSVG value={`bitcoin:${bitcoin.data.address}`} size={168} level="M" title="Código QR de tu dirección de Bitcoin"/>
               </div>
               <p style={{ color:T.w60, fontFamily:'monospace', fontSize:fs.sm, overflowWrap:'anywhere', width:'100%' }}>
                 {bitcoin.data.address}
@@ -154,7 +154,7 @@ export default function ReceiveScreen({ onBack }: Props) {
             </div>
 
             <div style={{ width:190, height:190, background:'white', borderRadius:br.lg, border:'2px solid #8247E540', display:'flex', alignItems:'center', justifyContent:'center', marginBottom:18, padding:10 }}>
-              <QRCodeSVG value={canonicalAddress} size={168} bgColor="#ffffff" fgColor="#0D1B2A" level="M" />
+              <QRCodeSVG value={canonicalAddress} size={168} bgColor="#ffffff" fgColor="#0D1B2A" level="M" title="Código QR de tu dirección de Polygon" />
             </div>
 
             <div style={{ background:T.bg3, borderRadius:12, padding:'12px 16px', border:`1px solid ${T.brd}`, width:'100%', marginBottom:12 }}>

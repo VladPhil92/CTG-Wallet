@@ -420,3 +420,25 @@ el texto es más claro. Esta medición fue manual; no está automatizada en el C
 **Límites.** Las referencias visuales las genera el runner de CI, no se pueden producir
 localmente de forma fiable (sección 9). Todo esto se verificó con datos sintéticos y en un
 navegador de escritorio; falta revisión en dispositivos reales (Etapa G).
+
+
+## 16. Accesibilidad de las pantallas secundarias (22 de diciembre de 2026)
+
+El arnés de la sección 14 cubría solo las cinco pantallas principales. Ahora cubre también ocho
+pantallas secundarias, con datos sintéticos: Recibir, Actividad, Notificaciones, Seguridad, Alertas de
+precio, Ecosistema CTG One, Saldos y equivalencias, y Comprar/Recargar. Cada una pasa la prueba
+WCAG 2.1 A/AA de axe (impacto crítico o serio).
+
+**Defecto encontrado y corregido.** Los dos códigos QR de *Recibir* (Polygon y Bitcoin) eran SVG sin
+texto alternativo (`svg-img-alt`, serio): un lector de pantalla no podía saber qué eran. Ahora llevan
+un título accesible. Solo el de Polygon está verificado por la prueba; el de Bitcoin recibió el mismo
+cambio, pero su pantalla solo lo muestra con una sesión real y no se pudo comprobar en el arnés.
+
+**Límites.**
+- *Enviar* queda fuera: depende de un proveedor de Privy que el arnés no tiene y es la superficie
+  financiera cuya ejecución sigue bloqueada.
+- *Seguridad* se renderiza sin una cuenta real de CTG One: la prueba cubre su estado inicial, no los
+  flujos de contraseña ni de 2FA.
+- Estas pantallas **no siguen el rediseño**. Heredan el fondo y la barra de navegación nuevos, pero
+  conservan los botones dorados y los avisos ámbar anteriores, porque no hay mockups para ellas.
+- No hay referencias de regresión visual para estas pantallas.
