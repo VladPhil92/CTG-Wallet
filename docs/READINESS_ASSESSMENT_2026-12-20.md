@@ -285,3 +285,30 @@ de gas y gas cero): cada cambio hizo fallar al menos una prueba.
 Cobertura medida: `walletSendPreflight.ts` pasa de ≈ 39 % a 91 % de sentencias; global 67,7 %.
 Entre los servicios con relación al dinero queda por debajo de la meta del 85 %
 `walletCanaryLifecycle` (≈ 67 %), además de las rutas legadas de intercambio, precios y off-ramp.
+
+## 12. Cobertura del monitor de ciclo de vida del canario (Fase 1)
+
+`src/services/__tests__/walletCanaryLifecycle.test.ts` pasa de 5 a 18 pruebas. El monitor solo
+observa una transacción ya registrada; las pruebas fijan las propiedades que impiden que se
+convierta en un segundo movimiento de dinero.
+
+Comprueban que: solo `reconciled` y `failed` son terminales y `confirmed_external` sigue
+observándose hasta conciliar; el presupuesto por defecto es acotado (siete observaciones, unos
+80 segundos en total, con la primera inmediata y esperas que nunca se acortan); un presupuesto
+vacío no llama nunca al transporte; un retraso negativo, `NaN` o infinito se rechaza antes de
+esperar o consultar; un error de transporte o de la función de actualización detiene el monitor
+sin reintento ciego y conserva la última observación válida; cada intento se numera para la
+función de actualización y la señal de cancelación llega al transporte; una cancelación durante
+la espera no emite otra consulta; y la espera por defecto respeta el retraso configurado y se
+despierta al instante al cancelar, sin dejar temporizadores.
+
+Verificado rompiendo el código a propósito en siete puntos (tratar `confirmed_external` o
+`failed` como terminal distinto, reintentar tras un error, ignorar la cancelación tras la espera
+o durante la espera por defecto, aceptar retraso negativo y no contar el intento antes de
+actualizar): cada cambio hizo fallar al menos una prueba.
+
+Cobertura medida: `walletCanaryLifecycle.ts` pasa de ≈ 67 % a 100 % de sentencias; global 68,2 %.
+Con esto los cuatro servicios financieros priorizados (`blockchainService`, `securityService`,
+`canonicalWalletApi`, `walletSendPreflight` y `walletCanaryLifecycle`) quedan por encima de la meta
+del 85 %. Siguen por debajo las rutas legadas de intercambio, precios y off-ramp, que no están
+detrás del canario.
