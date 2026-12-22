@@ -312,3 +312,35 @@ Con esto los cinco servicios financieros priorizados (`blockchainService`, `secu
 `canonicalWalletApi`, `walletSendPreflight` y `walletCanaryLifecycle`) quedan por encima de la meta
 del 85 %. Siguen por debajo las rutas legadas de intercambio, precios y off-ramp, que no están
 detrás del canario.
+
+## 13. Cobertura de las rutas legadas: precios, intercambio, off-ramp y Bitcoin (Fase 1)
+
+Cuatro servicios que no están detrás del canario ahora tienen pruebas propias:
+`priceService`, `swapService`, `offRampService` y `bitcoinService` (80 pruebas nuevas). Medido
+con la cobertura de Vitest: 97 %, 100 %, 100 % y 100 % de sentencias; global 73,2 % (antes 68,2 %).
+
+- **Precios (`priceService`):** son estimaciones de presentación, nunca autoridad contable. Las
+  pruebas fijan que solo se piden los activos con id de CoinGecko, que un precio negativo, `NaN`,
+  infinito o no numérico se convierte en cero, que la caché vence al minuto exacto y que un
+  fallo de transporte se propaga en vez de inventar precios.
+- **Intercambio (`swapService`):** solo cotiza, y solo con sesión canónica. Se rechaza antes de
+  la red una llamada sin token, un par del mismo activo, un monto no positivo y un deslizamiento
+  fuera de 0 a 5. Se rechaza la respuesta con versión de contrato desconocida, una cotización
+  mal formada, vencida (incluida la que vence en este instante) o que no coincide con lo pedido
+  (activo, destino o monto). `executeSwap` sigue deshabilitado.
+- **Off-ramp (`offRampService`):** sigue cerrado por defecto. No fabrica cotizaciones de retiro,
+  URLs de proveedor ni cuentas bancarias, y una tasa fiat cero, negativa o ausente se trata como
+  no disponible.
+- **Bitcoin (`bitcoinService`):** validación de direcciones, suma de satoshis confirmados y en
+  mempool con ocho decimales, y monto neto de una transacción.
+
+Verificado rompiendo el código a propósito en diez puntos: nueve fueron detectados. El décimo
+(`>= 0` en lugar de `> 0` al leer una tasa) es una mutación equivalente, porque con tasa cero
+ambas ramas devuelven cero, así que no es un hueco de pruebas.
+
+**Hallazgo pendiente (no corregido en este cambio):** `fetchBtcBalance` devuelve `"0"` ante
+cualquier error del explorador, y `useBtcBalance` guarda ese valor como saldo real. Es el mismo
+modo de fallo que se corrigió para los saldos de Polygon en la sección 5: una caída del
+explorador se vería como un saldo en cero. La prueba lo fija a propósito, con un comentario que
+exige actualizarla junto con el hook cuando se corrija. Corregirlo cambia comportamiento de
+producción, por lo que queda como decisión aparte.
