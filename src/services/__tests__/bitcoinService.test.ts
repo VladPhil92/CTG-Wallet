@@ -64,20 +64,44 @@ describe('fetchBtcBalance', () => {
     expect(await fetchBtcBalance(LEGACY)).toBe('0.00000000')
   })
 
-  it('does not call the explorer for an invalid address', async () => {
-    expect(await fetchBtcBalance('not-an-address')).toBe('0')
+  it('rejects an invalid address without calling the explorer', async () => {
+    await expect(fetchBtcBalance('not-an-address')).rejects.toThrow('BTC_ADDRESS_INVALID')
+    await expect(fetchBtcBalance('')).rejects.toThrow('BTC_ADDRESS_INVALID')
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
-  // KNOWN LIMITATION, pinned on purpose: an explorer failure is reported as a
-  // zero balance, and useBtcBalance stores it as the real balance. This is the
-  // same failure mode that was fixed for Polygon balances. Changing it must
-  // update this test together with the hook.
-  it('currently reports an explorer failure as a zero balance', async () => {
+  // An explorer failure must never read as a zero balance: callers store the
+  // result as the real balance, so a rejection keeps the last known value.
+  it('rejects on an HTTP error instead of reporting zero', async () => {
     fetchMock.mockReturnValue(respond({}, false, 503))
-    expect(await fetchBtcBalance(LEGACY)).toBe('0')
+    await expect(fetchBtcBalance(LEGACY)).rejects.toThrow('Blockstream HTTP 503')
+  })
+
+  it('rejects on a network failure instead of reporting zero', async () => {
     fetchMock.mockRejectedValue(new Error('network down'))
-    expect(await fetchBtcBalance(LEGACY)).toBe('0')
+    await expect(fetchBtcBalance(LEGACY)).rejects.toThrow('network down')
+  })
+
+  it('rejects on a body that is not valid JSON', async () => {
+    fetchMock.mockReturnValue(Promise.resolve({ ok: true, status: 200, json: () => Promise.reject(new SyntaxError('bad json')) }))
+    await expect(fetchBtcBalance(LEGACY)).rejects.toThrow('bad json')
+  })
+
+  it.each([
+    ['a null body', null],
+    ['an empty object', {}],
+    ['a missing mempool section', { chain_stats: stats(1, 0) }],
+    ['a non-numeric sum', { chain_stats: { funded_txo_sum: '5', spent_txo_sum: 0 }, mempool_stats: stats(0, 0) }],
+    ['a non-finite sum', { chain_stats: stats(Number.NaN, 0), mempool_stats: stats(0, 0) }],
+    ['a negative total', { chain_stats: stats(0, 5), mempool_stats: stats(0, 0) }],
+  ])('rejects %s as an invalid response', async (_label, body) => {
+    fetchMock.mockReturnValue(respond(body))
+    await expect(fetchBtcBalance(LEGACY)).rejects.toThrow('BTC_BALANCE_RESPONSE_INVALID')
+  })
+
+  it('keeps a genuine zero balance distinct from a failure', async () => {
+    fetchMock.mockReturnValue(respond({ chain_stats: stats(0, 0), mempool_stats: stats(0, 0) }))
+    expect(await fetchBtcBalance(LEGACY)).toBe('0.00000000')
   })
 })
 

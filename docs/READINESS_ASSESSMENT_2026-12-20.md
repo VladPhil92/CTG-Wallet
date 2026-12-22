@@ -338,9 +338,14 @@ Verificado rompiendo el código a propósito en diez puntos: nueve fueron detect
 (`>= 0` en lugar de `> 0` al leer una tasa) es una mutación equivalente, porque con tasa cero
 ambas ramas devuelven cero, así que no es un hueco de pruebas.
 
-**Hallazgo pendiente (no corregido en este cambio):** `fetchBtcBalance` devuelve `"0"` ante
-cualquier error del explorador, y `useBtcBalance` guarda ese valor como saldo real. Es el mismo
-modo de fallo que se corrigió para los saldos de Polygon en la sección 5: una caída del
-explorador se vería como un saldo en cero. La prueba lo fija a propósito, con un comentario que
-exige actualizarla junto con el hook cuando se corrija. Corregirlo cambia comportamiento de
-producción, por lo que queda como decisión aparte.
+**Hallazgo corregido el 22 de diciembre de 2026:** `fetchBtcBalance` devolvía `"0"` ante
+cualquier error del explorador, y `useBtcSync` guardaba ese valor como saldo real. Era el mismo
+modo de fallo que se corrigió para los saldos de Polygon en la sección 5: una caída del explorador
+se veía como un saldo en cero. Ahora toda falla rechaza: dirección inválida, error HTTP, fallo de
+red, cuerpo que no es JSON, respuesta sin los totales esperados o con un total negativo. Un fallo
+conserva el último saldo conocido, y un cero genuino se sigue guardando como cero. Las pruebas
+cubren el servicio y el hook (`useBtcSync`); romper el arreglo en el servicio o hacer que el hook
+trague el error hace fallar una prueba. Hoy nada en la interfaz llama a `setBtcAddress`, así que
+el saldo solo se sincroniza si hay una dirección guardada, y `fetchBtcTransactions` sigue
+devolviendo una lista vacía ante un fallo porque ningún código lo consume todavía; si se conecta a
+la interfaz habrá que darle el mismo tratamiento.
