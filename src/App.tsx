@@ -21,6 +21,7 @@ import {
 import { useAuth } from '@/services/authService'
 import { PrivyProvider } from '@/providers/PrivyProvider'
 import { CanonicalAuthProvider, useCanonicalAuth } from '@/providers/CanonicalAuthProvider'
+import { useWalletSignOut } from '@/hooks/useWalletSignOut'
 import { AccountSecurityBoundary } from '@/providers/AccountSecurityBoundary'
 import { CanonicalPrivyAuthSync } from '@/providers/CanonicalPrivyAuthSync'
 import { CSS_VARS, T } from '@/components/ui/tokens'
@@ -251,6 +252,15 @@ const WalletApp: React.FC = () => {
 
   useWalletDataSync()
   useCanonicalWalletOverview()
+  const signOutOfWallet = useWalletSignOut()
+
+  // Signing out wipes the device PIN. This component stays mounted across the
+  // sign-out, so reset its PIN state too or the next sign-in would skip PIN setup.
+  const handleSignOut = async () => {
+    await signOutOfWallet()
+    setPinConfigured(false)
+    setRecoveringPin(false)
+  }
 
   const navTabs: TabId[] = ['home','portfolio','swap','offramp','profile']
   const activeTab = navTabs.includes(screen as TabId) ? screen as TabId : 'home'
@@ -351,7 +361,7 @@ const WalletApp: React.FC = () => {
             {screen === 'portfolio' && <PortfolioScreen {...screenProps}/>}
             {screen === 'swap' && <SwapScreen {...screenProps}/>}
             {screen === 'offramp' && <OffRampScreen {...screenProps}/>}
-            {screen === 'profile' && <ProfileScreen {...screenProps}/>}
+            {screen === 'profile' && <ProfileScreen {...screenProps} onSignOut={handleSignOut}/>}
             {screen === 'send' && <SendScreen onBack={() => navigate('home')}/>}
             {screen === 'receive' && <ReceiveScreen onBack={() => navigate('home')}/>}
             {screen === 'notifications' && <NotificationsScreen onBack={() => navigate('home')}/>}

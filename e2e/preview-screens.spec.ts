@@ -46,4 +46,24 @@ test.describe('Authenticated screens with synthetic data', () => {
     // Preview fixtures expose no money-movement capability.
     await expect(page.getByRole('button', { name: 'Recargar' })).toBeDisabled()
   })
+
+  test('profile: signing out needs an explicit confirmation and is accessible', async ({ page }) => {
+    await page.goto('/?preview=profile')
+    await page.getByRole('button', { name: 'Cerrar sesión' }).click()
+
+    const dialog = page.getByRole('alertdialog', { name: '¿Cerrar sesión?' })
+    await expect(dialog).toBeVisible()
+    // Safe default: focus lands on Cancel, never on the destructive action.
+    await expect(dialog.getByRole('button', { name: 'Cancelar' })).toBeFocused()
+    await expect(dialog).toContainText('todos tus dispositivos')
+    await expect(dialog).toContainText('Tus fondos no se mueven')
+
+    const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze()
+    const blocking = results.violations.filter(v => BLOCKING_IMPACTS.has(v.impact ?? ''))
+    expect(blocking.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).join(' | ')}`)).toEqual([])
+
+    await dialog.getByRole('button', { name: 'Cancelar' }).click()
+    await expect(dialog).toBeHidden()
+    await expect(page.getByRole('button', { name: 'Cerrar sesión' })).toBeVisible()
+  })
 })

@@ -1,13 +1,19 @@
+import { useEffect, useRef, useState } from 'react'
 import { AppHeader } from '@/components/ui/AppHeader'
 import { BalanceWave } from '@/components/ui/BalanceCard'
 import { BrandMark } from '@/components/ui/BrandMark'
+import toast from 'react-hot-toast'
 import { WalletGlyph, type WalletGlyphName } from '@/components/ui/WalletGlyph'
 import { userInitials } from '@/utils'
 import { LanguageSelector } from '@/components/LanguageSelector'
 import { useCanonicalWalletOverview } from '@/hooks/useCanonicalWalletOverview'
 import { useWalletStore } from '@/store/walletStore'
 
-interface Props { onNavigate: (s: string) => void }
+interface Props {
+  onNavigate: (s: string) => void
+  /** Ends the CTG One session. Omitted where there is no session to end. */
+  onSignOut?: () => Promise<void>
+}
 
 const KYC_LABELS: Record<string, string> = {
   verified: 'Identidad verificada',
@@ -16,7 +22,27 @@ const KYC_LABELS: Record<string, string> = {
   not_submitted: 'Identidad sin verificar',
 }
 
-export default function ProfileScreen({ onNavigate }: Props) {
+export default function ProfileScreen({ onNavigate, onSignOut }: Props) {
+  const [confirmingSignOut, setConfirmingSignOut] = useState(false)
+  const [signingOut, setSigningOut] = useState(false)
+  const cancelRef = useRef<HTMLButtonElement>(null)
+
+  useEffect(() => {
+    if (confirmingSignOut) cancelRef.current?.focus()
+  }, [confirmingSignOut])
+
+  const confirmSignOut = async () => {
+    if (!onSignOut || signingOut) return
+    setSigningOut(true)
+    try {
+      await onSignOut()
+    } catch {
+      toast.error('No se pudo cerrar la sesión. Tu sesión sigue activa; inténtalo de nuevo.')
+      setSigningOut(false)
+      setConfirmingSignOut(false)
+    }
+  }
+
   const user = useWalletStore(s => s.user)
   const lock = useWalletStore(s => s.lock)
   const canonical = useCanonicalWalletOverview()
@@ -78,6 +104,29 @@ export default function ProfileScreen({ onNavigate }: Props) {
         <WalletGlyph name="lock" size={24} />
         Bloquear wallet
       </button>
+      {onSignOut && !confirmingSignOut && (
+        <button type="button" className="ctg-lockrow ctg-signoutrow" onClick={() => setConfirmingSignOut(true)}>
+          <WalletGlyph name="logout" size={24} />
+          Cerrar sesión
+        </button>
+      )}
+      {onSignOut && confirmingSignOut && (
+        <section className="ctg-panel ctg-signout" role="alertdialog" aria-labelledby="signout-title" aria-describedby="signout-desc">
+          <h2 id="signout-title" className="ctg-signout-title">¿Cerrar sesión?</h2>
+          <p id="signout-desc" className="ctg-signout-text">
+            Se cerrará tu sesión de CTG One en todos tus dispositivos. Este dispositivo olvidará tu PIN y tu biometría;
+            los volverás a configurar al iniciar sesión. Tus fondos no se mueven.
+          </p>
+          <div className="ctg-signout-actions">
+            <button type="button" ref={cancelRef} className="ctg-signout-cancel" onClick={() => setConfirmingSignOut(false)} disabled={signingOut}>
+              Cancelar
+            </button>
+            <button type="button" className="ctg-signout-confirm" onClick={confirmSignOut} disabled={signingOut}>
+              {signingOut ? 'Cerrando…' : 'Sí, cerrar sesión'}
+            </button>
+          </div>
+        </section>
+      )}
       <p className="ctg-muted" style={{ textAlign: 'center', marginTop: 16, fontSize: 12 }}>CTG One Wallet · Canonical financial surface</p>
     </main>
   )
