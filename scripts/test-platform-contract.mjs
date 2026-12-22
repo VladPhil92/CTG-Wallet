@@ -212,4 +212,20 @@ for (const invariant of [
   }
 }
 
+// macOS and Windows resolve module paths case-insensitively, Linux CI does not. Two sources whose module
+// name differs only by case (even with different extensions, e.g. PreviewScreens.tsx and previewScreens.ts)
+// build on Linux but break TypeScript (TS1149) and clobber each other on checkout elsewhere.
+{
+  const { readdir } = await import('node:fs/promises')
+  const walkAll = async (dir) => (await Promise.all((await readdir(new URL(`../${dir}`, import.meta.url), { withFileTypes: true }))
+    .map(async (entry) => entry.isDirectory() ? walkAll(`${dir}/${entry.name}`) : [`${dir}/${entry.name}`]))).flat()
+  const stems = new Map()
+  for (const file of (await Promise.all(['src', 'e2e', 'scripts'].map(walkAll))).flat()) {
+    const key = file.replace(/\.[^./]+$/, '').toLowerCase()
+    stems.set(key, [...(stems.get(key) ?? []), file])
+  }
+  const clashes = [...stems.values()].filter((files) => new Set(files.map((file) => file.replace(/\.[^./]+$/, ''))).size > 1)
+  assert.deepEqual(clashes, [], `Module names must not differ only by letter case (breaks macOS/Windows builds): ${JSON.stringify(clashes)}`)
+}
+
 console.log('CTG One Wallet platform modernization invariants: PASS')

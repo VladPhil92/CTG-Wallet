@@ -14,7 +14,7 @@ import SwapScreen from '@/screens/SwapScreen'
 import OffRampScreen from '@/screens/OffRampScreen'
 import ProfileScreen from '@/screens/ProfileScreen'
 import { PREVIEW_OVERVIEW, PREVIEW_USER_ID } from './previewFixtures'
-import { isPreviewScreen, type PreviewScreen } from './previewScreens'
+import { isPreviewScreen, type PreviewScreen } from './previewRoute'
 
 function createPreviewClient() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } })
