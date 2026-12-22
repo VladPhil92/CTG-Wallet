@@ -130,10 +130,25 @@ assert.ok(
   swapScreen.includes('value="Quote-only · no ejecución"'),
   'Swap UI must disclose that execution is disabled pending canonical intent migration.',
 )
-assert.ok(
-  /<Button\s+label="Swap en migración canónica"\s+disabled\b/.test(swapScreen),
-  'Swap execution must remain disabled until canonical intent migration.',
-)
+// The only swap action is a permanently disabled button with no handler. Match the whole
+// element so an onClick (or any added attribute that could enable it) breaks the contract.
+{
+  const swapAction = swapScreen.match(/<button\b[^>]*className="ctg-primary"[^>]*>/)
+  assert.ok(swapAction, 'Swap must render exactly one primary action element.')
+  assert.equal(
+    swapScreen.match(/<button\b[^>]*className="ctg-primary"[^>]*>/g)?.length,
+    1,
+    'Swap must not gain a second primary action.',
+  )
+  assert.ok(
+    /\bdisabled(\s|>|\/)/.test(swapAction[0]) && !/disabled=\{/.test(swapAction[0]) && !/onClick|onSubmit|type="submit"/.test(swapAction[0]),
+    'Swap execution must remain permanently disabled, with no handler, until canonical intent migration.',
+  )
+  assert.ok(
+    swapScreen.includes('Intercambio no disponible'),
+    'Swap must tell the user that exchange is not available.',
+  )
+}
 for (const forbidden of [
   'setBalances(',
   'addTx(',

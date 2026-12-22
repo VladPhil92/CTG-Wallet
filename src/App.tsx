@@ -71,13 +71,13 @@ const WALLET_SHELL_CSS = `
     justify-content: center;
     min-height: 100vh;
     min-height: 100dvh;
-    background: #0e151b;
+    background: #010f1b;
   }
   .ctg-wallet-shell {
     width: 100%;
     height: 100vh;
     height: 100dvh;
-    background: #10171d;
+    background: linear-gradient(180deg, #02182b 0%, #06263b 100%);
     overflow: hidden;
     position: relative;
     display: flex;
@@ -102,7 +102,7 @@ const WALLET_SHELL_CSS = `
       width: 100%;
       max-width: 1160px;
       height: calc(100dvh - 40px);
-      border: 1px solid #29343d;
+      border: 1px solid #12384f;
       border-radius: 20px;
       box-shadow: 0 18px 60px rgba(0,0,0,.25);
     }

@@ -28,6 +28,11 @@ export const AssetIcon: React.FC<{ symbol: AssetSymbol; size?: number }> = ({ sy
   const asset = ASSETS[symbol]
   const logoUrl = TOKEN_LOGOS[symbol]
 
+  if (symbol === 'CTG' && logoUrl) {
+    // Brand rule: the CTG mark is always the solid gold coin, never recoloured or on a dark disc.
+    return <img src={logoUrl} alt="CTG" width={size} height={size} style={{ width:size, height:size, objectFit:'contain', flexShrink:0, display:'block' }} />
+  }
+
   if (logoUrl) {
     return (
       <div style={{ width:size, height:size, borderRadius:'50%', overflow:'hidden', flexShrink:0, border:`1.5px solid ${asset.color}30`, background:'#000', display:'flex', alignItems:'center', justifyContent:'center' }}>
@@ -133,7 +138,7 @@ type TabId = 'home' | 'portfolio' | 'swap' | 'offramp' | 'profile'
 const NAV_ITEMS: Array<{ id: TabId; label: string }> = [
   { id:'home', label:'Inicio' },
   { id:'portfolio', label:'Portafolio' },
-  { id:'swap', label:'Intercambio' },
+  { id:'swap', label:'Swap' },
   { id:'offramp', label:'A banco' },
   { id:'profile', label:'Perfil' },
 ]
@@ -142,7 +147,7 @@ interface NavBarProps { active: TabId; onNavigate: (id: TabId) => void; unreadCo
 
 export const NavBar: React.FC<NavBarProps> = ({ active, onNavigate, unreadCount = 0 }) => (
   <nav className="ctg-nav" aria-label="Navegación de billetera">
-    <div className="ctg-nav-brand"><AssetIcon symbol="CTG" size={32}/> CTG Wallet</div>
+    <div className="ctg-nav-brand"><AssetIcon symbol="CTG" size={32}/><span>CTG Wallet</span></div>
     {NAV_ITEMS.map(item => (
       <button key={item.id} type="button" className="ctg-nav-item"
         aria-current={active === item.id ? 'page' : undefined}

@@ -1,4 +1,7 @@
+import toast from 'react-hot-toast'
+import { AppHeader, UserGreeting } from '@/components/ui/AppHeader'
 import { AssetIcon } from '@/components/ui/AssetIcon'
+import { BalanceCard } from '@/components/ui/BalanceCard'
 import { WalletGlyph, type WalletGlyphName } from '@/components/ui/WalletGlyph'
 import { T } from '@/components/ui/tokens'
 import { ASSETS } from '@/constants'
@@ -6,7 +9,7 @@ import { useCanonicalWalletOverview } from '@/hooks/useCanonicalWalletOverview'
 import { resolveVerifiedPrimaryPrivyEvmWallet } from '@/services/canonicalIdentity'
 import { buildCopTopUpReadiness } from '@/services/copTopUpReadiness'
 import type { AssetSymbol } from '@/types'
-import { shortenAddress } from '@/utils'
+import { formatLedgerAmount, shortenAddress } from '@/utils'
 
 interface Props { onNavigate: (s: string) => void }
 
@@ -38,6 +41,7 @@ export default function HomeScreen({ onNavigate }: Props) {
   if (overview.isLoading || overview.error || !data) {
     return (
       <div className="ctg-home">
+        <AppHeader onNavigate={onNavigate} />
         <section className="ctg-panel" role="status">
           <h1>{overview.isLoading ? 'Sincronizando billetera' : 'Billetera no disponible'}</h1>
           <p className="ctg-muted">Los saldos se mostrarán cuando CTG One confirme los datos.</p>
@@ -60,65 +64,91 @@ export default function HomeScreen({ onNavigate }: Props) {
   ]
   const positions = data.blockchain?.positions ?? []
 
+  const copyAddress = async () => {
+    if (!address) return
+    try {
+      await navigator.clipboard.writeText(address)
+      toast.success('Dirección copiada')
+    } catch {
+      toast.error('No se pudo copiar la dirección')
+    }
+  }
+
   return (
     <main className="ctg-home">
-      <header className="ctg-home-header">
-        <div>
-          <p className="ctg-eyebrow">CTG Wallet</p>
-          <h1>Mi billetera</h1>
-        </div>
-        <button className="ctg-link" type="button" aria-label="Sincronizar billetera"
-          disabled={overview.isFetching} onClick={() => { void overview.refetch() }}>
-          <WalletGlyph name="refresh" size={18} />
-        </button>
-      </header>
+      <AppHeader onNavigate={onNavigate} />
+      <UserGreeting />
 
       <div className="ctg-home-grid">
-        <section className="ctg-balance" aria-label="Saldo de cuenta">
-          <p className="ctg-balance-label">Saldo disponible · {data.balance.currency}</p>
-          <p className="ctg-balance-value">{formatCents(data.balance.availableBalanceCents, data.balance.currency)}</p>
-          <p className="ctg-muted">Cuenta CTG One</p>
+        <div>
+          <BalanceCard
+            label="Saldo disponible"
+            amount={formatLedgerAmount(data.balance.availableBalanceCents, data.balance.currency)}
+            currency={data.balance.currency}
+            caption="Cuenta CTG One"
+            extra={(
+              <button className="ctg-iconbtn" type="button" style={{ width: 32, height: 32 }}
+                aria-label="Sincronizar billetera" disabled={overview.isFetching}
+                onClick={() => { void overview.refetch() }}>
+                <WalletGlyph name="refresh" size={18} />
+              </button>
+            )}
+          />
           <div className="ctg-actions">
             {actions.map(action => (
               <button className="ctg-action" type="button" key={action.label}
                 disabled={action.disabled} title={action.hint}
                 onClick={action.run}>
-                <WalletGlyph name={action.icon} />{action.label}
+                <span className="ctg-action-circle"><WalletGlyph name={action.icon} size={28} /></span>
+                {action.label}
               </button>
             ))}
           </div>
-          {!topUpReadiness.ready && <p className="ctg-muted" style={{ marginTop: 12 }}>Recarga pendiente de habilitación.</p>}
-          <details className="ctg-address">
-            <summary>Dirección de recepción Polygon</summary>
-            <p style={{ marginTop: 8, overflowWrap: 'anywhere' }}>{address ? shortenAddress(address, 10) : 'Sin dirección verificada'}</p>
-          </details>
-        </section>
+          {!topUpReadiness.ready && <p className="ctg-muted" style={{ marginTop: 8, textAlign: 'center' }}>Recarga pendiente de habilitación.</p>}
+        </div>
 
-        <section className="ctg-panel">
-          <div className="ctg-section-header">
-            <div><p className="ctg-eyebrow">Polygon</p><h2>Activos digitales</h2></div>
-            <button className="ctg-link" type="button" onClick={() => onNavigate('portfolio')}>Ver todos</button>
-          </div>
-          {data.blockchain?.status !== 'available' && (
-            <p className="ctg-muted">Estado de red: {data.blockchain?.status ?? 'no disponible'}</p>
-          )}
-          {positions.length === 0 ? <p className="ctg-muted">No hay posiciones disponibles.</p> : positions.slice(0, 4).map(position => (
-            <div className="ctg-row" key={`${position.assetKind}:${position.assetAddress ?? 'native'}`}>
-              <div className="ctg-row-main">
-                {isAssetSymbol(position.symbol)
-                  ? <AssetIcon symbol={position.symbol} size={34} />
-                  : <span style={{ color: T.gold }}>{position.symbol.slice(0, 1)}</span>}
-                <div><p className="ctg-row-title">{position.symbol}</p><p className="ctg-muted">Polygon</p></div>
-              </div>
-              <p className="ctg-row-value">{position.formattedBalance}</p>
+        <div>
+          <section className="ctg-panel">
+            <div className="ctg-section-header">
+              <h2>Mis activos</h2>
+              <button className="ctg-link" type="button" onClick={() => onNavigate('portfolio')}>Ver todos ›</button>
             </div>
-          ))}
-        </section>
+            {data.blockchain?.status !== 'available' && (
+              <p className="ctg-muted">Estado de red: {data.blockchain?.status ?? 'no disponible'}</p>
+            )}
+            {positions.length === 0 ? <p className="ctg-muted">No hay posiciones disponibles.</p> : positions.slice(0, 3).map(position => (
+              <div className="ctg-row" key={`${position.assetKind}:${position.assetAddress ?? 'native'}`}>
+                <div className="ctg-row-main">
+                  {isAssetSymbol(position.symbol)
+                    ? <AssetIcon symbol={position.symbol} size={44} />
+                    : <span style={{ color: T.mint }}>{position.symbol.slice(0, 1)}</span>}
+                  <div>
+                    <p className="ctg-row-title">{isAssetSymbol(position.symbol) ? ASSETS[position.symbol].name : position.symbol}</p>
+                    <p className="ctg-muted">{position.symbol}</p>
+                  </div>
+                </div>
+                <p className="ctg-row-value">{position.formattedBalance} {position.symbol}</p>
+              </div>
+            ))}
+          </section>
+
+          <div className="ctg-addresscard">
+            <WalletGlyph name="portfolio" size={28} />
+            <div className="ctg-addresscard-text">
+              <strong>Mi dirección en Polygon</strong>
+              <span>{address ? shortenAddress(address, 4) : 'Sin dirección verificada'}</span>
+            </div>
+            <button className="ctg-iconbtn" type="button" aria-label="Copiar dirección de Polygon"
+              disabled={!address} onClick={() => { void copyAddress() }}>
+              <WalletGlyph name="copy" size={22} />
+            </button>
+          </div>
+        </div>
 
         <section className="ctg-panel" style={{ gridColumn: '1 / -1' }}>
           <div className="ctg-section-header">
             <h2>Actividad reciente</h2>
-            <button className="ctg-link" type="button" onClick={() => onNavigate('history')}>Ver historial</button>
+            <button className="ctg-link" type="button" onClick={() => onNavigate('history')}>Ver historial ›</button>
           </div>
           {data.activity.length === 0 ? <p className="ctg-muted">Aún no tienes movimientos registrados.</p> : data.activity.slice(0, 3).map(item => (
             <div className="ctg-row" key={`${item.source}:${item.id}`}>
