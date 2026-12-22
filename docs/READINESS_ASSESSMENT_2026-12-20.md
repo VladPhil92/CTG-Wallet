@@ -308,7 +308,7 @@ o durante la espera por defecto, aceptar retraso negativo y no contar el intento
 actualizar): cada cambio hizo fallar al menos una prueba.
 
 Cobertura medida: `walletCanaryLifecycle.ts` pasa de ≈ 67 % a 100 % de sentencias; global 68,2 %.
-Con esto los cuatro servicios financieros priorizados (`blockchainService`, `securityService`,
+Con esto los cinco servicios financieros priorizados (`blockchainService`, `securityService`,
 `canonicalWalletApi`, `walletSendPreflight` y `walletCanaryLifecycle`) quedan por encima de la meta
 del 85 %. Siguen por debajo las rutas legadas de intercambio, precios y off-ramp, que no están
 detrás del canario.
