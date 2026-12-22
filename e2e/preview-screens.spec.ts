@@ -1,0 +1,49 @@
+import AxeBuilder from '@axe-core/playwright'
+import { expect, test } from '@playwright/test'
+
+/**
+ * Authenticated screens rendered with SYNTHETIC data (src/preview, enabled only by
+ * VITE_E2E_PREVIEW_SHELL in test builds and removed from production bundles).
+ *
+ * This is a layout/accessibility harness, not financial evidence: the numbers are
+ * invented and live only in React Query memory. It proves the real screens render
+ * and meet WCAG 2.1 A/AA for critical and serious issues; it says nothing about
+ * balances, identity or money movement, which stay covered by the canonical tests.
+ */
+const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']
+const BLOCKING_IMPACTS = new Set(['critical', 'serious'])
+
+const SCREENS = [
+  { id: 'home', ready: 'Activos digitales' },
+  { id: 'portfolio', ready: 'Portafolio' },
+  { id: 'swap', ready: 'Swap' },
+  { id: 'offramp', ready: 'Retirar' },
+  { id: 'profile', ready: 'Perfil' },
+] as const
+
+test.describe('Authenticated screens with synthetic data', () => {
+  for (const screen of SCREENS) {
+    test(`${screen.id}: renders and has no critical or serious WCAG issues`, async ({ page }) => {
+      const pageErrors: string[] = []
+      page.on('pageerror', error => pageErrors.push(String(error)))
+
+      await page.goto(`/?preview=${screen.id}`)
+      await expect(page.getByText(screen.ready, { exact: false }).first()).toBeVisible()
+      await expect(page.getByRole('navigation', { name: 'Navegación de billetera' })).toBeVisible()
+
+      const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze()
+      const blocking = results.violations.filter(v => BLOCKING_IMPACTS.has(v.impact ?? ''))
+      expect(
+        blocking.map(v => `${v.id} (${v.impact}): ${v.nodes.map(n => n.target.join(' ')).join(' | ')}`),
+      ).toEqual([])
+      expect(pageErrors).toEqual([])
+    })
+  }
+
+  test('the synthetic balance never claims to be real money', async ({ page }) => {
+    await page.goto('/?preview=home')
+    await expect(page.getByText('Activos digitales')).toBeVisible()
+    // Preview fixtures expose no money-movement capability.
+    await expect(page.getByRole('button', { name: 'Recargar' })).toBeDisabled()
+  })
+})

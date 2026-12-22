@@ -211,8 +211,8 @@ interface ScreenHeaderProps { title: string; onBack?: () => void; right?: React.
 export const ScreenHeader: React.FC<ScreenHeaderProps> = ({ title, onBack, right }) => (
   <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', padding:'14px 20px 10px' }}>
     {onBack
-      ? <button onClick={onBack} style={{ background:'none', border:'none', cursor:'pointer', padding:4, display:'flex', color:T.w }}>
-          <svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+      ? <button type="button" aria-label="Volver" onClick={onBack} style={{ background:'none', border:'none', cursor:'pointer', padding:4, display:'flex', color:T.w }}>
+          <svg aria-hidden="true" width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
         </button>
       : <div style={{ width:30 }}/>}
     <span style={{ fontSize:14, fontWeight:600, color:T.w, letterSpacing:'0.02em' }}>{title}</span>

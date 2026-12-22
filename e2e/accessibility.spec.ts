@@ -6,8 +6,9 @@ import type { Page } from '@playwright/test'
  * Automated WCAG 2.1 A/AA audit of the public, unauthenticated shell.
  *
  * Scope: only surfaces reachable without a canonical identity. Authenticated
- * screens need a controlled CTG One + Privy fixture and are never simulated
- * with seeded local financial state, so they are out of scope here.
+ * screens are covered separately in preview-screens.spec.ts, which renders them
+ * with synthetic React Query data (never localStorage/Zustand financial state)
+ * and proves layout/accessibility only, not balances or identity.
  *
  * Automated checks catch only part of WCAG. A passing run is not a conformance
  * claim; keyboard, screen-reader and device review remain part of release gate G.

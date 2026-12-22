@@ -32,6 +32,9 @@ export default defineConfig({
       // authenticated Privy flows require a controlled test identity and must
       // never be simulated by seeding local financial state.
       VITE_E2E_PUBLIC_SHELL: 'true',
+      // Renders real authenticated screens with synthetic data, only when the page
+      // is opened with ?preview=<screen>. See src/preview and the a11y/preview specs.
+      VITE_E2E_PREVIEW_SHELL: 'true',
     },
   },
 })

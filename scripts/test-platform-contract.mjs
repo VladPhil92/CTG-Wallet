@@ -189,4 +189,27 @@ for (const invariant of [
   assert.ok(architecture.includes(invariant), `Canonical architecture invariant is missing: ${invariant}`)
 }
 
+// The design-preview shell renders real screens with SYNTHETIC data. It must stay a
+// test-only switch: never a production/deploy build variable, and its fixtures must
+// only be reachable through the guarded lazy import in App.tsx.
+{
+  const { readFile: readText } = await import('node:fs/promises')
+  const { readdir } = await import('node:fs/promises')
+  const walk = async (dir) => (await Promise.all((await readdir(new URL(`../${dir}`, import.meta.url), { withFileTypes: true }))
+    .map(async (entry) => entry.isDirectory() ? walk(`${dir}/${entry.name}`) : [`${dir}/${entry.name}`]))).flat()
+  const deployConfigs = await Promise.all(
+    ['vercel.json', '.env.example', '.github/workflows/deploy-staging.yml', '.github/workflows/android-release.yml', '.github/workflows/ios-release.yml']
+      .map((path) => readText(new URL(`../${path}`, import.meta.url), 'utf8').catch(() => '')),
+  )
+  for (const config of deployConfigs) {
+    assert.ok(!config.includes('VITE_E2E_PREVIEW_SHELL'), 'The synthetic preview shell must never be enabled by a deploy/release configuration.')
+  }
+  assert.ok(app.includes("import.meta.env.VITE_E2E_PREVIEW_SHELL === 'true'"), 'The preview shell must stay behind its build-time flag.')
+  for (const file of (await walk('src')).filter((path) => /\.(ts|tsx)$/.test(path) && !path.startsWith('src/preview/'))) {
+    if (file === 'src/App.tsx') continue
+    const source = await readText(new URL(`../${file}`, import.meta.url), 'utf8')
+    assert.ok(!/preview\/previewFixtures|preview\/PreviewScreens/.test(source), `${file} must not import synthetic preview fixtures.`)
+  }
+}
+
 console.log('CTG One Wallet platform modernization invariants: PASS')
