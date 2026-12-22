@@ -72,6 +72,10 @@
 .ctg-balance-copy { position: relative; z-index: 1; max-width: 62%; }
 .ctg-balance-mark { position: absolute; z-index: 1; right: 14px; top: 50%; transform: translateY(-50%); width: clamp(96px, 30%, 132px) !important; height: auto !important; aspect-ratio: 1; }
 .ctg-balance-label { display: flex; align-items: center; gap: 8px; color: #e5f3f6; font-size: 16px; font-weight: 600; }
+@media (min-width: 375px) {
+  .ctg-balance-label { gap: 2px; white-space: nowrap; }
+  .ctg-balance-label .ctg-iconbtn { width: 30px !important; height: 30px !important; }
+}
 .ctg-balance-value { margin: 6px 0 4px !important; font-size: clamp(36px, 8vw, 52px); font-weight: 700; letter-spacing: -.04em; line-height: 1.1; overflow-wrap: anywhere; }
 .ctg-balance-value small { margin-left: 8px; font-size: 16px; font-weight: 600; color: #c9dde8; letter-spacing: 0; }
 .ctg-balance .ctg-muted { color: #c9dde8; }
