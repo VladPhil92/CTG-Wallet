@@ -1,107 +1,84 @@
-import { AssetIcon } from '@/components/ui/AssetIcon'
-import { Badge, Button, ScreenHeader } from '@/components/ui/primitives'
-import { T, br, fs } from '@/components/ui/tokens'
+import { AppHeader } from '@/components/ui/AppHeader'
+import { BalanceWave } from '@/components/ui/BalanceCard'
+import { BrandMark } from '@/components/ui/BrandMark'
+import { WalletGlyph, type WalletGlyphName } from '@/components/ui/WalletGlyph'
+import { userInitials } from '@/utils'
 import { LanguageSelector } from '@/components/LanguageSelector'
 import { useCanonicalWalletOverview } from '@/hooks/useCanonicalWalletOverview'
 import { useWalletStore } from '@/store/walletStore'
 
 interface Props { onNavigate: (s: string) => void }
 
-function formatCents(amountCents: number, currency: string): string {
-  return new Intl.NumberFormat('es-CO', {
-    style: 'currency',
-    currency,
-    minimumFractionDigits: currency === 'COP' ? 0 : 2,
-    maximumFractionDigits: currency === 'COP' ? 0 : 2,
-  }).format(amountCents / 100)
+const KYC_LABELS: Record<string, string> = {
+  verified: 'Identidad verificada',
+  pending: 'Verificación en revisión',
+  rejected: 'Verificación rechazada',
+  not_submitted: 'Identidad sin verificar',
 }
 
 export default function ProfileScreen({ onNavigate }: Props) {
   const user = useWalletStore(s => s.user)
   const lock = useWalletStore(s => s.lock)
-  const unreadCount = useWalletStore(s => s.unreadCount)
-  const markAllRead = useWalletStore(s => s.markAllRead)
   const canonical = useCanonicalWalletOverview()
   const data = canonical.data
+  const kycStatus = data?.user.kycStatus
+  const verified = kycStatus === 'verified'
 
-  const settings = [
-    { label:'Ecosistema CTG One', sub:'Staking · Rewards · Bookings', screen:'ecosystem' },
-    { label:'Seguridad y PIN', sub:'Cuenta · MFA · PIN · Biometría', screen:'security' },
-    { label:'Alertas de precio', sub:'Notificaciones de mercado', screen:'alerts' },
-    { label:'Cuentas bancarias', sub:'Configuración para futuras capacidades', screen:'fiataccounts' },
-    { label:'Notificaciones', sub:'Eventos y confirmaciones', screen:'notifications' },
+  const settings: { label: string; sub: string; screen: string; icon: WalletGlyphName }[] = [
+    { label:'Seguridad y PIN', sub:'Cuenta · MFA · PIN · Biometría', screen:'security', icon:'shield' },
+    { label:'Alertas de precio', sub:'Notificaciones de mercado', screen:'alerts', icon:'bell' },
+    { label:'Ecosistema CTG One', sub:'Staking · Rewards · Bookings', screen:'ecosystem', icon:'layers' },
+    { label:'Cuentas bancarias', sub:'Configuración para futuras capacidades', screen:'fiataccounts', icon:'bank' },
+    { label:'Notificaciones', sub:'Eventos y confirmaciones', screen:'notifications', icon:'bell' },
   ]
 
   return (
-    <div style={{ flex:1, overflowY:'auto' }}>
-      <ScreenHeader title="Perfil" right={
-        unreadCount > 0
-          ? <button onClick={markAllRead} style={{ background:T.redD, border:`1px solid ${T.red}30`, borderRadius:br.full, padding:'3px 8px', cursor:'pointer', fontSize:9, fontWeight:700, color:T.red }}>
-              {unreadCount} nuevo{unreadCount > 1 ? 's' : ''}
-            </button>
-          : <div style={{ width:30 }}/>
-      }/>
+    <main className="ctg-home" style={{ maxWidth: 680 }}>
+      <AppHeader onNavigate={onNavigate} />
+      <h1 className="ctg-title">Mi perfil</h1>
 
-      <div style={{ padding:'20px', maxWidth:680, margin:'0 auto' }}>
-        <div style={{ display:'flex', flexDirection:'column', alignItems:'center', marginBottom:16, padding:'14px 0' }}>
-          <div style={{ width:56, height:56, borderRadius:'50%', background:T.goldD, border:`2px solid ${T.gold}`, display:'flex', alignItems:'center', justifyContent:'center', marginBottom:12, overflow:'hidden' }}>
-            {user?.avatarUrl
-              ? <img src={user.avatarUrl} alt="" style={{ width:'100%', height:'100%', objectFit:'cover' }}/>
-              : <AssetIcon symbol="CTG" size={56}/>
-            }
-          </div>
-          <p style={{ fontSize:16, fontWeight:700, color:T.w, margin:'0 0 2px' }}>{user?.displayName ?? 'Usuario CTG'}</p>
-          <p style={{ fontSize:11, color:T.w40, margin:'0 0 10px' }}>{user?.username ?? '@usuario'} · {user?.ecosystemRole ?? 'CTG One Member'}</p>
-          <div style={{ display:'flex', gap:6, flexWrap:'wrap', justifyContent:'center' }}>
-            <Badge label={data?.user.kycStatus === 'verified' ? 'KYC Verificado' : `KYC ${data?.user.kycStatus ?? 'sincronizando'}`} variant={data?.user.kycStatus === 'verified' ? 'green' : undefined}/>
-            <Badge label="CTG One canonical"/>
+      <section className="ctg-balance" aria-label="Identidad">
+        <BalanceWave />
+        <div className="ctg-balance-copy" style={{ display: 'flex', gap: 14, alignItems: 'center', maxWidth: '68%' }}>
+          <span className="ctg-roundbtn ctg-avatar" style={{ width: 64, height: 64, fontSize: 24, flexShrink: 0, cursor: 'default', borderColor: '#9fe9e1' }} aria-hidden="true">
+            {userInitials(user?.displayName)}
+          </span>
+          <div style={{ minWidth: 0 }}>
+            <p style={{ margin: 0, fontSize: 21, fontWeight: 700, lineHeight: 1.2, overflowWrap: 'anywhere' }}>{user?.displayName ?? 'Usuario CTG'}</p>
+            <p className="ctg-muted" style={{ margin: '4px 0 10px', fontSize: 17, overflowWrap: 'anywhere' }}>{user?.username ?? '@usuario'}</p>
+            <span className="ctg-pill" style={verified ? { background: '#62f1da', color: '#03202b' } : undefined}>
+              {verified && <WalletGlyph name="shield" size={16} />}
+              {kycStatus ? (KYC_LABELS[kycStatus] ?? `Identidad: ${kycStatus}`) : 'Sincronizando'}
+            </span>
           </div>
         </div>
+        <BrandMark className="ctg-balance-mark" size={132} />
+      </section>
 
-        <section style={{ background:'linear-gradient(120deg, #182b2b, #152128)', borderRadius:16, padding:16, border:`1px solid ${T.brd}`, marginBottom:14 }}>
-          <p style={{ margin:0, fontSize:9, color:T.w25, textTransform:'uppercase', letterSpacing:'.14em' }}>Resumen de cuenta</p>
-          <div style={{ display:'flex', justifyContent:'space-between', gap:12, marginTop:12 }}>
-            <div>
-              <p style={{ margin:0, color:T.w40, fontSize:10 }}>Saldo CTG One</p>
-              <p style={{ margin:'5px 0 0', color:T.w, fontSize:18, fontWeight:700 }}>
-                {data ? formatCents(data.balance.availableBalanceCents, data.balance.currency) : '—'}
-              </p>
-            </div>
-            <div style={{ textAlign:'right' }}>
-              <p style={{ margin:0, color:T.w40, fontSize:10 }}>Polygon</p>
-              <p style={{ margin:'5px 0 0', color:T.gold, fontSize:18, fontWeight:700 }}>
-                {data?.blockchain?.positions.length ?? '—'}
-              </p>
-            </div>
-          </div>
-          <p style={{ margin:'10px 0 0', color:T.w25, fontSize:9, lineHeight:1.5 }}>
-            El saldo de cuenta y los activos de Polygon se muestran por separado.
-          </p>
-        </section>
-
+      <h2 style={{ margin: '24px 0 12px', fontSize: 30, letterSpacing: '-.02em' }}>Mi cuenta</h2>
+      <section className="ctg-panel" style={{ padding: '4px 16px' }}>
         {settings.map(item => (
-          <button
-            key={item.screen}
-            type="button"
-            onClick={() => onNavigate(item.screen)}
-            style={{ width:'100%', display:'flex', alignItems:'center', justifyContent:'space-between', gap:12, padding:'14px 0', border:'none', borderBottom:`1px solid ${T.w04}`, background:'transparent', cursor:'pointer', textAlign:'left' }}
-          >
-            <div>
-              <p style={{ fontSize:fs.base, fontWeight:500, color:T.w, margin:0 }}>{item.label}</p>
-              <p style={{ fontSize:10, color:T.w40, margin:'2px 0 0' }}>{item.sub}</p>
-            </div>
-            <span style={{ color:T.w25, fontSize:16 }}>›</span>
+          <button key={item.screen} type="button" className="ctg-settingrow" onClick={() => onNavigate(item.screen)}>
+            <span className="ctg-settingrow-icon"><WalletGlyph name={item.icon} size={26} /></span>
+            <span className="ctg-settingrow-text">
+              <strong>{item.label}</strong>
+              <span>{item.sub}</span>
+            </span>
+            <WalletGlyph name="chevron" size={22} />
           </button>
         ))}
+      </section>
 
-        <div style={{ background:T.bg3, borderRadius:16, padding:16, border:`1px solid ${T.brd}`, marginTop:14, marginBottom:14 }}>
-          <p style={{ fontSize:11, fontWeight:700, color:T.w40, textTransform:'uppercase', letterSpacing:'0.1em', margin:'0 0 12px' }}>Idioma / Language</p>
-          <LanguageSelector />
-        </div>
+      <section className="ctg-panel" style={{ marginTop: 14 }}>
+        <p className="ctg-eyebrow" style={{ textTransform: 'uppercase', letterSpacing: '.1em' }}>Idioma / Language</p>
+        <LanguageSelector />
+      </section>
 
-        <Button label="Bloquear Wallet" onClick={lock} variant="ghost"/>
-        <p style={{ fontSize:9, color:T.w15, textAlign:'center', marginTop:16 }}>CTG One Wallet · Canonical financial surface</p>
-      </div>
-    </div>
+      <button type="button" className="ctg-lockrow" onClick={lock}>
+        <WalletGlyph name="lock" size={24} />
+        Bloquear wallet
+      </button>
+      <p className="ctg-muted" style={{ textAlign: 'center', marginTop: 16, fontSize: 12 }}>CTG One Wallet · Canonical financial surface</p>
+    </main>
   )
 }

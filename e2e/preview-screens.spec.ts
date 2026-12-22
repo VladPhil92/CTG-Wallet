@@ -14,7 +14,7 @@ const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']
 const BLOCKING_IMPACTS = new Set(['critical', 'serious'])
 
 const SCREENS = [
-  { id: 'home', ready: 'Activos digitales' },
+  { id: 'home', ready: 'Mis activos' },
   { id: 'portfolio', ready: 'Portafolio' },
   { id: 'swap', ready: 'Swap' },
   { id: 'offramp', ready: 'Retirar' },
@@ -42,7 +42,7 @@ test.describe('Authenticated screens with synthetic data', () => {
 
   test('the synthetic balance never claims to be real money', async ({ page }) => {
     await page.goto('/?preview=home')
-    await expect(page.getByText('Activos digitales')).toBeVisible()
+    await expect(page.getByText('Mis activos')).toBeVisible()
     // Preview fixtures expose no money-movement capability.
     await expect(page.getByRole('button', { name: 'Recargar' })).toBeDisabled()
   })

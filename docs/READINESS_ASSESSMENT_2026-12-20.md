@@ -224,9 +224,10 @@ extras. Este paquete no reescribe nada de eso.
 390×844) con capturas de referencia versionadas en
 `e2e/visual-regression.spec.ts-snapshots/`. Se ejecuta con el resto de `test:e2e` en CI.
 
-- **Alcance:** solo la superficie pública. Las pantallas con saldo, envío y portafolio
-  requieren una identidad de prueba de CTG One y Privy y no se simulan con estado
-  financiero local.
+- **Alcance:** la pantalla pública y, desde el rediseño del 22 de diciembre (sección 15), las
+  cinco pantallas principales renderizadas con datos sintéticos (sección 14). Esas referencias
+  prueban maquetación y estilo, nunca saldos ni identidad; los flujos autenticados reales no se
+  simulan con estado financiero local.
 - **Sensibilidad verificada:** umbral por píxel 0,1 y tolerancia de 50 píxeles. Con una
   tolerancia relativa de 0,2 % el cambio de color del subtítulo pasaba sin ser
   detectado; con este umbral falla (≈ 158 píxeles distintos). Tres ejecuciones
@@ -380,3 +381,42 @@ tiene `aria-label="Volver"`; sin el arreglo, tres de las cinco pantallas fallaba
 
 **Límite.** Las referencias de regresión visual de estas pantallas todavía no existen. Deben tomarse
 del render del CI, como las de bienvenida, después del rediseño y no antes.
+
+
+## 15. Rediseño de las pantallas principales (22 de diciembre de 2026)
+
+**Qué cambió.** Inicio, Portafolio, Swap, A banco y Perfil, más el encabezado y la barra de
+navegación, siguen los ocho mockups entregados: fondo azul marino `#031B2E` (degradado hasta
+`#06263B`), acento menta `#62F1DA` y el logo siempre como la moneda de oro sólido de
+`public/logo-ctg.png`, sin recolorear, sin disco oscuro detrás ni versión en línea. Esa regla vive
+en un solo lugar (`BrandMark` y la rama `CTG` de `AssetIcon`). El dorado queda reservado para la
+marca y para las pantallas secundarias, que heredan el fondo nuevo pero mantienen sus acentos
+hasta que existan mockups para ellas.
+
+**Datos reales, no los del mockup.** Nombre, saldo, activos y dirección salen del resumen canónico
+y del perfil, nunca de los valores de ejemplo. El saludo usa solo el primer nombre.
+
+**Qué no se implementó, a propósito.**
+- *Escanear* (Inicio): no existe un servicio de escaneo. Se conserva *Recargar*, que sí existe.
+- *Datos personales* y *Ayuda* (Perfil): no hay pantalla destino. Quedan fuera.
+- *Cerrar sesión* (Perfil): no existe hoy en la interfaz y añadirlo es un cambio de comportamiento
+  de autenticación, no de diseño. Se conserva *Bloquear wallet*.
+- El filtro de *Activos digitales* (Portafolio): no tiene función definida.
+
+**Ningún comportamiento financiero cambió.** Swap sigue en solo consulta. Su único botón está
+permanentemente deshabilitado y sin manejador; la guardia de `test-wallet-signing-boundary.mjs`
+se reescribió para comprobar el elemento completo (disabled fijo, sin `onClick`, un único botón
+primario) y detecta las dos formas de romperlo que probé: añadir un `onClick` y hacer el
+`disabled` condicional. La guardia de superficie financiera (`HomeScreen` no puede usar el
+almacén local) sigue intacta: el saludo vive en su propio componente de identidad.
+
+**Accesibilidad.** Pasan las pruebas WCAG 2.1 A/AA de las cinco pantallas. El rediseño introdujo y
+se corrigió un fallo de "etiqueta dentro del nombre" (el avatar mostraba "JP" pero se anunciaba
+"Mi perfil"). Axe no decide el contraste sobre degradados, así que lo medí aparte sobre 253 nodos en
+móvil y escritorio. Resultado: las líneas decorativas de la onda bajaban el contraste de
+"COP" y "Cuenta CTG One" (4,23 : 1 en escritorio); ahora la onda se desvanece detrás del texto y
+el texto es más claro. Esta medición fue manual; no está automatizada en el CI.
+
+**Límites.** Las referencias visuales las genera el runner de CI, no se pueden producir
+localmente de forma fiable (sección 9). Todo esto se verificó con datos sintéticos y en un
+navegador de escritorio; falta revisión en dispositivos reales (Etapa G).

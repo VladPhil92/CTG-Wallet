@@ -4,12 +4,12 @@
 
 export const T = {
   // Canonical CTG One backgrounds
-  bg: '#10171D',
-  bg1: '#131A20',
-  bg2: '#161E25',
-  bg3: '#1B252D',
-  bg4: '#223039',
-  bg5: '#293740',
+  bg: '#031B2E',
+  bg1: '#05202F',
+  bg2: '#082538',
+  bg3: '#0B2C42',
+  bg4: '#113850',
+  bg5: '#18455F',
 
   // Canonical refined-gold brand
   gold: '#C9A962',
@@ -20,6 +20,14 @@ export const T = {
   goldF: 'rgba(201,169,98,0.06)',
   brd: 'rgba(255,255,255,0.07)',
   brdA: 'rgba(201,169,98,0.22)',
+
+  // Interactive accent of the redesigned wallet screens. Gold stays reserved for
+  // the CTG brand mark (always the solid gold coin) and legacy screens.
+  mint: '#62F1DA',
+  mintD: 'rgba(98,241,218,0.12)',
+  mintB: 'rgba(98,241,218,0.30)',
+  onMint: '#03202B',
+  ink2: '#9DB9CC',
 
   // Canonical semantics
   green: '#34D399',
@@ -76,8 +84,8 @@ export const CSS_VARS = `
     --bg-primary: ${T.bg};
     --bg-secondary: ${T.bg1};
     --bg-tertiary: ${T.bg3};
-    --accent: ${T.gold};
-    --accent-light: ${T.goldL};
+    --accent: ${T.mint};
+    --accent-light: ${T.mint};
     --accent-dark: ${T.goldM};
     --border: ${T.brd};
     --border-accent: ${T.brdA};

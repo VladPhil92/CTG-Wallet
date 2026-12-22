@@ -82,6 +82,22 @@ export function isValidRecipient(input: string): boolean {
   return isValidAddress(input) || isValidUsername(input)
 }
 
+/** Locale-formatted ledger amount with the narrow currency symbol, from integer cents. */
+export function formatLedgerAmount(cents: number, currency: string): string {
+  return new Intl.NumberFormat('es-CO', {
+    style: 'currency', currency, currencyDisplay: 'narrowSymbol',
+    minimumFractionDigits: currency === 'COP' ? 0 : 2,
+    maximumFractionDigits: currency === 'COP' ? 0 : 2,
+  }).format(cents / 100)
+}
+
+export function userInitials(displayName: string | undefined | null): string {
+  const words = (displayName ?? '').trim().split(/\s+/).filter(Boolean)
+  if (words.length === 0) return 'CT'
+  const letters = words.length === 1 ? words[0].slice(0, 2) : `${words[0][0]}${words[1][0]}`
+  return letters.toUpperCase()
+}
+
 export function shortenAddress(address: string, chars = 4): string {
   if (!address || address.length < 10) return address
   return `${address.slice(0, chars + 2)}…${address.slice(-chars)}`
