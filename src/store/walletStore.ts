@@ -100,6 +100,36 @@ const ALLOWED_CHAINS: ChainId[] = ['polygon', 'ethereum', 'bnb', 'bitcoin']
 
 type PersistedWalletPreferences = Pick<WalletStore, 'currency' | 'priceAlerts' | 'activeChain'>
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  !!value && typeof value === 'object' && !Array.isArray(value)
+
+/**
+ * localStorage is untrusted and the alerts are read on every price refresh, so one malformed entry
+ * must not break the app. Keep the alerts that are usable (known asset, known condition, finite
+ * target), fill in what an older version may have left out, and drop the rest.
+ */
+function sanitizePriceAlerts(value: unknown): PriceAlert[] {
+  if (!Array.isArray(value)) return []
+  const alerts: PriceAlert[] = []
+  value.forEach((entry, index) => {
+    if (!isRecord(entry)) return
+    const { asset, condition, targetPrice } = entry
+    if (typeof asset !== 'string' || !(ASSET_SYMBOLS as readonly string[]).includes(asset)) return
+    if (condition !== 'above' && condition !== 'below') return
+    if (typeof targetPrice !== 'number' || !Number.isFinite(targetPrice) || targetPrice <= 0) return
+    alerts.push({
+      id: typeof entry.id === 'string' && entry.id ? entry.id : `pa_restored_${index}`,
+      asset: asset as AssetSymbol,
+      condition,
+      targetPrice,
+      active: entry.active !== false,
+      triggered: entry.triggered === true,
+      createdAt: typeof entry.createdAt === 'number' && Number.isFinite(entry.createdAt) ? entry.createdAt : 0,
+    })
+  })
+  return alerts
+}
+
 function sanitizePersistedPreferences(persistedState: unknown): PersistedWalletPreferences {
   const persisted = persistedState && typeof persistedState === 'object'
     ? persistedState as Partial<WalletStore>
@@ -114,7 +144,7 @@ function sanitizePersistedPreferences(persistedState: unknown): PersistedWalletP
 
   return {
     currency,
-    priceAlerts: Array.isArray(persisted.priceAlerts) ? persisted.priceAlerts : [],
+    priceAlerts: sanitizePriceAlerts(persisted.priceAlerts),
     activeChain,
   }
 }
@@ -255,7 +285,8 @@ export const useWalletStore = create<WalletStore>()(
                 (alert.condition === 'below' && price <= alert.targetPrice)
               if (hit) {
                 triggered.push({
-                  id: `notif_${Date.now()}`,
+                  // The alert id keeps ids unique when several alerts fire in the same millisecond.
+                  id: `notif_${Date.now()}_${alert.id}`,
                   type: 'price_alert',
                   title: `⚠️ Alerta de precio: ${alert.asset}`,
                   body: `${alert.asset} ${alert.condition === 'above' ? 'superó' : 'bajó de'} $${alert.targetPrice.toLocaleString()} USD`,

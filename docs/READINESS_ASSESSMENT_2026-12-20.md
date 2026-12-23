@@ -539,7 +539,7 @@ ninguna prueba puede distinguirla. Las dos primeras versiones de mis pruebas dej
 mutaciones (valor viejo de un activo sin precio y multiplicar el total en dólares por su tasa); eran huecos
 míos y los cerré.
 
-### Dos defectos reales, confirmados con una prueba y **no corregidos en este paquete**
+### Dos defectos reales, confirmados con una prueba (corrección propuesta en un PR de código aparte)
 
 1. **Notificaciones con id repetido.** Dos alertas que saltan en la misma pasada reciben el mismo id
    (`notif_<milisegundo>`), lo que choca como clave de lista en React.
@@ -551,6 +551,16 @@ míos y los cerré.
 
 Ambos tienen arreglo pequeño, pero **cambian código de producción**, por eso van en un PR aparte, que decide
 el propietario.
+
+**Corrección propuesta.** El id de la notificación incluye ahora el de la alerta. Al leer del almacenamiento,
+cada alerta se valida: se conservan las que tienen un activo conocido, una condición conocida y un objetivo
+finito y positivo; se rellenan los campos que una versión anterior pudo omitir (`active` solo se desactiva con
+`false` explícito, `triggered` solo se activa con `true` explícito) y se descartan los campos extra y las
+entradas inservibles. Una alerta descartada es una alerta que el usuario tendría que volver a crear; es el
+costo de no bloquear la actualización de precios, y solo aplica a almacenamiento ya corrupto. 16 pruebas fallan
+sin la corrección y 11 mutaciones deliberadas de ella hacen fallar al menos una prueba. Una versión anterior de
+mis pruebas dejaba sobrevivir la de "objetivo infinito" porque `JSON.stringify` nunca escribe `Infinity`,
+pero `JSON.parse` sí lo produce desde el texto `1e999`; ahora se prueba con el texto escrito a mano.
 
 **Límites.** Las pruebas usan el almacenamiento simulado de jsdom, no un navegador real. Quedan sin cubrir
 cuatro selectores que ninguna pantalla usa (`selectBalances`, `selectPrices`, `selectTransactions`,
