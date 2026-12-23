@@ -509,3 +509,49 @@ pruebas no lo verían, y eso solo se descubre leyendo la cadena. Este servicio n
 por la autoridad canónica de CTG One; es una lectura pública de la cadena y no decide ningún saldo.
 Con esto los servicios con lógica propia quedan por encima del 85 %; siguen más bajos `walletStore.ts`
 (≈ 27 %) y algunos clientes de identidad.
+
+
+## 19. Cobertura del almacén de estado de la wallet y dos defectos hallados (23 de diciembre de 2026)
+
+`walletStore.ts` guarda estado de presentación y nunca es autoridad financiera ni de identidad. Estaba en
+≈ 27 %. Ahora está en 100 % de líneas y de ramas, con 59 pruebas, y el total del proyecto pasa de 83,2 % a
+**85,4 % de líneas**, por encima de la meta del 85 % que fijó el plan.
+
+Lo que prueban, ordenado por riesgo:
+
+- **Qué llega a `localStorage`:** exactamente tres preferencias (moneda, alertas de precio, cadena) y nada
+  más, aunque el almacén tenga usuario, saldos, transacciones o dirección. Se comprueba también que ningún
+  dato de ejemplo aparezca en el texto guardado.
+- **Qué se lee de vuelta:** el almacenamiento se trata como no confiable. Moneda o cadena inválidas caen a
+  `COP` y `polygon`; campos financieros o de identidad inyectados se ignoran; un registro de versión
+  anterior se migra conservando solo las preferencias; un almacenamiento corrupto no rompe el arranque.
+- **Cierre de sesión:** borra todo lo de la sesión (usuario, saldos, precios, transacciones, cuentas,
+  notificaciones, dirección de Bitcoin), bloquea la wallet y conserva las preferencias del dispositivo.
+- **Cálculos:** valor por activo (saldo por precio, cero si no hay precio), total en la moneda de
+  visualización (cero ante una tasa en cero, negativa, `NaN` o infinita), topes de 200 transacciones y 50
+  notificaciones, y las alertas de precio (umbral inclusivo, una sola vez, no las inactivas).
+
+Dieciocho mutaciones deliberadas sobre el código real: diecisiete hacen fallar al menos una prueba (persistir
+saldos o usuario, no filtrar moneda o cadena, no sanear al leer, logout que deja transacciones o dirección o
+desbloquea, topes, tasa sin proteger, umbral estricto, alertas que se repiten, entre otras). La que sobrevive,
+una `migrate` que devuelve el registro crudo, es **equivalente**: `merge` ya sanea el resultado, así que
+ninguna prueba puede distinguirla. Las dos primeras versiones de mis pruebas dejaban sobrevivir otras dos
+mutaciones (valor viejo de un activo sin precio y multiplicar el total en dólares por su tasa); eran huecos
+míos y los cerré.
+
+### Dos defectos reales, confirmados con una prueba y **no corregidos en este paquete**
+
+1. **Notificaciones con id repetido.** Dos alertas que saltan en la misma pasada reciben el mismo id
+   (`notif_<milisegundo>`), lo que choca como clave de lista en React.
+2. **Una alerta corrupta en `localStorage` bloquea la actualización de precios.** El saneamiento solo
+   comprueba que `priceAlerts` sea una lista, no sus elementos. Con un `null` dentro, `checkPriceAlerts`
+   lanza `TypeError`; como se ejecuta dentro de la consulta de precios (cada 30 s), esa consulta falla en
+   cada intento, y la pantalla de alertas falla al leer `alert.asset`. Requiere que el almacenamiento del
+   propio dispositivo esté corrupto o manipulado, y se arregla borrándolo, pero el usuario no tiene cómo.
+
+Ambos tienen arreglo pequeño, pero **cambian código de producción**, por eso van en un PR aparte, que decide
+el propietario.
+
+**Límites.** Las pruebas usan el almacenamiento simulado de jsdom, no un navegador real. Quedan sin cubrir
+cuatro selectores que ninguna pantalla usa (`selectBalances`, `selectPrices`, `selectTransactions`,
+`selectFiatRates`).
