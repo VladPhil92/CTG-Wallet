@@ -13,10 +13,10 @@ autorización explícita (#27).
 
 | Pista | Responsable | Fecha objetivo | Issue | Cierra cuando |
 | --- | --- | --- | --- | --- |
-| 1. Protección de `master` | _por asignar_ (administrador del repositorio) | _por asignar_ | #85 | GitHub reporta `master` protegido y los checks se exigen |
-| 2. Migración de identidad autenticada | _por asignar_ (CTG One + Wallet) | _por asignar_ | #16 | Evidencia con identidades controladas, sin condiciones de parada |
-| 3. Funciones nativas móviles | _por asignar_ (móvil) | _por asignar_ | — | Pruebas en dispositivos reales y revisión de privacidad |
-| 4. SLOs, simulacros y guardias | _por asignar_ (SRE) | _por asignar_ | — | SLOs acordados y simulacros ejecutados con registro |
+| 1. Protección de `master` | Propietario del repositorio (rol de administrador) | _por asignar_ | #85 | GitHub reporta `master` protegido y los checks se exigen |
+| 2. Migración de identidad autenticada | Propietario, con acceso de administrador a CTG One y a Privy | _por asignar_ | #16 | Evidencia con identidades controladas, sin condiciones de parada |
+| 3. Funciones nativas móviles | Propietario, con un iPhone y un Android (el código lo puede escribir Claude; la prueba en teléfono no) | _por asignar_ | — | Pruebas en dispositivos reales y revisión de privacidad |
+| 4. SLOs, simulacros y guardias | Propietario (quien responde cuando algo falla) | _por asignar_ | — | SLOs acordados y simulacros ejecutados con registro |
 
 ## Pista 1 — Proteger `master` (#85)
 
@@ -41,10 +41,10 @@ revisores, para no bloquear el flujo de un solo mantenedor; sin force-push ni bo
 gh api -X PUT repos/VladPhil92/CTG-Wallet/branches/master/protection --input - <<'JSON'
 {
   "required_status_checks": {
-    "strict": true,
+    "strict": false,
     "contexts": ["Lint, typecheck, tests and build", "Browser E2E"]
   },
-  "enforce_admins": false,
+  "enforce_admins": true,
   "required_pull_request_reviews": { "required_approving_review_count": 0 },
   "restrictions": null,
   "allow_force_pushes": false,
@@ -59,10 +59,18 @@ Verificación (debe imprimir `true`):
 gh api repos/VladPhil92/CTG-Wallet/branches/master --jq .protected
 ```
 
-Nota: con `strict: true` cada PR debe estar actualizado con `master` antes de fusionarse.
-Si no se quiere esa fricción, ponga `strict` en `false`. `enforce_admins: false` deja que
-un administrador fusione sin pasar los checks; póngalo en `true` si se quiere cerrar esa
-vía. Ambas decisiones son del propietario.
+Valores elegidos y por qué (ambos los puede cambiar el propietario):
+
+- `enforce_admins: true`. La sesión de Claude actúa con la cuenta del propietario, que es
+  administradora. Con `false`, la protección no frenaría una fusión con el CI en rojo hecha
+  desde esa cuenta, ni por error ni por una sesión automatizada. Con `true` los checks se
+  exigen también a los administradores. Si hay una emergencia, se desactiva un momento en
+  *Settings → Branches*.
+- `strict: false`. Con `true`, cada PR debe estar actualizado con `master` antes de
+  fusionarse, lo que rehace el CI con cada fusión previa. Con un solo mantenedor es fricción
+  sin beneficio proporcional. Es la única decisión que baja el nivel de seguridad: un PR
+  verde contra una base vieja puede fallar al combinarse; el CI de `master` lo detecta
+  después de la fusión, no antes.
 
 **Evidencia:** salida del comando de verificación y captura de *Settings → Branches*.
 
@@ -145,14 +153,45 @@ La evidencia de respaldo y restauración debe venir del lado de CTG One y de Pri
 **Guardias:** nombrar responsable de turno, canal de escalamiento y tiempos de respuesta
 antes de cualquier tráfico real.
 
+## Lista manual del propietario (orden recomendado)
+
+Todo esto exige acceso que la sesión de Claude no tiene. Está ordenado por riesgo
+reducido por minuto invertido. Después de cada paso, Claude puede verificar desde fuera
+lo que sea público (producción, el atestado de ejecución y el CI de `master`).
+
+| # | Qué | Dónde | Tiempo | Qué verifica Claude después |
+| --- | --- | --- | --- | --- |
+| 1 | **Corregir el DSN de Sentry** (ver hallazgo más abajo) | Vercel → proyecto `ctg-one-wallet` → *Settings → Environment Variables* → `VITE_SENTRY_DSN` (Production); luego *Deployments → ⋯ → Redeploy*. Si el mismo valor está en el secreto de GitHub `VITE_SENTRY_DSN`, corregirlo también | 10 min | Que el paquete publicado contenga un DSN con forma `https://<clave>@<host>/<id>` (sin imprimir la clave) |
+| 2 | **Proteger `master`** (#85) | *Settings → Branches*, o el comando de la pista 1 con la CLI de `gh` autenticada como administrador | 10 min | `gh api repos/VladPhil92/CTG-Wallet/branches/master --jq .protected` debe dar `true` |
+| 3 | **Cerrar o actualizar #146** | Issue #146: el bloqueo de Actions que describía se resolvió el 21 de diciembre | 2 min | — |
+| 4 | **Presupuesto y uso de Actions** | *Billing → Usage → Group by Repository*; poner alertas de presupuesto | 15 min | — |
+| 5 | **Decidir el riesgo de `semver`** (#123) | `SECURITY.md` ya trae una propuesta de aceptación con plazo | 10 min | Que el plazo y la decisión queden en `SECURITY.md` |
+| 6 | **Aprobar metas de SLO y nombrar guardia** | Tabla de la pista 4 | 30 min | — |
+| 7 | **Evidencia de identidad** (#16) | Pista 2, con cuentas controladas de CTG One y Privy | 1–2 h | Que la evidencia registrada no contenga datos personales |
+| 8 | **Recargar créditos de Codex** | Cuenta de Codex. Hasta el 25 de diciembre no revisa PR | — | — |
+| 9 | **Probar en teléfonos reales** | Un iPhone y un Android: bloqueo automático, "Cerrar sesión" y reinstalación | 1 h | — |
+
+La Fase 3 (canary con dinero real, #27) no está en esta lista a propósito: exige una
+autorización escrita aparte y Claude no la inicia.
+
 ## Hallazgos de esta sesión que afectan a la Fase 2
 
 - **#146 sigue abierto**, pero el bloqueo de Actions que describía se resolvió el
   21 de diciembre de 2026 (ver evaluación §2). Conviene cerrarlo o actualizarlo.
 - **Gasto de Actions:** unos $369 de uso bruto en diciembre sin explicar. Identificar el
   origen en *Billing → Usage → Group by Repository* y poner alertas de presupuesto.
-- **Telemetría en producción:** `vercel.json` no define `VITE_SENTRY_DSN`; confirmar que el
-  proyecto de Vercel lo tenga.
+- **Telemetría en producción: el DSN publicado está incompleto (verificado el
+  23 de diciembre de 2026 sobre `ab67828`).** `vercel.json` no define `VITE_SENTRY_DSN`, así
+  que la web de producción lo toma de las variables del proyecto de Vercel. Descargué el
+  paquete publicado y el valor que contiene tiene 29 caracteres: el esquema `https://` y una
+  clave de 21 hexadecimales, **sin** `@<host>` ni `/<id de proyecto>`. Un DSN válido de Sentry
+  tiene la forma `https://<clave>@<organización>.ingest.sentry.io/<id>`, así que ese valor
+  parece truncado al copiarlo. Lo esperable es que el SDK lo rechace y no envíe nada, pero
+  **no he enviado un evento de prueba**: no está comprobado que no llegue telemetría, solo
+  que el valor no tiene la forma de un DSN. Si es así, los *spans* `ctg.wallet.<stage>` que
+  alimentan los SLOs de la pista 4 no están llegando hoy. Es un valor público por diseño
+  (va en el cliente), pero conviene copiar el DSN completo desde *Sentry → Project Settings
+  → Client Keys (DSN)*.
 - **Riesgo de `semver`:** la propuesta de aceptación con plazo está en `SECURITY.md` y
   espera decisión del propietario (#123).
 

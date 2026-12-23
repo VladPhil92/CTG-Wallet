@@ -213,7 +213,9 @@ extras. Este paquete no reescribe nada de eso.
    ser rechazado por CORS y no se puede verificar el servidor desde aquí.
 3. **¿Emite telemetría la web de producción?** `vercel.json` no define
    `VITE_SENTRY_DSN`; los flujos móviles, de staging y de canary sí la toman de
-   secretos. Hay que confirmar que el proyecto de Vercel tenga el DSN.
+   secretos. **Verificado el 23 de diciembre de 2026:** el paquete de producción trae un
+   DSN incompleto (esquema y clave, sin host ni id de proyecto); ver
+   `docs/PHASE_2_EXECUTION_PLAN.md`, "Hallazgos".
 4. **Paneles y alertas** (p50/p95 por etapa, tasa de 5xx, `submitted` atascado):
    se configuran en Sentry y en CTG One, y requieren SLOs y responsables de guardia
    acordados (Etapa F). Los datos ya existen para construirlos.
@@ -565,3 +567,20 @@ pero `JSON.parse` sí lo produce desde el texto `1e999`; ahora se prueba con el 
 **Límites.** Las pruebas usan el almacenamiento simulado de jsdom, no un navegador real. Quedan sin cubrir
 cuatro selectores que ninguna pantalla usa (`selectBalances`, `selectPrices`, `selectTransactions`,
 `selectFiatRates`).
+
+## 20. Telemetría de producción: DSN de Sentry incompleto (23 de diciembre de 2026)
+
+Verificación hecha desde fuera, sobre producción en `ab67828` (el atestado `wallet-runtime.json` coincide
+con ese SHA y confirma `broadcast: false`). Descargué `index.html` y los 13 archivos JavaScript que
+referencia, y busqué la inicialización de Sentry: aparece una vez, en el paquete principal, con `dsn`
+igual a un texto de 29 caracteres que contiene solo `https://` y 21 hexadecimales. Ningún archivo
+contiene un DSN con forma completa (`https://<clave>@<host>/<id>`), ni un host `ingest.sentry.io`.
+
+**Qué significa y qué no.** El valor no tiene la forma de un DSN válido, lo que sugiere que se copió
+truncado a las variables del proyecto de Vercel. No envié un evento de prueba, así que no está probado que
+la telemetría no llegue, solo que el valor configurado no puede ser un DSN completo. Si es así, los
+*spans* de la wallet que alimentan los SLOs no llegan a Sentry. No expongo la clave en este documento.
+
+**Qué hacer.** Es una variable de entorno de Vercel que solo el propietario puede cambiar: paso 1 de la
+"Lista manual del propietario" en `docs/PHASE_2_EXECUTION_PLAN.md`. Después de redesplegar, se repite esta
+verificación sobre el paquete publicado.
