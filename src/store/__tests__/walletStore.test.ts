@@ -170,6 +170,75 @@ describe('reading localStorage back (untrusted input)', () => {
     expect(get().priceAlerts).toEqual([])
   })
 
+  describe('stored price alerts', () => {
+    const validAlert = { id: 'pa_1', asset: 'BTC', condition: 'above', targetPrice: 100, active: true, triggered: false, createdAt: 5 }
+
+    it('keeps a well-formed alert exactly as it was saved', async () => {
+      seed({ currency: 'USD', activeChain: 'polygon', priceAlerts: [validAlert] })
+      await useWalletStore.persist.rehydrate()
+      expect(get().priceAlerts).toEqual([validAlert])
+    })
+
+    it.each([
+      ['null', null], ['a number', 5], ['text', 'x'], ['a list', []],
+      ['an unknown asset', { ...validAlert, asset: 'DOGE' }],
+      ['an asset that is not text', { ...validAlert, asset: 7 }],
+      ['an unknown condition', { ...validAlert, condition: 'equal' }],
+      ['a target of zero', { ...validAlert, targetPrice: 0 }],
+      ['a negative target', { ...validAlert, targetPrice: -1 }],
+      ['a target sent as text', { ...validAlert, targetPrice: '100' }],
+      ['a target saved as null (what JSON makes of NaN or Infinity)', { ...validAlert, targetPrice: null }],
+    ])('drops an alert that is %s, without throwing', async (_label, entry) => {
+      seed({ currency: 'USD', activeChain: 'polygon', priceAlerts: [entry, validAlert] })
+      await useWalletStore.persist.rehydrate()
+
+      expect(get().priceAlerts).toEqual([validAlert])
+      expect(() => get().checkPriceAlerts({ BTC: 1_000 })).not.toThrow()
+    })
+
+    it('drops an alert whose target is Infinity, which JSON.parse produces from the text 1e999', async () => {
+      // JSON.stringify can never write this, so the stored text is written by hand.
+      localStorage.setItem(STORAGE_KEY, '{"state":{"currency":"USD","activeChain":"polygon","priceAlerts":'
+        + '[{"id":"x","asset":"BTC","condition":"above","targetPrice":1e999,"active":true,"triggered":false,"createdAt":1}]},"version":2}')
+      await useWalletStore.persist.rehydrate()
+
+      expect(get().priceAlerts).toEqual([])
+    })
+
+    it('keeps the price refresh working when every stored alert is corrupt', async () => {
+      seed({ currency: 'USD', activeChain: 'polygon', priceAlerts: [null, 5, 'x', { asset: 'BTC' }] })
+      await useWalletStore.persist.rehydrate()
+
+      expect(get().priceAlerts).toEqual([])
+      expect(() => get().checkPriceAlerts({ BTC: 1_000 })).not.toThrow()
+    })
+
+    it('fills in what an older version left out instead of losing the alert', async () => {
+      seed({ currency: 'USD', activeChain: 'polygon', priceAlerts: [{ asset: 'ETH', condition: 'below', targetPrice: 50 }] })
+      await useWalletStore.persist.rehydrate()
+
+      expect(get().priceAlerts).toEqual([
+        { id: 'pa_restored_0', asset: 'ETH', condition: 'below', targetPrice: 50, active: true, triggered: false, createdAt: 0 },
+      ])
+    })
+
+    it('does not trust the flags: only an explicit false pauses and only an explicit true marks it fired', async () => {
+      seed({ currency: 'USD', activeChain: 'polygon', priceAlerts: [
+        { ...validAlert, id: 'a', active: false, triggered: true },
+        { ...validAlert, id: 'b', active: 'no', triggered: 'yes' },
+      ] })
+      await useWalletStore.persist.rehydrate()
+
+      expect(get().priceAlerts.map(a => [a.active, a.triggered])).toEqual([[false, true], [true, false]])
+    })
+
+    it('drops the extra fields an alert may have been saved with', async () => {
+      seed({ currency: 'USD', activeChain: 'polygon', priceAlerts: [{ ...validAlert, balance: '999', user: { id: 'x' } }] })
+      await useWalletStore.persist.rehydrate()
+      expect(Object.keys(get().priceAlerts[0]).sort()).toEqual(['active', 'asset', 'condition', 'createdAt', 'id', 'targetPrice', 'triggered'])
+    })
+  })
+
   it('ignores any financial or identity field injected into storage', async () => {
     seed({
       currency: 'USD', activeChain: 'polygon', priceAlerts: [],
@@ -415,6 +484,20 @@ describe('price alerts', () => {
 
       expect(get().priceAlerts.map(a => a.triggered)).toEqual([true, false])
       expect(get().notifications).toHaveLength(1)
+    })
+
+    it('gives every notification its own id when several alerts fire in the same millisecond', () => {
+      vi.useFakeTimers()
+      vi.setSystemTime(1_000_000)
+      get().addPriceAlert(alertInput('BTC', 'above', 10))
+      get().addPriceAlert(alertInput('ETH', 'above', 10))
+      get().addPriceAlert(alertInput('SOL', 'above', 10))
+
+      get().checkPriceAlerts({ BTC: 20, ETH: 20, SOL: 20 })
+
+      const ids = get().notifications.map(n => n.id)
+      expect(ids).toHaveLength(3)
+      expect(new Set(ids).size).toBe(3)
     })
 
     it('adds to the existing notifications and keeps the 50 limit', () => {
