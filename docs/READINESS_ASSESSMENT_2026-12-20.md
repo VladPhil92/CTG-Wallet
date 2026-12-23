@@ -442,3 +442,25 @@ cambio, pero su pantalla solo lo muestra con una sesión real y no se pudo compr
 - Estas pantallas **no siguen el rediseño**. Heredan el fondo y la barra de navegación nuevos, pero
   conservan los botones dorados y los avisos ámbar anteriores, porque no hay mockups para ellas.
 - No hay referencias de regresión visual para estas pantallas.
+
+
+## 17. Cobertura de los lectores del resumen canónico: financiamiento y saldo en pesos (23 de diciembre de 2026)
+
+Dos lectores pequeños del resumen canónico tenían poca cobertura. Los dos validan lo que CTG One envía
+y **devuelven `null` ante cualquier dato dudoso**, de modo que la pantalla no muestra nada en lugar de un
+valor que no cuadre. Ahora están probados.
+
+| Servicio | Qué valida | Cobertura de líneas |
+| --- | --- | --- |
+| `financialIntegration.ts` (financiamiento PISÁO y tarjetas) | Que el dato sea del mismo dueño, que el capital pendiente sea exactamente lo invertido menos lo devuelto, que los montos sean enteros seguros y no negativos, y que **ninguna** de las cinco operaciones (emisión y pagos de tarjetas, transferencias en pesos, mutuo financiado desde la wallet, pagos del mutuo a la wallet) llegue habilitada | 24 % → 100 % |
+| `copAccountRead.ts` (cuenta en pesos) | Que coincidan dueño, instante y saldo con lo que el resumen ya validó, el límite de 5 movimientos, el orden del más reciente al más antiguo, sin ids repetidos ni montos en cero | 42 % → 100 % |
+
+69 pruebas nuevas. Verifiqué con 8 mutaciones deliberadas que detectan errores reales: quitar el
+cuadre del capital, la comprobación del dueño, la de operaciones deshabilitadas, aceptar montos
+negativos o en cero, no comprobar el saldo esperado, quitar el límite de movimientos y aceptar ids
+repetidos. Las ocho hacen fallar al menos una prueba.
+
+**Límites.** Prueban los lectores con datos de ejemplo, no contra el servidor de CTG One. No dicen si los
+montos del financiamiento son correctos, solo que el dato recibido es coherente consigo mismo y
+pertenece a quien lo pide. Siguen por debajo de la meta del 85 % `ctgEcosystemService.ts` (≈ 11 %, 667
+líneas, lecturas del ecosistema y *staking*) y algunos clientes de identidad.
