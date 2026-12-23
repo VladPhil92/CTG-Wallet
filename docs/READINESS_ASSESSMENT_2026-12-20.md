@@ -473,3 +473,34 @@ ajustaron cinco textos de `FiatAccountsScreen.tsx`: "Mutuo y tarjetas", "Mutuo c
 "Capital que PISÁO debe devolverte", "Intereses pagados por PISÁO" y "Mutuo no disponible.".
 No se muestra ninguna tasa ni promesa de rendimiento, y la pantalla sigue siendo de solo lectura.
 **Pendiente de revisión legal y de compliance:** la redacción final de un producto financiero.
+
+
+## 18. Cobertura del lector del ecosistema CTG One: token, recompensas, *staking*, reservas y contabilidad (23 de diciembre de 2026)
+
+`ctgEcosystemService.ts` (667 líneas) lee los contratos de CTG One en Polygon y no envía ninguna
+transacción. Era el servicio más grande por debajo de la meta del 85 % (≈ 11 %). Ahora está en 100 %
+de líneas, ramas y funciones, con 62 pruebas.
+
+Lo que prueban, porque es donde un error se ve como un número equivocado en pantalla:
+
+- **Decimales:** saldos, suministro, recompensas y comisiones con 18 decimales; el valor en dólares y el
+  volumen global de contabilidad con 8.
+- **Puntos base:** comisión de transferencia, descuento de *staking*, APY base y total, y comisión de
+  reservas se convierten a porcentaje; el APY total suma el bono.
+- **Etiquetas:** niveles de membresía y de beneficio, tipo de pool, estado y tipo de reserva, con
+  `UNKNOWN` fuera de rango. Los contratos entregan `bigint`, no `number`, y las pruebas usan `bigint`.
+- **"No hay" se lee como `null` o lista vacía:** un vesting sin calendario, ningún pool activo.
+- **Un contrato caído no apaga el resto:** el resumen del ecosistema devuelve `null` solo en la sección
+  que falló, y `null` en todas si ninguna responde, sin lanzar error.
+- **V3 sin `version()`:** cae a `3.0.0`.
+
+Ocho de las doce mutaciones deliberadas que probé tocan conversiones; las doce hacen fallar al menos una
+prueba (comisión sin convertir, 18 en vez de 8 decimales, APY sin bono, pools inactivos listados, un contrato
+caído que tumba todo, etiquetas corridas, entre otras).
+
+**Límites.** Las pruebas usan contratos simulados, no la red de Polygon. **No comprueban que las firmas
+de funciones (los ABI) coincidan con los contratos desplegados**: si un ABI estuviera mal escrito, estas
+pruebas no lo verían, y eso solo se descubre leyendo la cadena. Este servicio no pasa por el canario ni
+por la autoridad canónica de CTG One; es una lectura pública de la cadena y no decide ningún saldo.
+Con esto los servicios con lógica propia quedan por encima del 85 %; siguen más bajos `walletStore.ts`
+(≈ 27 %) y algunos clientes de identidad.
