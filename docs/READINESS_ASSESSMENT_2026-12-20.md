@@ -464,3 +464,12 @@ repetidos. Las ocho hacen fallar al menos una prueba.
 montos del financiamiento son correctos, solo que el dato recibido es coherente consigo mismo y
 pertenece a quien lo pide. Siguen por debajo de la meta del 85 % `ctgEcosystemService.ts` (≈ 11 %, 667
 líneas, lecturas del ecosistema y *staking*) y algunos clientes de identidad.
+
+### Textos del mutuo PISÁO en *Saldos y equivalencias*
+
+Los textos describían el mutuo como un "financiamiento", que se lee como si PISÁO financiara a la persona.
+En el mutuo la persona presta capital y PISÁO le paga intereses; a la persona no se le cobra nada. Se
+ajustaron cinco textos de `FiatAccountsScreen.tsx`: "Mutuo y tarjetas", "Mutuo con interés · PISÁO",
+"Capital que PISÁO debe devolverte", "Intereses pagados por PISÁO" y "Mutuo no disponible.".
+No se muestra ninguna tasa ni promesa de rendimiento, y la pantalla sigue siendo de solo lectura.
+**Pendiente de revisión legal y de compliance:** la redacción final de un producto financiero.
