@@ -479,7 +479,7 @@ No se muestra ninguna tasa ni promesa de rendimiento, y la pantalla sigue siendo
 
 `ctgEcosystemService.ts` (667 líneas) lee los contratos de CTG One en Polygon y no envía ninguna
 transacción. Era el servicio más grande por debajo de la meta del 85 % (≈ 11 %). Ahora está en 100 %
-de líneas, ramas y funciones, con 62 pruebas.
+de líneas, ramas y funciones, con 63 pruebas.
 
 Lo que prueban, porque es donde un error se ve como un número equivocado en pantalla:
 
@@ -494,9 +494,14 @@ Lo que prueban, porque es donde un error se ve como un número equivocado en pan
   que falló, y `null` en todas si ninguna responde, sin lanzar error.
 - **V3 sin `version()`:** cae a `3.0.0`.
 
-Ocho de las doce mutaciones deliberadas que probé tocan conversiones; las doce hacen fallar al menos una
-prueba (comisión sin convertir, 18 en vez de 8 decimales, APY sin bono, pools inactivos listados, un contrato
-caído que tumba todo, etiquetas corridas, entre otras).
+Dieciséis mutaciones deliberadas hacen fallar al menos una prueba cada una (comisión sin convertir, 18 en vez
+de 8 decimales, APY sin bono, pools inactivos listados, un contrato caído que tumba todo, etiquetas corridas,
+un contrato apuntando a la dirección de otro, la caché perdida, entre otras).
+
+**Revisión propia.** Sin revisión de Codex disponible, revisé el diff antes de fusionar y encontré un defecto en
+mis propias pruebas: la de "construye cada contrato una sola vez" dependía de ser la primera en tocar el
+contrato del token, porque el servicio guarda los contratos en una caché de módulo. Con orden aleatorio
+fallaba en 3 de 6 ejecuciones. Ahora carga el módulo desde cero y pasa con 10 semillas distintas.
 
 **Límites.** Las pruebas usan contratos simulados, no la red de Polygon. **No comprueban que las firmas
 de funciones (los ABI) coincidan con los contratos desplegados**: si un ABI estuviera mal escrito, estas

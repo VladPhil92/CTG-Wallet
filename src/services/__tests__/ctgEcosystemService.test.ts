@@ -76,16 +76,46 @@ describe('labels', () => {
 })
 
 describe('contract wiring', () => {
-  it('builds each contract once, at the right address, and reuses it', async () => {
+  // The service keeps one lazy instance per contract at module level. Load a fresh copy so this
+  // never depends on which test happened to touch a contract first.
+  async function freshService() {
+    vi.resetModules()
     constructed.length = 0
-    const balanceOf = vi.fn().mockResolvedValue(WEI(1))
-    on('token', { balanceOf, totalSupply: WEI(10) })
+    return import('../ctgEcosystemService')
+  }
 
-    await svc.getCTGBalance(ADDRESS)
-    await svc.getCTGTotalSupply()
-    await svc.getCTGBalance(ADDRESS)
+  it('builds a contract only when it is first used, once, and reuses it', async () => {
+    const fresh = await freshService()
+    on('token', { balanceOf: WEI(1), totalSupply: WEI(10) })
 
-    expect(constructed.filter(c => c.address === CTG_ECOSYSTEM.token)).toHaveLength(1)
+    expect(constructed).toHaveLength(0)
+
+    await fresh.getCTGBalance(ADDRESS)
+    await fresh.getCTGTotalSupply()
+    await fresh.getCTGBalance(ADDRESS)
+
+    expect(constructed.map(c => c.address)).toEqual([CTG_ECOSYSTEM.token])
+    expect(constructed[0].abi.length).toBeGreaterThan(0)
+  })
+
+  it('points each of the five contracts at its own address', async () => {
+    const fresh = await freshService()
+    on('token', { totalSupply: 0n })
+    on('rewards', { referrals: { referrer: ADDRESS, referralCount: 0n, totalEarned: 0n, lastReferralDate: 0n } })
+    on('staking', { totalValueLocked: 0n, totalRewardsDistributed: 0n, totalUniqueStakers: 0n })
+    on('booking', { getUserBookings: [] })
+    on('accounting', { globalMetrics: { volume24h: 0n, volume7d: 0n, volume30d: 0n, volumeTotal: 0n,
+      transactionCount24h: 0n, transactionCount7d: 0n, transactionCount30d: 0n, transactionCountTotal: 0n } })
+
+    await fresh.getCTGTotalSupply()
+    await fresh.getReferralInfo(ADDRESS)
+    await fresh.getStakingGlobalStats()
+    await fresh.getUserBookingIds(ADDRESS)
+    await fresh.getGlobalMetrics()
+
+    expect(constructed.map(c => c.address).sort()).toEqual([
+      CTG_ECOSYSTEM.token, CTG_ECOSYSTEM.rewards, CTG_ECOSYSTEM.staking, CTG_ECOSYSTEM.booking, CTG_ECOSYSTEM.accounting,
+    ].sort())
     expect(constructed.every(c => c.abi.length > 0)).toBe(true)
   })
 })
