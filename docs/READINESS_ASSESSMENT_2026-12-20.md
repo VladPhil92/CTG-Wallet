@@ -592,8 +592,18 @@ nombre y ahora el `dsn` tiene 95 caracteres, con `@`, un host `ingest` de `sentr
 proyecto al final (`…4510942957928448`); coincide con el DSN completo, de 95 caracteres, que muestra la
 página de claves del proyecto.
 
-**Qué sigue sin estar probado.** Que Sentry *reciba* eventos de la web. Yo no puedo enviar uno y un DSN con
-forma válida no garantiza que el proyecto lo acepte. Qué esperar al comprobarlo: los errores sin capturar
-llegan siempre; las transacciones de la carga de página se muestrean al 20 % (`WALLET_DEFAULT_TRACES_SAMPLE_RATE`),
-y los *spans* `ctg.wallet.*` al 100 % pero solo existen en los flujos canónicos autenticados. Abrir la
-web una vez puede no producir nada visible. El ambiente `production` ya tenía 9 eventos, todos del Android.
+**Confirmado de punta a punta el 24 de diciembre de 2026.** El propietario abrió `https://wallet.ctgone.com`,
+lanzó desde la consola del navegador un error de prueba inofensivo (`setTimeout(() => { throw new Error('prueba-sentry-web') })`)
+y el evento llegó a Sentry como el problema `CTG-ONE-WALLET-5`: 1 evento, ambiente `production`, versión `1.2.0`,
+mecanismo `auto.browser` y etiqueta `ctg.wallet.surface = web`. La telemetría de errores de la web funciona.
+
+**Cómo distinguir la web de Android en Sentry.** Por la etiqueta `ctg.wallet.surface` (`web`, `pwa`, `android` o `ios`, según `deliverySurface` en `src/main.tsx`),
+**no** por la URL: el campo `url` sale vacío y `Users` en 0 porque `beforeSend` borra `event.request` y
+`event.user` antes de enviar, a propósito, para no filtrar datos personales. Los eventos que se vieron antes de la prueba (9 en el ambiente
+`production`) eran del Android (`https://localhost/`).
+
+**Qué sigue sin estar probado.** Las transacciones y los *spans* `ctg.wallet.*`: no se produjo ninguno. Las
+transacciones de carga de página se muestrean al 20 % (`WALLET_DEFAULT_TRACES_SAMPLE_RATE`) y los *spans*
+`ctg.wallet.*` al 100 %, pero solo existen en los flujos canónicos autenticados. Son los que alimentan los SLOs
+de la pista 4, así que hay que revisarlos en *Performance* tras una sesión autenticada real. También sin probar
+la trazabilidad de la versión por commit: la versión se ve como `1.2.0`.
