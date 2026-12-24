@@ -584,3 +584,16 @@ la telemetría no llegue, solo que el valor configurado no puede ser un DSN comp
 **Qué hacer.** Es una variable de entorno de Vercel que solo el propietario puede cambiar: paso 1 de la
 "Lista manual del propietario" en `docs/PHASE_2_EXECUTION_PLAN.md`. Después de redesplegar, se repite esta
 verificación sobre el paquete publicado.
+
+**Resuelto el 24 de diciembre de 2026.** El propietario copió el DSN completo desde Sentry a la variable
+`VITE_SENTRY_DSN` de Vercel (ya existía, con el valor cortado) y redesplegó. Repetí la verificación sobre
+el paquete publicado: producción corre `e4d2874` con `broadcast: false`, el paquete principal cambió de
+nombre y ahora el `dsn` tiene 95 caracteres, con `@`, un host `ingest` de `sentry.io` y el id de
+proyecto al final (`…4510942957928448`); coincide con el DSN completo, de 95 caracteres, que muestra la
+página de claves del proyecto.
+
+**Qué sigue sin estar probado.** Que Sentry *reciba* eventos de la web. Yo no puedo enviar uno y un DSN con
+forma válida no garantiza que el proyecto lo acepte. Qué esperar al comprobarlo: los errores sin capturar
+llegan siempre; las transacciones de la carga de página se muestrean al 20 % (`WALLET_DEFAULT_TRACES_SAMPLE_RATE`),
+y los *spans* `ctg.wallet.*` al 100 % pero solo existen en los flujos canónicos autenticados. Abrir la
+web una vez puede no producir nada visible. El ambiente `production` ya tenía 9 eventos, todos del Android.

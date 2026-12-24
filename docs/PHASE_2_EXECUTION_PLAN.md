@@ -161,7 +161,7 @@ lo que sea público (producción, el atestado de ejecución y el CI de `master`)
 
 | # | Qué | Dónde | Tiempo | Qué verifica Claude después |
 | --- | --- | --- | --- | --- |
-| 1 | **Corregir el DSN de Sentry** (ver hallazgo más abajo) | Vercel → proyecto `ctg-one-wallet` → *Settings → Environment Variables* → `VITE_SENTRY_DSN` (Production); luego *Deployments → ⋯ → Redeploy*. Si el mismo valor está en el secreto de GitHub `VITE_SENTRY_DSN`, corregirlo también | 10 min | Que el paquete publicado contenga un DSN con forma `https://<clave>@<host>/<id>` (sin imprimir la clave) |
+| 1 | ✅ **Corregir el DSN de Sentry** (hecho el 24 de diciembre; ver hallazgo más abajo) | Vercel → proyecto `ctg-one-wallet` → *Settings → Environment Variables* → `VITE_SENTRY_DSN` (Production); luego *Deployments → ⋯ → Redeploy*. Si el mismo valor está en el secreto de GitHub `VITE_SENTRY_DSN`, corregirlo también | 10 min | Que el paquete publicado contenga un DSN con forma `https://<clave>@<host>/<id>` (sin imprimir la clave) |
 | 2 | **Proteger `master`** (#85) | *Settings → Branches*, o el comando de la pista 1 con la CLI de `gh` autenticada como administrador | 10 min | `gh api repos/VladPhil92/CTG-Wallet/branches/master --jq .protected` debe dar `true` |
 | 3 | **Cerrar o actualizar #146** | Issue #146: el bloqueo de Actions que describía se resolvió el 21 de diciembre | 2 min | — |
 | 4 | **Presupuesto y uso de Actions** | *Billing → Usage → Group by Repository*; poner alertas de presupuesto | 15 min | — |
@@ -180,8 +180,9 @@ autorización escrita aparte y Claude no la inicia.
   21 de diciembre de 2026 (ver evaluación §2). Conviene cerrarlo o actualizarlo.
 - **Gasto de Actions:** unos $369 de uso bruto en diciembre sin explicar. Identificar el
   origen en *Billing → Usage → Group by Repository* y poner alertas de presupuesto.
-- **Telemetría en producción: el DSN publicado está incompleto (verificado el
-  23 de diciembre de 2026 sobre `ab67828`).** `vercel.json` no define `VITE_SENTRY_DSN`, así
+- **Telemetría en producción: el DSN publicado estaba incompleto (verificado el
+  23 de diciembre de 2026 sobre `ab67828`; corregido y reverificado el 24 de diciembre
+  sobre `e4d2874`, ver evaluación §20).** `vercel.json` no define `VITE_SENTRY_DSN`, así
   que la web de producción lo toma de las variables del proyecto de Vercel. Descargué el
   paquete publicado y el valor que contiene tiene 29 caracteres: el esquema `https://` y una
   clave de 21 hexadecimales, **sin** `@<host>` ni `/<id de proyecto>`. Un DSN válido de Sentry
