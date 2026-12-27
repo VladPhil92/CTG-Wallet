@@ -16,6 +16,7 @@ function certified(overrides: Partial<Extract<ServerReadinessState, { status: 'r
     status: 'ready' as const,
     certifiedAt,
     expiresAt: certifiedAt + 30_000,
+    identityLinkAllowed: true,
     ...overrides,
   }
 }

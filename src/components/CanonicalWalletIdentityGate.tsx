@@ -10,6 +10,7 @@ import {
 import { useCanonicalWalletIdentityProof } from '@/hooks/useCanonicalWalletIdentityProof'
 import { useCanonicalWalletOverview } from '@/hooks/useCanonicalWalletOverview'
 import { useCanonicalAuth } from '@/providers/CanonicalAuthProvider'
+import { useIdentityLinkAllowed } from '@/providers/identityLinkEligibility'
 import { hasPin } from '@/services/securityService'
 import { useWalletStore } from '@/store/walletStore'
 import {
@@ -389,6 +390,7 @@ export function CanonicalWalletIdentityGate({ children }: Props) {
   const hasLocalPin = hasPin()
   const overview = useCanonicalWalletOverview({ enabled: hasLocalPin && !isLocalWalletLocked })
   const identityLink = useCanonicalWalletIdentityLink()
+  const linkAllowed = useIdentityLinkAllowed()
 
   const embeddedPrivyWallets = useMemo(
     () => wallets.filter(wallet => wallet.walletClientType === 'privy'),
@@ -580,7 +582,7 @@ export function CanonicalWalletIdentityGate({ children }: Props) {
     return <GateShell badge="Aprovisionamiento pendiente" title="La cuenta requiere un flujo de wallet nueva" detail="Esta fase no crea wallets nuevas. El aprovisionamiento será un flujo explícito separado; nunca se usará como fallback frente a una migración legacy." />
   }
 
-  if (!identityLink.featureEnabled) {
+  if (!identityLink.featureEnabled || !linkAllowed) {
     return (
       <GateShell badge="Vinculación en validación" title="CTG Wallet está protegido; la vinculación final sigue en validación" detail="Tu cuenta CTG One y el PIN local ya fueron validados. La Wallet permanecerá en modo seguro hasta que CTG One confirme Privy, la identidad canónica y el inventario legacy. No se asociará ni reasignará una dirección sin evidencia verificable.">
         <ReadinessChecklist readiness={parityReadiness} />

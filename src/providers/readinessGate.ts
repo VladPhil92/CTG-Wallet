@@ -1,7 +1,14 @@
 import type { PrivyCustomAuthReadinessCode } from '@/services/privyCustomAuthReadiness'
 
 export type ServerReadinessState =
-  | { key: string; status: 'ready'; certifiedAt: number; expiresAt: number }
+  | {
+      key: string
+      status: 'ready'
+      certifiedAt: number
+      expiresAt: number
+      /** False serves the wallet but keeps the linking ceremony closed. */
+      identityLinkAllowed: boolean
+    }
   | { key: string; status: 'blocked' | 'error'; code: string }
 
 export type ReadinessGateVerdict =

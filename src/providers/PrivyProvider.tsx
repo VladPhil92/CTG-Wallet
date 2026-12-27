@@ -19,6 +19,7 @@ import { CanonicalWalletApiError } from '@/services/canonicalWalletApi'
 import { inspectCanonicalSupabaseJwtForPrivy } from '@/services/privyCustomAuthReadiness'
 import { useCanonicalAuth } from './CanonicalAuthProvider'
 import { polygonAmoy, polygonMainnet } from './chains'
+import { IdentityLinkEligibilityContext } from './identityLinkEligibility'
 import {
   CANARY_CERTIFICATION_GRACE_MS,
   hasCertificationLapsed,
@@ -87,14 +88,6 @@ function issueForJwtReadiness(code: string): ReadinessIssue {
 }
 
 function issueForServerReadiness(code: string): ReadinessIssue {
-  if (code === 'IDENTITY_CONVERGENCE_CANARY_ADMIN_ONLY') {
-    return {
-      code,
-      title: 'Verificación de identidad restringida',
-      detail: 'La persistencia real de identidad está limitada temporalmente a la cuenta administrativa autorizada mientras se valida la relación CTG One ↔ Privy ↔ wallet histórica. Esta cuenta no iniciará OTP ni podrá crear o reemplazar una wallet.',
-    }
-  }
-
   if (
     code === 'IDENTITY_CONVERGENCE_CANARY_AMBIGUOUS'
     || code === 'IDENTITY_CONVERGENCE_CANARY_EVIDENCE_CONFLICT'
@@ -270,14 +263,8 @@ function PrivyCustomAuthReadinessBoundary({ children }: PrivyProviderProps) {
       }
 
       const canary = await getCanonicalIdentityCanary(accessToken, controller.signal)
-      if (!canary.eligible) {
-        setServerReadiness({
-          key: requestKey,
-          status: 'blocked',
-          code: 'IDENTITY_CONVERGENCE_CANARY_ADMIN_ONLY',
-        })
-        return
-      }
+      // Not being eligible to link a wallet is not a reason to lose access to
+      // the account: serve the wallet and keep only the ceremony closed.
       if (canary.state === 'conflict') {
         setServerReadiness({ key: requestKey, status: 'blocked', code: canary.code })
         return
@@ -288,6 +275,7 @@ function PrivyCustomAuthReadinessBoundary({ children }: PrivyProviderProps) {
         status: 'ready',
         certifiedAt: Date.now(),
         expiresAt: Date.now() + CANARY_READINESS_TTL_MS,
+        identityLinkAllowed: canary.eligible,
       })
     }
 
@@ -366,7 +354,11 @@ function PrivyCustomAuthReadinessBoundary({ children }: PrivyProviderProps) {
   }, [serverReadiness])
 
   if (!customJwtExpected || canonical.isLoading || !canonical.isAuthenticated) {
-    return children
+    return (
+      <IdentityLinkEligibilityContext.Provider value={!customJwtExpected}>
+        {children}
+      </IdentityLinkEligibilityContext.Provider>
+    )
   }
 
   if (state.status === 'not-enabled') {
@@ -408,7 +400,13 @@ function PrivyCustomAuthReadinessBoundary({ children }: PrivyProviderProps) {
     return <ReadinessBlock issue={issueForServerReadiness(serverReadiness.code)} />
   }
 
-  return children
+  return (
+    <IdentityLinkEligibilityContext.Provider
+      value={serverReadiness?.status === 'ready' && serverReadiness.identityLinkAllowed}
+    >
+      {children}
+    </IdentityLinkEligibilityContext.Provider>
+  )
 }
 
 export function PrivyProvider({ children }: PrivyProviderProps) {

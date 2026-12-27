@@ -57,8 +57,7 @@ for (const fragment of [
   "import { getCanonicalIdentityCanary } from '@/services/canonicalIdentityCanaryApi'",
   'const readiness = await getCanonicalIdentityReadiness(accessToken, controller.signal)',
   'const canary = await getCanonicalIdentityCanary(accessToken, controller.signal)',
-  'if (!canary.eligible)',
-  "code: 'IDENTITY_CONVERGENCE_CANARY_ADMIN_ONLY'",
+  'identityLinkAllowed: canary.eligible,',
   "if (canary.state === 'conflict')",
   'CANARY_READINESS_TTL_MS = 30_000',
   'CANARY_REFRESH_LEAD_MS = 10_000',
@@ -130,10 +129,16 @@ assert.ok(
 )
 
 const renderBoundaryIndex = provider.indexOf("if (verdict === 'server-blocked'")
-const returnChildrenIndex = provider.indexOf('return children', renderBoundaryIndex)
+const returnChildrenIndex = provider.indexOf('{children}', renderBoundaryIndex)
 assert.ok(
   renderBoundaryIndex > graceIndex && returnChildrenIndex > renderBoundaryIndex,
   'Privy children may render only after the effect-owned readiness and grace boundary.',
+)
+
+// Ineligibility closes the linking ceremony, never the account.
+assert.ok(
+  !provider.includes("code: 'IDENTITY_CONVERGENCE_CANARY_ADMIN_ONLY'"),
+  'An account that is not eligible to link must still reach its read-only wallet.',
 )
 
 for (const fragment of [
