@@ -4,6 +4,7 @@ import { T, br, fs } from '@/components/ui/tokens'
 import { useCanonicalWalletIdentityLink } from '@/hooks/useCanonicalWalletIdentityLink'
 import { useCanonicalWalletOverview } from '@/hooks/useCanonicalWalletOverview'
 import { useCanonicalAuth } from '@/providers/CanonicalAuthProvider'
+import { useIdentityLinkAllowed } from '@/providers/identityLinkEligibility'
 import { hasPin } from '@/services/securityService'
 import { useWalletStore } from '@/store/walletStore'
 import { CanonicalWalletIdentityGate as StrictCanonicalWalletIdentityGate } from './CanonicalWalletIdentityGate'
@@ -56,6 +57,7 @@ export function CanonicalWalletIdentityGate({ children }: Props) {
     enabled: localPinPresent && !isLocalWalletLocked,
   })
   const identityLink = useCanonicalWalletIdentityLink()
+  const linkAllowed = useIdentityLinkAllowed()
   const [noticeDismissed, setNoticeDismissed] = useState(false)
 
   const code = identityLink.identityRootCauseCode ?? errorCode(identityLink.error)
@@ -64,6 +66,7 @@ export function CanonicalWalletIdentityGate({ children }: Props) {
   const terminalError = Boolean(code && TERMINAL_IDENTITY_CODES.has(code))
   const identityStatus = overview.data?.identity?.status ?? null
   const resumeAllowed = retryPolicy === 'safe_resume'
+  const canResume = linkAllowed && resumeAllowed
 
   const readOnlyEligible = useMemo(() => (
     canonical.isAuthenticated
@@ -104,12 +107,15 @@ export function CanonicalWalletIdentityGate({ children }: Props) {
     const refreshed = await overview.refetch()
     if (refreshed.data?.identity?.status === 'verified') return
     if (!resumeAllowed) return
+    if (!linkAllowed) return
     identityLink.mutate('legacy_preserve')
   }
 
   const title = identityLink.isPending
     ? identityLink.progressLabel
-    : category === 'privy_configuration'
+    : !linkAllowed
+      ? 'Wallet disponible en modo lectura'
+      : category === 'privy_configuration'
       ? 'Configuración Privy requiere corrección · Wallet en modo lectura'
       : category === 'canonical_session'
         ? 'Sesión CTG One requiere renovación · Wallet en modo lectura'
@@ -121,7 +127,9 @@ export function CanonicalWalletIdentityGate({ children }: Props) {
               ? 'Vinculación pendiente · Wallet disponible en modo lectura'
               : 'Wallet disponible · Vinculación Privy pendiente'
 
-  const guidance = category === 'privy_configuration'
+  const guidance = !linkAllowed
+    ? 'La vinculación de wallet todavía no está habilitada para tu cuenta. No tienes que hacer nada: te avisaremos cuando puedas activarla.'
+    : category === 'privy_configuration'
     ? 'Privy rechazó la configuración de Custom Auth. No repitas el OTP: issuer, audience, JWKS/clave, algoritmo o subject deben corregirse antes de otro intento.'
     : category === 'canonical_session'
       ? 'La sesión canónica cambió, expiró o dejó de ser válida. No reinicies el OTP; renueva el acceso a CTG One y luego vuelve a comprobar el estado.'
@@ -135,9 +143,9 @@ export function CanonicalWalletIdentityGate({ children }: Props) {
 
   const actionLabel = identityLink.isPending
     ? identityLink.progressLabel
-    : resumeAllowed
+    : canResume
       ? 'Reanudar vinculación'
-      : retryPolicy === 'operator_review'
+      : linkAllowed && retryPolicy === 'operator_review'
         ? 'Actualizar diagnóstico'
         : 'Actualizar estado'
 
@@ -205,7 +213,7 @@ export function CanonicalWalletIdentityGate({ children }: Props) {
               loading={identityLink.isPending || overview.isFetching}
               disabled={identityLink.isPending}
               onClick={() => {
-                if (resumeAllowed) void resume()
+                if (canResume) void resume()
                 else void refreshStatus()
               }}
             />
